@@ -24,6 +24,8 @@ const base: Printing = {
   priceUsdEtched: null,
   priceEur: null,
   priceEurFoil: null,
+  looks: [],
+  illustrationId: null,
   updatedAt: "",
 };
 const p = (over: Partial<Printing>): Printing => ({ ...base, ...over });

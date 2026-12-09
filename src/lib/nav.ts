@@ -232,6 +232,15 @@ export const PAGES: MenuPage[] = [
     keywords: ["synergy", "score", "rating", "mechanics", "ranking", "cut", "fit", "suggestions"],
   },
   {
+    route: "/decks/[id]/look",
+    label: "Look",
+    title: "Deck",
+    area: "decks",
+    place: "more",
+    scope: "deck",
+    keywords: ["look", "aesthetic", "art", "full art", "borderless", "showcase", "extended art", "retro", "foil", "artist", "pretty", "bling", "pimp"],
+  },
+  {
     route: "/decks/[id]/playtest",
     label: "Playtest",
     title: "Deck",

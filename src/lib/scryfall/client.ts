@@ -103,6 +103,8 @@ export type ScryfallCard = {
     power?: string;
     toughness?: string;
     image_uris?: { small?: string; normal?: string };
+    artist?: string;
+    illustration_id?: string;
   }[];
   prices?: { usd?: string | null; usd_foil?: string | null; usd_etched?: string | null; eur?: string | null; eur_foil?: string | null };
   /** Related cards: tokens it makes, meld pairs, combo pieces. */
@@ -116,6 +118,10 @@ export type ScryfallCard = {
   full_art?: boolean;
   oversized?: boolean;
   textless?: boolean;
+  /** "1993", "1997", "2003", "2015", "future". */
+  frame?: string;
+  artist?: string;
+  illustration_id?: string;
 };
 
 export type CollectionIdentifier =

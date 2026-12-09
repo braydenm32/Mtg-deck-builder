@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 const status = z.enum(["idea", "building", "built", "retired"]);
+
+/** A deck's look (src/lib/aesthetic/settings.ts): printing looks and artists, and how hard to lean on them. */
+export const aestheticSchema = z.object({
+  looks: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
+  strength: z.enum(["prefer", "strong", "only"]).optional(),
+});
 const acquire = z.enum(["buy", "proxy"]).nullable();
 
 export const buildSettingsSchema = z.object({
@@ -17,6 +23,8 @@ export const buildSettingsSchema = z.object({
     })
     .partial()
     .optional(),
+  /** Null takes the look off. */
+  aesthetic: aestheticSchema.nullable().optional(),
 });
 
 export const createDeckSchema = z.object({

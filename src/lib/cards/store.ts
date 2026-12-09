@@ -19,7 +19,8 @@ function excludedSet(table: SQLiteTable, skip: string[]): Record<string, SQL> {
   return set;
 }
 
-const CARD_SET = excludedSet(cards, ["oracleId"]);
+// A card's looks come from its printings, worked out after each download (syncCards), not from the card object.
+const CARD_SET = excludedSet(cards, ["oracleId", "looks"]);
 const PRINTING_SET = excludedSet(printings, ["id"]);
 
 // SQLite caps bound parameters per statement (32766 in modern builds); stay well under.

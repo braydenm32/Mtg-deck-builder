@@ -9,6 +9,8 @@ import { ChevronIcon, PRIMARY, SECONDARY, fmt } from "./decks/bits";
 import { ColourPicker } from "./ColourPicker";
 import { colourName } from "@/lib/cards/colours";
 import { colorsParam } from "@/lib/cards/normalize";
+import { LookPicker } from "./deck/LookSettings";
+import { aestheticLabel, DEFAULT_STRENGTH, hasAesthetic, type Aesthetic } from "@/lib/aesthetic/settings";
 
 export type CommanderOption = { oracleId: string; name: string; colorIdentity: string; imageSmall?: string | null };
 type Theme = { slug: string; label: string; count?: number };
@@ -58,6 +60,9 @@ export function NewDeckForm({
   const [status, setStatus] = useState<"building" | "idea">("idea");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  /** An optional look on top of the theme (full art, borderless, an artist). */
+  const [look, setLook] = useState<Aesthetic>({ looks: [], strength: DEFAULT_STRENGTH });
+  const [artists, setArtists] = useState<{ name: string; copies: number }[]>();
 
   const needle = q.trim();
   useEffect(() => {
@@ -101,7 +106,12 @@ export function NewDeckForm({
     const res = await fetch("/api/decks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ commanderOracleId: commander.oracleId, theme: theme || null, status, settings: { suggestUnowned: buy } }),
+      body: JSON.stringify({
+        commanderOracleId: commander.oracleId,
+        theme: theme || null,
+        status,
+        settings: { suggestUnowned: buy, ...(hasAesthetic(look) ? { aesthetic: look } : {}) },
+      }),
     }).catch(() => undefined);
     if (!res?.ok) {
       setBusy(false);
@@ -273,6 +283,26 @@ export function NewDeckForm({
                     </select>
                   </label>
                 )}
+                <details
+                  className="group rounded-xl border border-line bg-panel"
+                  open={hasAesthetic(look) || undefined}
+                  onToggle={(e) => {
+                    if (!(e.currentTarget as HTMLDetailsElement).open || artists) return;
+                    fetch("/api/aesthetic/artists")
+                      .then((r) => (r.ok ? r.json() : { artists: [] }))
+                      .then((b: { artists: { name: string; copies: number }[] }) => setArtists(b.artists))
+                      .catch(() => setArtists([]));
+                  }}
+                >
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm">
+                    <span className="font-medium">Add a look</span>
+                    <span className="min-w-0 flex-1 truncate text-muted">{hasAesthetic(look) ? aestheticLabel(look) : "optional: full art, borderless, an artist"}</span>
+                    <ChevronIcon className="transition-transform group-open:rotate-90" />
+                  </summary>
+                  <div className="border-t border-line p-3">
+                    <LookPicker value={look} onChange={setLook} artists={artists ?? []} idPrefix="new-look" />
+                  </div>
+                </details>
               </>
             )}
           </fieldset>
@@ -307,7 +337,8 @@ export function NewDeckForm({
         </label>
         {commander && (
           <p className="text-sm text-muted">
-            {commander.name} · {themeName} · {status === "idea" ? "saved as an idea" : "building"}
+            {commander.name} · {themeName}
+            {hasAesthetic(look) ? ` · ${aestheticLabel(look)}` : ""} · {status === "idea" ? "saved as an idea" : "building"}
           </p>
         )}
         <button type="button" className={`${PRIMARY} min-h-12 w-full rounded-xl text-base sm:w-auto sm:px-6`} disabled={!commander || busy} onClick={build}>

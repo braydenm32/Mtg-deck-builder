@@ -21,6 +21,13 @@ import { recountCatalog } from "./name-cache";
  */
 export type BulkType = "oracle_cards" | "default_cards";
 
+/**
+ * Bumped when `printings` gains data the download has to fill in (looks and art IDs: "looks-1"). A
+ * database holding an older version downloads the printings again even when they're fresh.
+ */
+export const PRINTING_DATA_VERSION = "looks-1";
+export const VERSION_KEY = "bulk:default_cards:version";
+
 export type SyncProgress = (msg: string) => void;
 
 /** Wrap a byte stream so gzip data (magic bytes 1f 8b) is decompressed and plain data passes through. */
@@ -169,10 +176,12 @@ export async function syncCards(db: Db, opts: SyncOptions = {}) {
       if (id) digitalRepresentative.push(id);
     }
   };
+  const [storedVersion] = await db.select().from(meta).where(eq(meta.key, VERSION_KEY));
   for (const t of ["oracle_cards", "default_cards"] as const) {
     const key = `bulk:${t}:updated_at`;
     const [stored] = await db.select().from(meta).where(eq(meta.key, key));
-    if (stored && opts.maxAgeHours !== undefined) {
+    const outdated = t === "default_cards" && storedVersion?.value !== PRINTING_DATA_VERSION;
+    if (stored && opts.maxAgeHours !== undefined && !outdated) {
       const ageH = (Date.now() - Date.parse(stored.value)) / 3_600_000;
       if (stored.value === sources[t].updatedAt || ageH < opts.maxAgeHours) {
         progress(`${t}: already up to date (${stored.value})`);
@@ -189,6 +198,12 @@ export async function syncCards(db: Db, opts: SyncOptions = {}) {
       .insert(meta)
       .values({ key, value: sources[t].updatedAt })
       .onConflictDoUpdate({ target: meta.key, set: { value: sources[t].updatedAt } });
+    if (t === "default_cards") {
+      await db
+        .insert(meta)
+        .values({ key: VERSION_KEY, value: PRINTING_DATA_VERSION })
+        .onConflictDoUpdate({ target: meta.key, set: { value: PRINTING_DATA_VERSION } });
+    }
   }
 
   clearMatchCaches(db);
@@ -205,12 +220,18 @@ export async function syncCards(db: Db, opts: SyncOptions = {}) {
       WHERE oracle_id IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`);
   }
 
-  // Cheapest printing price per card, for "missing cards" costs later.
+  // Cheapest printing price per card, for "missing cards" costs later, and every look its printings
+  // have, so the builder can tell a card comes full art without reading its printings. One pass.
   await db.run(sql`
-    UPDATE cards SET price_usd = (
-      SELECT MIN(COALESCE(p.price_usd, p.price_usd_foil, p.price_usd_etched))
-      FROM printings p WHERE p.oracle_id = cards.oracle_id
-    )
+    UPDATE cards SET
+      price_usd = (
+        SELECT MIN(COALESCE(p.price_usd, p.price_usd_foil, p.price_usd_etched))
+        FROM printings p WHERE p.oracle_id = cards.oracle_id
+      ),
+      looks = COALESCE((
+        SELECT json_group_array(DISTINCT j.value)
+        FROM printings p, json_each(p.looks) j WHERE p.oracle_id = cards.oracle_id
+      ), '[]')
     WHERE EXISTS (SELECT 1 FROM printings p WHERE p.oracle_id = cards.oracle_id)`);
 
   await recountCatalog(db);

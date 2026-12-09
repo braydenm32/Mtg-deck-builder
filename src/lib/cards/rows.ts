@@ -1,4 +1,5 @@
 import type { ScryfallCard } from "@/lib/scryfall/client";
+import { printingLooks } from "@/lib/aesthetic/looks";
 import { colorString, frontFace, normName } from "./normalize";
 import type { CardFace } from "@/db/schema";
 
@@ -141,6 +142,8 @@ export function toPrintingRow(c: ScryfallCard, now: string): PrintingRow | undef
     priceUsdEtched: price(c.prices?.usd_etched),
     priceEur: price(c.prices?.eur),
     priceEurFoil: price(c.prices?.eur_foil),
+    looks: printingLooks(c),
+    illustrationId: c.illustration_id ?? c.card_faces?.find((f) => f.illustration_id)?.illustration_id ?? null,
     updatedAt: now,
   };
 }

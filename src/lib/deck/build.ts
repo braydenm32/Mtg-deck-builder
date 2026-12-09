@@ -12,8 +12,12 @@
  *    Cards you lock are kept even when they break the target; the deck page then warns.
  * 5. Separately, it lists upgrades (strong cards you don't own) and contested cards (cards you
  *    own that this deck wants but another deck is using).
+ * 6. With a look (full art, borderless, an artist...), cards whose copy is in the look score higher:
+ *    a little ("prefer"), a lot ("strong"), or nothing else is used ("only"; basic lands and locked
+ *    cards aside). For a card you own the look is your free copy's; for one to buy, the best printing's.
  */
 
+import { FITS, type Strength } from "@/lib/aesthetic/settings";
 import { GAME_CHANGER_LIMIT, isExtraTurn, isMassLandDenial, type Bracket } from "./bracket";
 
 export type Role = "land" | "ramp" | "draw" | "removal" | "wipe" | "tutor" | "counter" | "protection" | "recursion";
@@ -41,6 +45,11 @@ export type Candidate = {
   theme: number;
   /** "A deck can have any number of cards named ..." */
   anyNumber?: boolean;
+  /**
+   * How well the card fits the deck's look, 0..1: `have` for the copies you own (your free ones, or
+   * all of them when every copy is in another deck), `any` for the best printing there is.
+   */
+  look?: { have: number; any: number };
 };
 
 export type Targets = { lands: number; ramp: number; draw: number; removal: number; wipe: number };
@@ -64,7 +73,18 @@ export type BuildInput = {
   maxPrice?: number;
   /** Keep the deck's cards inside this Commander bracket's rules (no limit when unset). */
   targetBracket?: Bracket;
+  /** Build around a look: its name for reasons ("Full art") and how hard to lean on it. */
+  aesthetic?: { label: string; strength: Strength };
 };
+
+/** Score added for a card fully in the deck's look. "only" also drops every card not in it. */
+export const LOOK_WEIGHT: Record<Strength, number> = { prefer: 1.5, strong: 4, only: 4 };
+
+/** How well the copy this deck would use fits its look: one you own, else the printing you'd buy. */
+export function lookFitOf(c: Pick<Candidate, "look" | "owned">): number {
+  if (!c.look) return 0;
+  return c.owned > 0 ? c.look.have : c.look.any;
+}
 
 /** Extra-turn cards allowed per bracket. The rules say "a few, never chained"; 3 or more counts as chaining. */
 export const EXTRA_TURN_LIMIT: Record<Bracket, number> = { 1: 0, 2: 2, 3: 2, 4: Infinity, 5: Infinity };
@@ -106,7 +126,7 @@ export function scoreCandidate(c: Candidate, hasEdhrec: boolean): number {
   return Math.round(s * 1000) / 1000;
 }
 
-function reasonFor(c: Candidate, role: BuiltCard["role"], commander: string, themeLabel?: string): string {
+function reasonFor(c: Candidate, role: BuiltCard["role"], commander: string, themeLabel?: string, lookLabel?: string): string {
   const parts: string[] = [];
   if (c.edhrec && c.edhrec.inclusion >= 0.01) {
     parts.push(`In ${Math.round(c.edhrec.inclusion * 100)}% of ${commander.split(",")[0]} decks`);
@@ -116,6 +136,7 @@ function reasonFor(c: Candidate, role: BuiltCard["role"], commander: string, the
   else if (themeLabel && c.theme > 0) parts.push(`fits ${themeLabel}`);
   if (role !== "other" && role !== "theme") parts.push(ROLE_LABEL[role]);
   if (!parts.length && c.edhrecRank) parts.push(`Popular in Commander (EDHREC #${c.edhrecRank.toLocaleString("en-US")})`);
+  if (lookLabel && lookFitOf(c) >= FITS) parts.push(lookLabel);
   return parts.join(" · ");
 }
 
@@ -166,11 +187,21 @@ export function buildDeck(input: BuildInput): BuildResult {
   const identity = input.commander.colorIdentity;
   const hasEdhrec = input.pool.some((c) => c.edhrec);
   const warnings: string[] = [];
+  const look = input.aesthetic;
+  const lookLabel = look?.label;
+  const reason = (c: Candidate, role: BuiltCard["role"]) => reasonFor(c, role, input.commander.name, input.themeLabel, lookLabel);
+  // With "only", a card out of the look can't be picked (a locked one stays: step 1 doesn't look at this).
+  const inLook = (c: Candidate) => !look || look.strength !== "only" || lookFitOf(c) >= FITS;
+  const scoreOf = (c: Candidate) => {
+    const base = scoreCandidate(c, hasEdhrec);
+    return look ? Math.round((base + LOOK_WEIGHT[look.strength] * lookFitOf(c)) * 1000) / 1000 : base;
+  };
 
   const scored = input.pool
     .filter((c) => !isBasicLand(c.name))
-    .map((c) => ({ c, score: scoreCandidate(c, hasEdhrec) }))
+    .map((c) => ({ c, score: scoreOf(c) }))
     .sort((a, b) => b.score - a.score || a.c.name.localeCompare(b.c.name));
+  const pickable = scored.filter((x) => inLook(x.c));
   const byId = new Map(input.pool.map((c) => [c.oracleId, c]));
 
   const chosen = new Map<string, BuiltCard>();
@@ -206,7 +237,7 @@ export function buildDeck(input: BuildInput): BuildResult {
       if (f.extra) used.extra += 1;
     }
     const role = primaryRole(c);
-    chosen.set(c.oracleId, { oracleId: c.oracleId, name: c.name, quantity, role, acquire, score, reason: reasonFor(c, role, input.commander.name, input.themeLabel), locked });
+    chosen.set(c.oracleId, { oracleId: c.oracleId, name: c.name, quantity, role, acquire, score, reason: reason(c, role), locked });
     for (const r of c.roles) roleCount[r] = (roleCount[r] ?? 0) + 1;
     if (isLand(c)) landCount += quantity;
     else nonlandCount += quantity;
@@ -215,12 +246,12 @@ export function buildDeck(input: BuildInput): BuildResult {
   // 1. Locked cards.
   for (const l of input.locked ?? []) {
     const c = byId.get(l.oracleId);
-    if (c) add(c, scoreCandidate(c, hasEdhrec), l.acquire, l.quantity, true);
+    if (c) add(c, scoreOf(c), l.acquire, l.quantity, true);
   }
 
   const nonlandSlots = size - targets.lands;
-  const ownedNonland = scored.filter((x) => x.c.available > 0 && !isLand(x.c));
-  const unownedNonland = scored.filter(
+  const ownedNonland = pickable.filter((x) => x.c.available > 0 && !isLand(x.c));
+  const unownedNonland = pickable.filter(
     (x) => x.c.available === 0 && x.c.owned === 0 && !isLand(x.c) && (input.maxPrice === undefined || (x.c.priceUsd ?? 0) <= input.maxPrice),
   );
 
@@ -263,7 +294,7 @@ export function buildDeck(input: BuildInput): BuildResult {
   }
 
   // 4. Lands: owned nonbasics that make our colours (or are strong utility lands), then basics.
-  const ownedLands = scored.filter((x) => x.c.available > 0 && isLand(x.c) && (landFits(x.c, identity) || (x.c.edhrec?.inclusion ?? 0) >= 0.15));
+  const ownedLands = pickable.filter((x) => x.c.available > 0 && isLand(x.c) && (landFits(x.c, identity) || (x.c.edhrec?.inclusion ?? 0) >= 0.15));
   const maxNonbasic = identity.length <= 1 ? Math.min(12, targets.lands) : targets.lands - 6;
   for (const x of ownedLands) {
     if (landCount >= maxNonbasic || landCount + nonlandCount >= size) break;
@@ -321,7 +352,7 @@ export function buildDeck(input: BuildInput): BuildResult {
       role,
       acquire: "buy",
       score: x.score,
-      reason: reasonFor(x.c, role, input.commander.name, input.themeLabel),
+      reason: reason(x.c, role),
       priceUsd: x.c.priceUsd,
       replaces: weakest?.name,
     });
@@ -330,7 +361,7 @@ export function buildDeck(input: BuildInput): BuildResult {
 
   // Contested: owned but all copies used elsewhere, and good enough to have made this deck.
   const cutoff = ownedPicks[0]?.score ?? 0;
-  const contested = scored
+  const contested = pickable
     .filter((x) => x.c.owned > 0 && x.c.available === 0 && !chosen.has(x.c.oracleId) && x.score > cutoff && allowed(x.c))
     .slice(0, 25)
     .map((x) => {
@@ -342,7 +373,7 @@ export function buildDeck(input: BuildInput): BuildResult {
         role,
         acquire: null,
         score: x.score,
-        reason: reasonFor(x.c, role, input.commander.name, input.themeLabel),
+        reason: reason(x.c, role),
         usedIn: x.c.usedIn ?? [],
       };
     });
