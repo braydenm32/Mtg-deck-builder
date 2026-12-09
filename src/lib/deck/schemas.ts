@@ -5,6 +5,7 @@ const status = z.enum(["idea", "building", "built", "retired"]);
 /** A deck's look (src/lib/aesthetic/settings.ts): printing looks and artists, and how hard to lean on them. */
 export const aestheticSchema = z.object({
   looks: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
+  tags: z.array(z.string().trim().min(1).max(120).regex(/^[a-z0-9-]+$/)).max(12).optional(),
   strength: z.enum(["prefer", "strong", "only"]).optional(),
 });
 const acquire = z.enum(["buy", "proxy"]).nullable();

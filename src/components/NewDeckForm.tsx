@@ -296,7 +296,7 @@ export function NewDeckForm({
                 >
                   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm">
                     <span className="font-medium">Add a look</span>
-                    <span className="min-w-0 flex-1 truncate text-muted">{hasAesthetic(look) ? aestheticLabel(look) : "optional: full art, borderless, an artist"}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted">{hasAesthetic(look) ? aestheticLabel(look) : "optional: full art, an artist, what the art shows"}</span>
                     <ChevronIcon className="transition-transform group-open:rotate-90" />
                   </summary>
                   <div className="border-t border-line p-3">

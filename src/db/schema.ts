@@ -280,6 +280,23 @@ export const meta = sqliteTable("meta", {
   value: text("value").notNull(),
 });
 
+/**
+ * Scryfall's art tags (Tagger's "artwork" tags: vampire, moon, blood, castle...), from its art_tags
+ * download (src/lib/aesthetic/art-tags.ts), for decks built around what their pictures show. One row
+ * per tag; its pictures are artwork IDs packed 22 characters each (base64url of the UUID).
+ */
+export const artTags = sqliteTable("art_tags", {
+  slug: text("slug").primaryKey(),
+  label: text("label").notNull(),
+  /** Pictures with this tag (not its child tags'), packed: see packIds in art-tags.ts. */
+  illustrations: text("illustrations").notNull().default(""),
+  /** Narrower tags ("baron-sengir" under "vampire"): their pictures count for this tag too. */
+  children: text("children", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  /** Other names people search for ("bloody" for blood). */
+  aliases: text("aliases", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  updatedAt: text("updated_at").notNull(),
+});
+
 /** Cached EDHREC JSON pages (commander, commander + theme, theme/tag), refreshed after a week. */
 export const edhrecCache = sqliteTable("edhrec_cache", {
   key: text("key").primaryKey(), // e.g. "commanders/korvold-fae-cursed-king/aristocrats"

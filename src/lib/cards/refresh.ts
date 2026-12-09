@@ -8,11 +8,14 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { meta } from "@/db/schema";
+import { artTagsLoaded, syncArtTags } from "@/lib/aesthetic/art-tags";
 import { fireAlerts } from "@/lib/prices/alerts";
 import { lastSync, PRINTING_DATA_VERSION, syncCards, VERSION_KEY } from "./sync";
 
 const LOCK = "sync:running";
 const ERROR = "sync:error";
+/** When the art tag download last failed: it's tried again a day later, not on every page. */
+const TAGS_FAILED = "art-tags:failed";
 /** A download takes 20 s on a laptop and a minute or two against a hosted database. */
 const LOCK_STALE_MS = 6 * 60 * 1000;
 /** Refresh card data (new sets, prices) when it's older than this. */
@@ -25,7 +28,7 @@ export type CardDataState = {
   runningSince?: string;
   /** The last download failed with this message. */
   error?: string;
-  /** The printings were downloaded before they carried everything the app now reads (their looks). */
+  /** The printings were downloaded before they carried everything the app now reads (their looks), or art tags never came. */
   outdated?: boolean;
 };
 
@@ -35,9 +38,17 @@ async function metaValue(db: Db, key: string): Promise<string | undefined> {
 }
 
 export async function cardDataState(db: Db): Promise<CardDataState> {
-  const [last, running, error, version] = await Promise.all([lastSync(db), metaValue(db, LOCK), metaValue(db, ERROR), metaValue(db, VERSION_KEY)]);
+  const [last, running, error, version, tags, tagsFailed] = await Promise.all([
+    lastSync(db),
+    metaValue(db, LOCK),
+    metaValue(db, ERROR),
+    metaValue(db, VERSION_KEY),
+    artTagsLoaded(db),
+    metaValue(db, TAGS_FAILED),
+  ]);
   const live = running && Date.now() - Date.parse(running) < LOCK_STALE_MS ? running : undefined;
-  return { lastSync: last, runningSince: live, error, ...(last && version !== PRINTING_DATA_VERSION ? { outdated: true } : {}) };
+  const tagsDue = !tags && !(tagsFailed && Date.now() - Date.parse(tagsFailed) < 86_400_000);
+  return { lastSync: last, runningSince: live, error, ...(last && (version !== PRINTING_DATA_VERSION || tagsDue) ? { outdated: true } : {}) };
 }
 
 /** Is the card data missing or older than REFRESH_AFTER_DAYS? */
@@ -72,6 +83,16 @@ export async function refreshCardData(db: Db, opts: { force?: boolean } = {}): P
   try {
     await syncCards(db, { maxAgeHours: opts.force ? undefined : 20, progress: (m) => console.log(`[cards] ${m}`) });
     await db.delete(meta).where(eq(meta.key, ERROR));
+    // What each picture shows (Scryfall's art tags), for decks built around their art. Optional:
+    // the cards are in, so a failure here is logged and tried again tomorrow.
+    try {
+      await syncArtTags(db, { maxAgeHours: opts.force ? undefined : 20, progress: (m) => console.log(`[cards] ${m}`) });
+      await db.delete(meta).where(eq(meta.key, TAGS_FAILED));
+    } catch (e) {
+      console.error("[cards] art tags failed:", e);
+      const at = new Date().toISOString();
+      await db.insert(meta).values({ key: TAGS_FAILED, value: at }).onConflictDoUpdate({ target: meta.key, set: { value: at } });
+    }
     // New prices for every printing: price alerts may go off.
     await fireAlerts(db);
     return { started: true, ok: true };

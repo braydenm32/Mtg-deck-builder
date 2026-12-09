@@ -165,13 +165,13 @@ export function LookView({ deckId, report, pv }: { deckId: number; report: LookR
           </div>
         ) : (
           <p className="text-sm text-muted">
-            Build this deck around how its cards look, on top of its theme: full art, borderless, showcase frames, an artist you love. The builder uses your copies in the look first, and
-            says which printings would bring the rest in.
+            Build this deck around how its cards look, on top of its theme: full art, borderless, showcase frames, an artist you love, or what the art shows. The builder uses your
+            copies in the look first, and says which printings would bring the rest in.
           </p>
         )}
         {report.outdated && (
           <p className="rounded-xl border border-line bg-[var(--panel-2)] p-3 text-sm text-muted" role="status">
-            Your card data is from before printing looks were kept, so a fresh download has started. Looks show up once it finishes, in a few minutes.
+            Your card data is missing some of what looks need (printing looks or art tags), so a fresh download has started. Looks show up once it finishes, in a few minutes.
           </p>
         )}
         <LookSettings

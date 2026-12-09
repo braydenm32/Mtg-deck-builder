@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copyLooks, hasAnyLook, lookLabel, looksLabel, printingLooks } from "@/lib/aesthetic/looks";
 import { aestheticLabel, hasAesthetic, lookFit } from "@/lib/aesthetic/settings";
+import { packId, packIds, searchCatalog, unpackId, unpackIds, type CatalogEntry } from "@/lib/aesthetic/art-tags";
 import { buildDeck, lookFitOf, type Candidate, type Role } from "@/lib/deck/build";
 import { toPrintingRow } from "@/lib/cards/rows";
 import type { ScryfallCard } from "@/lib/scryfall/client";
@@ -52,6 +53,40 @@ describe("printing looks", () => {
     expect(lookFit({ looks: ["fullart"] }, ["fullart", "foil"])).toBe(1);
   });
 
+  it("adds what the art shows: a tagged picture, on top of any looks", () => {
+    expect(hasAesthetic({ tags: ["vampire"] })).toBe(true);
+    expect(aestheticLabel({ tags: ["vampire", "full-moon"] })).toBe("Art: vampire or full moon");
+    expect(aestheticLabel({ looks: ["borderless"], tags: ["skull"] })).toBe("Borderless · Art: skull");
+    expect(lookFit({ tags: ["vampire"] }, [], true)).toBe(1);
+    expect(lookFit({ tags: ["vampire"] }, ["fullart"], false)).toBe(0);
+    expect(lookFit({ looks: ["fullart"], tags: ["vampire"] }, ["borderless"], true)).toBe(0);
+    expect(lookFit({ looks: ["fullart"], tags: ["vampire"] }, ["fullart"], true)).toBe(1);
+  });
+
+  it("packs artwork IDs into 22 characters and back", () => {
+    const ids = ["fb2b1ca2-7440-48c2-81c8-84da0a45a626", "00000000-0000-4000-8000-000000000001", "ffffffff-ffff-ffff-ffff-ffffffffffff"];
+    for (const id of ids) {
+      expect(packId(id)).toHaveLength(22);
+      expect(unpackId(packId(id))).toBe(id);
+    }
+    expect(unpackIds(packIds(ids))).toEqual(ids);
+    expect(unpackIds("")).toEqual([]);
+  });
+
+  it("searches art tags: exact name, then starts-with, then a word, most pictures first", () => {
+    const list: CatalogEntry[] = [
+      ["vampire-hunter", "vampire hunter", 300, []],
+      ["vampire", "vampire", 700, ["vampires"]],
+      ["blood", "blood", 900, ["bloody"]],
+      ["moon", "moon", 725, []],
+      ["blood-moon", "blood moon", 40, []],
+    ];
+    expect(searchCatalog(list, "vampire").map((e) => e[0])).toEqual(["vampire", "vampire-hunter"]);
+    expect(searchCatalog(list, "moo").map((e) => e[0])).toEqual(["moon", "blood-moon"]);
+    expect(searchCatalog(list, "bloody").map((e) => e[0])).toEqual(["blood"]);
+    expect(searchCatalog(list, "").length).toBe(5);
+  });
+
   it("stores looks and the artwork ID on each printing", () => {
     const row = toPrintingRow(
       {
@@ -72,12 +107,12 @@ describe("printing looks", () => {
         frame: "2015",
         finishes: ["nonfoil", "foil"],
         artist: "Adam Paquette",
-        illustration_id: "ill-1",
+        illustration_id: "33333333-0000-4000-8000-000000000001",
       } as ScryfallCard,
       "now",
     );
     expect(row?.looks).toEqual(["fullart", "borderless", "foil", "artist:Adam Paquette"]);
-    expect(row?.illustrationId).toBe("ill-1");
+    expect(row?.illustrationId).toBe("33333333-0000-4000-8000-000000000001");
   });
 });
 

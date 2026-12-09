@@ -9,6 +9,7 @@ import { syncCards } from "@/lib/cards/sync";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { lookReport } from "@/lib/aesthetic/report";
 import { lookFitter, ownedArtists } from "@/lib/aesthetic/data";
+import { artTagCatalog, searchCatalog, syncArtTags, tagPictures } from "@/lib/aesthetic/art-tags";
 import { createDeck, getDeck, rebuildDeck, updateDeck } from "@/lib/deck/store";
 import { cardDataState } from "@/lib/cards/refresh";
 import { tempDb } from "./helpers";
@@ -49,7 +50,7 @@ function printing(name: string, o: { oracle: string; type?: string; text?: strin
     border_color: o.borderless ? "borderless" : "black",
     frame: "2015",
     artist: o.artist ?? "Plain Painter",
-    illustration_id: `ill-${n}`,
+    illustration_id: `33333333-0000-4000-8000-${hex}`,
   } as unknown as ScryfallCard;
 }
 
@@ -63,6 +64,31 @@ const CARDS: ScryfallCard[] = [
   printing("Swamp", { oracle: oracle(99), type: "Basic Land — Swamp", text: "({T}: Add {B}.)", full: true }),
 ];
 const byName = (name: string, full = false) => CARDS.find((c) => c.name === name && !!c.full_art === full)!;
+const ill = (name: string, full = false) => byName(name, full).illustration_id!;
+
+/** Art tags: vampire on the full-art Vampire 2 and 5, and (through a narrower tag) the plain Vampire 10; moon on the plain Vampire 3. */
+function artTagFile(extra: object[] = []) {
+  const tag = (id: string, slug: string, pictures: string[], children: string[] = [], aliases: string[] = []) => ({
+    object: "tag",
+    id,
+    slug,
+    label: slug.replace(/-/g, " "),
+    type: "illustration",
+    child_ids: children,
+    aliases,
+    taggings: pictures.map((p) => ({ illustration_id: p, weight: "strong" })),
+  });
+  const tags = [
+    tag("t-vampire", "vampire", [ill("Vampire 2", true), ill("Vampire 5", true), ill("Vampire 6", true)], ["t-baron"]),
+    tag("t-baron", "baron-sengir", [ill("Vampire 10")]),
+    tag("t-moon", "full-moon", [ill("Vampire 3"), ill("Vampire 4"), ill("Vampire 5")], [], ["moonlit"]),
+    ...extra,
+  ];
+  const file = path.join(dir, `tags-${tags.length}.json`);
+  fs.writeFileSync(file, JSON.stringify(tags));
+  return file;
+}
+const loadTags = (extra: object[] = []) => syncArtTags(db, { file: artTagFile(extra) });
 
 async function own(db: Db, c: ScryfallCard, quantity = 1, finish = "nonfoil") {
   const [row] = await db
@@ -93,11 +119,13 @@ afterEach(() => {
 });
 
 describe("decks with a look", () => {
-  it("keeps every look a card's printings have on the card, and marks the data current", async () => {
+  it("keeps every look a card's printings have on the card, and marks the data current once art tags are in", async () => {
     const [row] = await db.select({ looks: cards.looks }).from(cards).where(eq(cards.oracleId, oracle(2)));
     expect(row.looks).toEqual(expect.arrayContaining(["fullart", "foil", "artist:Plain Painter", "artist:Night Painter"]));
     const [plain] = await db.select({ looks: cards.looks }).from(cards).where(eq(cards.oracleId, oracle(10)));
     expect(plain.looks).not.toContain("fullart");
+    expect((await cardDataState(db)).outdated).toBe(true);
+    await loadTags();
     expect((await cardDataState(db)).outdated).toBeUndefined();
   });
 
@@ -168,5 +196,59 @@ describe("decks with a look", () => {
     const r = await lookReport(db, (await getDeck(db, idea.id))!);
     // The building deck holds the full-art Vampire 4: the idea owns one but it's in that deck.
     expect(r.cards.find((c) => c.name === "Vampire 4")?.status).toBe("swap");
+  });
+});
+
+describe("decks built around what the art shows", () => {
+  it("loads art tags with their narrower tags, and finds them by name or alias", async () => {
+    expect(await loadTags([{ object: "tag", id: "t-old", slug: "old-tag", label: "old tag", type: "illustration", child_ids: [], aliases: [], taggings: [] }])).toBe(4);
+    // A tag Scryfall dropped goes on the next download.
+    expect(await loadTags()).toBe(3);
+    const catalog = await artTagCatalog(db);
+    expect(catalog.map((c) => c[0])).toEqual(["vampire", "full-moon"]); // most pictures first; baron-sengir has too few for the list
+    expect(catalog.find((c) => c[0] === "vampire")![2]).toBe(4); // its own three and Baron Sengir's one
+    expect(searchCatalog(catalog, "vamp")[0][0]).toBe("vampire");
+    expect(searchCatalog(catalog, "moonlit")[0][0]).toBe("full-moon");
+    const pics = await tagPictures(db, ["vampire"]);
+    expect([...pics.keys()].sort()).toEqual([ill("Vampire 2", true), ill("Vampire 5", true), ill("Vampire 6", true), ill("Vampire 10")].sort());
+  });
+
+  it("fits copies and cards by their pictures, and by looks and pictures together", async () => {
+    await loadTags();
+    const stacks = await db.select().from(collectionItems);
+    const stackOf = (name: string, full = false) => stacks.find((s) => s.printingId === byName(name, full).id)!.id;
+    const vamp = (await lookFitter(db, { tags: ["vampire"] }))!;
+    expect(vamp.stack(stackOf("Vampire 2", true))).toBe(1);
+    expect(vamp.stack(stackOf("Vampire 2"))).toBe(0);
+    expect(vamp.matched(stackOf("Vampire 2", true))).toEqual(["vampire"]);
+    expect(vamp.card({ oracleId: oracle(5) })).toBe(1);
+    expect(vamp.card({ oracleId: oracle(10) })).toBe(1); // through Baron Sengir
+    expect(vamp.card({ oracleId: oracle(7) })).toBe(0);
+    expect(vamp.label).toBe("Art: vampire");
+
+    // Full art AND a vampire in the picture: Vampire 10's tagged printing is a plain one.
+    const both = (await lookFitter(db, { looks: ["fullart"], tags: ["vampire", "full-moon"] }))!;
+    expect(both.card({ oracleId: oracle(2) })).toBe(1);
+    expect(both.card({ oracleId: oracle(10) })).toBe(0);
+    expect(both.card({ oracleId: oracle(3) })).toBe(0); // the moon is on its plain printing
+    expect(both.matched({ looks: ["fullart"], illustrationId: ill("Vampire 5", true) })).toEqual(["Full art", "vampire"]);
+    expect(both.label).toBe("Full art · Art: vampire or full moon");
+  });
+
+  it("builds with the tagged copies first and says which printings show it", async () => {
+    await loadTags();
+    const deck = await createDeck(db, { commanderOracleId: oracle(1), status: "building", settings: { aesthetic: { tags: ["vampire"], strength: "strong" } } });
+    await rebuildDeck(db, deck.id);
+    const v = (await getDeck(db, deck.id))!;
+    const v2 = v.cards.find((c) => c.name === "Vampire 2")!;
+    expect(v2.placedNumber).toBe(byName("Vampire 2", true).collector_number);
+    expect(v2.reason).toContain("Art: vampire");
+    const r = await lookReport(db, v);
+    const card = (name: string) => r.cards.find((c) => c.name === name);
+    expect(card("Vampire 2")?.status).toBe("in");
+    expect(card("Vampire 2")?.matched).toEqual(["vampire"]);
+    if (card("Vampire 5")) expect(card("Vampire 5")?.status).toBe("get");
+    if (card("Vampire 7")) expect(card("Vampire 7")?.status).toBe("out");
+    expect(r.outdated).toBe(false);
   });
 });

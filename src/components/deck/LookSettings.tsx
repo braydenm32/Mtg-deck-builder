@@ -3,13 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { artistLook, artistOf, LOOKS } from "@/lib/aesthetic/looks";
-import { DEFAULT_STRENGTH, STRENGTHS, type Aesthetic } from "@/lib/aesthetic/settings";
+import { DEFAULT_STRENGTH, STRENGTHS, tagLabel, type Aesthetic } from "@/lib/aesthetic/settings";
+import { ArtTagSearch } from "./ArtTagSearch";
 import { showDeckToast } from "./DeckRowActions";
 
 /*
  * Choosing a deck's look: printing looks as chips (with how many of your copies have each), artists
- * you own, and how strictly to stick to them (Prefer -> Only, a three-stop slider). Saving keeps the
- * deck as it is apart from which of your copies it holds; Rebuild picks its cards again.
+ * you own, what the art shows (Scryfall art tags), and how strictly to stick to them (Prefer -> Only,
+ * a three-stop slider). Saving keeps the deck as it is apart from which of your copies it holds;
+ * Rebuild picks its cards again.
  */
 
 const chip = (on: boolean) =>
@@ -17,7 +19,7 @@ const chip = (on: boolean) =>
     on ? "border-accent bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] font-medium" : "border-line hover:bg-background"
   }`;
 
-/** The pickers alone (looks, artists, strictness), for the Look tab and the New deck form. */
+/** The pickers alone (looks, artists, art tags, strictness), for the Look tab and the New deck form. */
 export function LookPicker({
   value,
   onChange,
@@ -32,6 +34,7 @@ export function LookPicker({
   idPrefix?: string;
 }) {
   const looks = value.looks ?? [];
+  const tags = value.tags ?? [];
   const strength = value.strength ?? DEFAULT_STRENGTH;
   const [artist, setArtist] = useState("");
   const chosenArtists = looks.map(artistOf).filter((a): a is string => !!a);
@@ -67,6 +70,24 @@ export function LookPicker({
           ))}
         </div>
         {owned && <p className="text-xs text-muted">Numbers are copies you own in each look.</p>}
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm text-muted">And what the art shows{tags.length > 1 ? " (any one of these)" : ""}</legend>
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {tags.map((t) => (
+              <button key={t} type="button" className={chip(true)} onClick={() => onChange({ ...value, tags: tags.filter((x) => x !== t) })} aria-label={`Remove ${tagLabel(t)}`}>
+                {tagLabel(t)}
+                <span aria-hidden className="text-muted">
+                  ×
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <ArtTagSearch chosen={tags} onAdd={(slug) => onChange({ ...value, tags: [...tags, slug] })} idPrefix={idPrefix} />
+        <p className="text-xs text-muted">From Scryfall’s art tags: what people have tagged in each picture.</p>
       </fieldset>
 
       <form
@@ -131,8 +152,9 @@ export function LookPicker({
   );
 }
 
+const sorted = (list?: string[]) => JSON.stringify([...(list ?? [])].sort());
 const same = (a: Aesthetic | null, b: Aesthetic) =>
-  !!a && (a.strength ?? DEFAULT_STRENGTH) === (b.strength ?? DEFAULT_STRENGTH) && JSON.stringify([...(a.looks ?? [])].sort()) === JSON.stringify([...(b.looks ?? [])].sort());
+  !!a && (a.strength ?? DEFAULT_STRENGTH) === (b.strength ?? DEFAULT_STRENGTH) && sorted(a.looks) === sorted(b.looks) && sorted(a.tags) === sorted(b.tags);
 
 /** The Look tab's settings: the pickers, Save, Rebuild with this look, and Take the look off. */
 export function LookSettings({
@@ -149,12 +171,12 @@ export function LookSettings({
   hasCards: boolean;
 }) {
   const router = useRouter();
-  const [value, setValue] = useState<Aesthetic>(current ?? { looks: [], strength: DEFAULT_STRENGTH });
+  const [value, setValue] = useState<Aesthetic>(current ?? { looks: [], tags: [], strength: DEFAULT_STRENGTH });
   const [busy, setBusy] = useState<"save" | "rebuild" | "off">();
   const [note, setNote] = useState<string>();
   const [error, setError] = useState<string>();
   const dirty = !same(current, value);
-  const empty = !(value.looks ?? []).length;
+  const empty = !(value.looks ?? []).length && !(value.tags ?? []).length;
 
   async function send(url: string, body: unknown, method = "PATCH") {
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
@@ -165,7 +187,7 @@ export function LookSettings({
     return res.json().catch(() => ({}));
   }
 
-  const aesthetic = (): Aesthetic => ({ looks: value.looks ?? [], strength: value.strength ?? DEFAULT_STRENGTH });
+  const aesthetic = (): Aesthetic => ({ looks: value.looks ?? [], tags: value.tags ?? [], strength: value.strength ?? DEFAULT_STRENGTH });
 
   async function save() {
     setBusy("save");
@@ -195,7 +217,7 @@ export function LookSettings({
     setBusy("off");
     setError(undefined);
     if (await send(`/api/decks/${deckId}`, { settings: { aesthetic: null } })) {
-      setValue({ looks: [], strength: DEFAULT_STRENGTH });
+      setValue({ looks: [], tags: [], strength: DEFAULT_STRENGTH });
       showDeckToast({ message: "Look taken off. Rebuild to pick cards without it." });
       router.refresh();
     }
@@ -244,7 +266,7 @@ export function LookSettings({
           </button>
         )}
       </div>
-      {empty && <p className="text-sm text-muted">Pick a look or an artist to build around.</p>}
+      {empty && <p className="text-sm text-muted">Pick a look, an artist or something in the art to build around.</p>}
       {note && (
         <p className="text-sm text-muted" role="status">
           {note}
