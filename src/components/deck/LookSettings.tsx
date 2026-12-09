@@ -5,6 +5,7 @@ import { useState } from "react";
 import { artistLook, artistOf, LOOKS } from "@/lib/aesthetic/looks";
 import { DEFAULT_STRENGTH, STRENGTHS, tagLabel, type Aesthetic } from "@/lib/aesthetic/settings";
 import { ArtTagSearch } from "./ArtTagSearch";
+import { VibePicker } from "./Vibes";
 import { showDeckToast } from "./DeckRowActions";
 
 /*
@@ -72,24 +73,6 @@ export function LookPicker({
         {owned && <p className="text-xs text-muted">Numbers are copies you own in each look.</p>}
       </fieldset>
 
-      <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm text-muted">And what the art shows{tags.length > 1 ? " (any one of these)" : ""}</legend>
-        {tags.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {tags.map((t) => (
-              <button key={t} type="button" className={chip(true)} onClick={() => onChange({ ...value, tags: tags.filter((x) => x !== t) })} aria-label={`Remove ${tagLabel(t)}`}>
-                {tagLabel(t)}
-                <span aria-hidden className="text-muted">
-                  ×
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-        <ArtTagSearch chosen={tags} onAdd={(slug) => onChange({ ...value, tags: [...tags, slug] })} idPrefix={idPrefix} />
-        <p className="text-xs text-muted">From Scryfall’s art tags: what people have tagged in each picture.</p>
-      </fieldset>
-
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -117,6 +100,29 @@ export function LookPicker({
           Add artist
         </button>
       </form>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm text-muted">And what the art shows{tags.length > 1 ? " (any one of these)" : ""}</legend>
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {tags.map((t) => (
+              <button key={t} type="button" className={chip(true)} onClick={() => onChange({ ...value, tags: tags.filter((x) => x !== t) })} aria-label={`Remove ${tagLabel(t)}`}>
+                {tagLabel(t)}
+                <span aria-hidden className="text-muted">
+                  ×
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <ArtTagSearch chosen={tags} onAdd={(slug) => onChange({ ...value, tags: [...tags, slug] })} idPrefix={idPrefix} />
+        <p className="text-xs text-muted">From Scryfall’s art tags: what people have tagged in each picture.</p>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm text-muted">And a vibe</legend>
+        <VibePicker value={value.vibe} onChange={(vibe) => onChange({ ...value, vibe })} idPrefix={idPrefix} />
+      </fieldset>
 
       <div className="space-y-2">
         <label htmlFor={`${idPrefix}-strength`} className="text-sm text-muted">
@@ -154,7 +160,11 @@ export function LookPicker({
 
 const sorted = (list?: string[]) => JSON.stringify([...(list ?? [])].sort());
 const same = (a: Aesthetic | null, b: Aesthetic) =>
-  !!a && (a.strength ?? DEFAULT_STRENGTH) === (b.strength ?? DEFAULT_STRENGTH) && sorted(a.looks) === sorted(b.looks) && sorted(a.tags) === sorted(b.tags);
+  !!a &&
+  (a.strength ?? DEFAULT_STRENGTH) === (b.strength ?? DEFAULT_STRENGTH) &&
+  sorted(a.looks) === sorted(b.looks) &&
+  sorted(a.tags) === sorted(b.tags) &&
+  a.vibe?.id === b.vibe?.id;
 
 /** The Look tab's settings: the pickers, Save, Rebuild with this look, and Take the look off. */
 export function LookSettings({
@@ -176,7 +186,7 @@ export function LookSettings({
   const [note, setNote] = useState<string>();
   const [error, setError] = useState<string>();
   const dirty = !same(current, value);
-  const empty = !(value.looks ?? []).length && !(value.tags ?? []).length;
+  const empty = !(value.looks ?? []).length && !(value.tags ?? []).length && !value.vibe;
 
   async function send(url: string, body: unknown, method = "PATCH") {
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
@@ -187,7 +197,7 @@ export function LookSettings({
     return res.json().catch(() => ({}));
   }
 
-  const aesthetic = (): Aesthetic => ({ looks: value.looks ?? [], tags: value.tags ?? [], strength: value.strength ?? DEFAULT_STRENGTH });
+  const aesthetic = (): Aesthetic => ({ looks: value.looks ?? [], tags: value.tags ?? [], ...(value.vibe ? { vibe: value.vibe } : {}), strength: value.strength ?? DEFAULT_STRENGTH });
 
   async function save() {
     setBusy("save");
@@ -266,7 +276,7 @@ export function LookSettings({
           </button>
         )}
       </div>
-      {empty && <p className="text-sm text-muted">Pick a look, an artist or something in the art to build around.</p>}
+      {empty && <p className="text-sm text-muted">Pick a look, an artist, something in the art or a vibe to build around.</p>}
       {note && (
         <p className="text-sm text-muted" role="status">
           {note}

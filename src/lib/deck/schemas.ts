@@ -6,6 +6,7 @@ const status = z.enum(["idea", "building", "built", "retired"]);
 export const aestheticSchema = z.object({
   looks: z.array(z.string().trim().min(1).max(120)).max(12).optional(),
   tags: z.array(z.string().trim().min(1).max(120).regex(/^[a-z0-9-]+$/)).max(12).optional(),
+  vibe: z.object({ id: z.number().int().positive(), name: z.string().trim().min(1).max(200) }).optional(),
   strength: z.enum(["prefer", "strong", "only"]).optional(),
 });
 const acquire = z.enum(["buy", "proxy"]).nullable();

@@ -58,6 +58,11 @@ deck asks for both.
   Nothing reads the whole printings table.
 - If the tag download fails, the cards still count as downloaded; it's tried again a day later.
 
+## Vibes
+
+A look can also have a vibe ("sexy", "cozy", "creepy"), scored from the artwork itself with CLIP:
+see docs/vibes.md.
+
 ## Where it shows
 
 - **Look** (deck › More): how many of the deck's cards are in the look, their pictures, then the rest

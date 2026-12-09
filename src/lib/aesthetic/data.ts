@@ -3,7 +3,9 @@ import type { Db } from "@/db/client";
 import { collectionItems, printings } from "@/db/schema";
 import { tagPictures } from "./art-tags";
 import { artistOf, copyLooks, lookLabel } from "./looks";
-import { aestheticLabel, hasAesthetic, lookFit, strengthOf, tagLabel, type Aesthetic, type Strength } from "./settings";
+import { aestheticLabel, FITS, hasAesthetic, lookFit, strengthOf, tagLabel, type Aesthetic, type Strength } from "./settings";
+import { artIndex } from "@/lib/vibes/art-index";
+import { getVibe, vibeFits } from "@/lib/vibes/store";
 
 /*
  * Server side of deck looks: how well your copies and a card's printings fit a deck's look. Reads
@@ -67,12 +69,25 @@ export type LookFitter = {
 export async function lookFitter(db: Db, aesthetic: Aesthetic | null | undefined, stacks?: readonly HeldCopy[]): Promise<LookFitter | undefined> {
   if (!hasAesthetic(aesthetic)) return undefined;
   const tags = aesthetic.tags ?? [];
-  const [byStack, pictures] = await Promise.all([copyArtOf(db, stacks), tags.length ? tagPictures(db, tags) : Promise.resolve(new Map<string, string[]>())]);
+  const [byStack, pictures, vibe] = await Promise.all([
+    copyArtOf(db, stacks),
+    tags.length ? tagPictures(db, tags) : Promise.resolve(new Map<string, string[]>()),
+    aesthetic.vibe ? getVibe(db, aesthetic.vibe.id) : Promise.resolve(undefined),
+  ]);
   const tagged = (ill: string | null | undefined) => !!ill && pictures.has(ill);
-  const printingFit = (p: { looks?: string[] | null; illustrationId?: string | null }) => lookFit(aesthetic, p.looks ?? [], tagged(p.illustrationId));
+  // With a vibe: each artwork's fit from the artwork index (an artwork it doesn't know fits 0).
+  const index = vibe ? artIndex() : null;
+  const scores = vibe && index ? vibeFits(vibe, index) : undefined;
+  const vibeOf = (ill: string | null | undefined) => {
+    const r = ill && index ? index.row.get(ill) : undefined;
+    return r !== undefined && scores ? scores.fit[r] : 0;
+  };
+  const printingFit = (p: { looks?: string[] | null; illustrationId?: string | null }) => lookFit(aesthetic, p.looks ?? [], tagged(p.illustrationId), vibeOf(p.illustrationId));
   const fit = new Map([...byStack].map(([id, art]) => [id, printingFit(art)]));
 
-  // With art tags, a card fits through its printings with a tagged picture (and one of the looks).
+  // A card's best printing. With art tags, through its printings with a tagged picture (exact).
+  // With a vibe alone, through its artworks in the index (with looks too, the card's looks stand
+  // in for the printing's: close, as most cards' look printings share their art).
   let cardFit: ((c: { oracleId: string; looks?: string[] | null }) => number) | undefined;
   if (tags.length) {
     const best = new Map<string, number>();
@@ -84,6 +99,13 @@ export async function lookFitter(db: Db, aesthetic: Aesthetic | null | undefined
       for (const r of rows) best.set(r.oracleId, Math.max(best.get(r.oracleId) ?? 0, printingFit(r)));
     }
     cardFit = (c) => best.get(c.oracleId) ?? 0;
+  } else if (aesthetic.vibe) {
+    cardFit = (c) => {
+      if (!index || !scores) return 0;
+      let v = 0;
+      for (const r of index.rowsOf(c.oracleId)) v = Math.max(v, scores.fit[r]);
+      return lookFit(aesthetic, c.looks ?? [], true, v);
+    };
   }
   const wanted = new Set(aesthetic.looks ?? []);
   const matched = (art: { looks?: string[] | null; illustrationId?: string | null } | undefined) =>
@@ -91,6 +113,7 @@ export async function lookFitter(db: Db, aesthetic: Aesthetic | null | undefined
       ? [
           ...(art.looks ?? []).filter((l) => wanted.has(l)).map(lookLabel),
           ...(art.illustrationId ? (pictures.get(art.illustrationId) ?? []) : []).map(tagLabel),
+          ...(aesthetic.vibe && vibeOf(art.illustrationId) >= FITS ? [aesthetic.vibe.name] : []),
         ]
       : [];
   return {
