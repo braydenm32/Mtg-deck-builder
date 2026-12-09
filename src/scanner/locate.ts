@@ -25,6 +25,13 @@ export interface LocatedCard {
   quad: Quad;
   /** 0..1, how card-like the winning blob was. */
   score: number;
+  /** The rectangle is the blob's solid body, not its whole outline (see solidRect). */
+  body: boolean;
+  /**
+   * A second reading of the same blob: its solid body when `quad` is its whole outline, or the
+   * other way round. Which is the card depends on what the blob is made of.
+   */
+  alt?: { quad: Quad; rect: Rect; score: number; body: boolean };
 }
 
 export function locateCard(frame: RGBAImage): LocatedCard | null {
@@ -35,20 +42,20 @@ export function locateCard(frame: RGBAImage): LocatedCard | null {
   for (const r of [2, 4]) {
     if (best && best.score >= 0.6) break;
     const opened = dilate(erode(mask, w, h, r), w, h, r);
-    const alt = bestBlob(opened, w, h);
+    const alt = bestBlob(opened, w, h, false);
     if (alt && (!best || alt.score > best.score)) best = alt;
   }
   if (!best || best.score < 0.3) return null;
-  const { blob, score } = best;
-  let quad = minAreaRect(blob.boundary, w).map((p) => ({ x: p.x / scale, y: p.y / scale })) as Quad;
-  // A card lying sideways: start the corners at the bottom-left so the
-  // flattened image comes out portrait (reading handles the other way up).
-  if (dist(quad[0], quad[1]) > dist(quad[0], quad[3])) quad = [quad[3], quad[0], quad[1], quad[2]];
-  return {
-    score,
-    quad,
-    rect: { x: blob.x0 / scale, y: blob.y0 / scale, width: (blob.x1 - blob.x0 + 1) / scale, height: (blob.y1 - blob.y0 + 1) / scale },
+  const place = (found: Scored): { quad: Quad; rect: Rect } => {
+    let quad = found.box.map((p) => ({ x: p.x / scale, y: p.y / scale })) as Quad;
+    // A card lying sideways: start the corners at the bottom-left so the
+    // flattened image comes out portrait (reading handles the other way up).
+    if (dist(quad[0], quad[1]) > dist(quad[0], quad[3])) quad = [quad[3], quad[0], quad[1], quad[2]];
+    const b = found.bounds;
+    return { quad, rect: { x: b.x0 / scale, y: b.y0 / scale, width: (b.x1 - b.x0 + 1) / scale, height: (b.y1 - b.y0 + 1) / scale } };
   };
+  const alt = best.alt && best.alt.score >= 0.3 ? { ...place(best.alt), score: best.alt.score, body: best.alt.body } : undefined;
+  return { score: best.score, body: best.body, ...place(best), ...(alt ? { alt } : {}) };
 }
 
 /**
@@ -59,12 +66,32 @@ export function locateCard(frame: RGBAImage): LocatedCard | null {
 export function detectCardAnywhere(frame: RGBAImage): CardDetection | null {
   const loc = locateCard(frame);
   if (!loc) return null;
+  // The blob may have been read two ways. Where the card's true edges are found around both, the
+  // larger is the card (the smaller is the frame inside its border); around one, that one.
+  const tries = [loc, ...(loc.alt ? [loc.alt] : [])].map((c) => ({ ...fitEdges(frame, c), body: c.body }));
+  const fitted = tries.filter((t) => t.fitted).sort((a, b) => quadArea(b.detection.quad) - quadArea(a.detection.quad));
+  if (fitted.length) return fitted[0].detection;
+  // No edges found: the blob's outline will do, roughly. Its solid body only when that is very
+  // card-like: on a table close to the card's own colour the blob is ragged, and so is a rectangle
+  // cut from it.
+  const rough = [loc, ...(loc.alt ? [loc.alt] : [])].findIndex((c) => !c.body || c.score >= PLAIN_ENOUGH);
+  return rough < 0 ? null : tries[rough].detection;
+}
+
+function quadArea(q: Quad): number {
+  let a = 0;
+  for (let i = 0; i < 4; i++) a += q[i].x * q[(i + 1) % 4].y - q[(i + 1) % 4].x * q[i].y;
+  return Math.abs(a) / 2;
+}
+
+/** The card's edges, fitted in a crop around a rough rectangle; `fitted` is false when the rectangle itself had to do. */
+function fitEdges(frame: RGBAImage, loc: { quad: Quad; rect: Rect; score: number }): { detection: CardDetection; fitted: boolean } {
   const q = loc.quad;
   const cardW = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2;
   const cardH = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2;
   const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4;
   const cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
-  const fallback: CardDetection = { quad: q, confidence: loc.score * 0.8, usedGuide: false };
+  const fallback = { detection: { quad: q, confidence: loc.score * 0.8, usedGuide: false }, fitted: false };
 
   // Work on a crop around the card so the edge fit sees it at full resolution.
   const margin = 0.2;
@@ -86,29 +113,141 @@ export function detectCardAnywhere(frame: RGBAImage): CardDetection | null {
   // Corners must agree with the blob's rectangle to within 4% of the card's diagonal.
   const tol = 0.04 * Math.hypot(cardW, cardH);
   if (quad.some((p, i) => dist(p, q[i]) > tol)) return fallback;
-  return { quad, confidence: d.confidence, usedGuide: false };
+  return { detection: { quad, confidence: d.confidence, usedGuide: false }, fitted: true };
 }
 
 function dist(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function bestBlob(mask: Uint8Array, w: number, h: number): { blob: Blob; score: number } | null {
-  let best: { blob: Blob; score: number } | null = null;
-  for (const blob of components(mask, w, h)) {
-    const areaFrac = blob.area / (w * h);
-    if (areaFrac < 0.02) continue;
-    const box = minAreaRect(blob.boundary, w);
+/**
+ * How card-like a rectangle must be to be taken on its own. Below this, a blob's plain outline
+ * isn't trusted and its solid body is looked for as well (see solidRect).
+ */
+const PLAIN_ENOUGH = 0.75;
+
+/** A rectangle read from a blob: its corners, how card-like it is, and the pixel box around it. */
+type Scored = { box: Quad; score: number; body: boolean; bounds: { x0: number; y0: number; x1: number; y1: number } };
+
+function bestBlob(mask: Uint8Array, w: number, h: number, bodies = true): (Scored & { alt?: Scored }) | null {
+  let best: (Scored & { alt?: Scored }) | null = null;
+  const scored = (box: Quad, filled: number, bounds: Scored['bounds'], body = false): Scored => {
+    const touchesEdge = bounds.x0 <= 0 || bounds.y0 <= 0 || bounds.x1 >= w - 1 || bounds.y1 >= h - 1;
     const side1 = Math.hypot(box[1].x - box[0].x, box[1].y - box[0].y);
     const side2 = Math.hypot(box[3].x - box[0].x, box[3].y - box[0].y);
     const aspect = Math.min(side1, side2) / Math.max(side1, side2, 1);
     const aspectFit = Math.max(0, 1 - Math.abs(aspect - CARD_ASPECT) / 0.25);
-    const solidity = blob.area / Math.max(1, side1 * side2);
-    const touchesEdge = blob.x0 <= 0 || blob.y0 <= 0 || blob.x1 >= w - 1 || blob.y1 >= h - 1;
-    const score = aspectFit * Math.min(1, solidity / 0.9) * Math.sqrt(Math.min(1, areaFrac / 0.12)) * (touchesEdge ? 0.5 : 1);
-    if (!best || score > best.score) best = { blob, score };
+    const solidity = filled / Math.max(1, side1 * side2);
+    const areaFrac = filled / (w * h);
+    return { box, bounds, body, score: aspectFit * Math.min(1, solidity / 0.9) * Math.sqrt(Math.min(1, areaFrac / 0.12)) * (touchesEdge ? 0.5 : 1) };
+  };
+  for (const blob of components(mask, w, h)) {
+    if (blob.area / (w * h) < 0.02) continue;
+    const plain = scored(minAreaRect(blob.boundary, w), blob.area, blob);
+    let pick: Scored & { alt?: Scored } = plain;
+    if (bodies && plain.score < PLAIN_ENOUGH) {
+      // Something clings to the card (a fingertip, a shadow, specks of a rough cloth) and pulls the
+      // outline out of shape: its solid body may be the card instead.
+      const solid = solidRect(blob.pixels, w);
+      if (solid && solid.filled / (w * h) >= 0.02) {
+        const xs = solid.box.map((p) => p.x);
+        const ys = solid.box.map((p) => p.y);
+        const clampTo = (v: number, max: number) => Math.min(max, Math.max(0, Math.round(v)));
+        const bounds = { x0: clampTo(Math.min(...xs), w - 1), y0: clampTo(Math.min(...ys), h - 1), x1: clampTo(Math.max(...xs) - 1, w - 1), y1: clampTo(Math.max(...ys) - 1, h - 1) };
+        const body = scored(solid.box, solid.filled, bounds, true);
+        pick = body.score > plain.score ? { ...body, alt: plain } : { ...plain, alt: body };
+      }
+    }
+    if (!best || pick.score > best.score) best = pick;
   }
   return best;
+}
+
+/**
+ * The solid rectangle inside a blob, ignoring what sticks out of it. Along each side of a card
+ * the blob is as deep as the card is long; a fingertip or a patch of specks clinging to it is far
+ * shallower. So the rectangle spans the columns (then the rows) at least half as deep as the body,
+ * at the turn (up to ±20°) where that rectangle is most completely filled. Corners TL, TR, BR, BL.
+ */
+function solidRect(pixels: number[], w: number): { box: Quad; filled: number } | null {
+  const n = pixels.length;
+  const xs = new Float32Array(n);
+  const ys = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    xs[i] = (pixels[i] % w) + 0.5;
+    ys[i] = Math.floor(pixels[i] / w) + 0.5;
+  }
+  const us = new Float32Array(n);
+  const vs = new Float32Array(n);
+  type Fit = { fill: number; filled: number; deg: number; a: number; u0: number; u1: number; v0: number; v1: number };
+  const at = (deg: number): Fit | null => {
+    const a = (deg * Math.PI) / 180;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    let uMin = Infinity;
+    let uMax = -Infinity;
+    let vMin = Infinity;
+    let vMax = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const u = xs[i] * c + ys[i] * s;
+      const v = -xs[i] * s + ys[i] * c;
+      us[i] = u;
+      vs[i] = v;
+      if (u < uMin) uMin = u;
+      if (u > uMax) uMax = u;
+      if (v < vMin) vMin = v;
+      if (v > vMax) vMax = v;
+    }
+    // Across, then down within that span, then across again within those rows: what sticks out
+    // on one side must not count towards the depth on another.
+    let [u0, u1] = body(us, vs, uMin, uMax, -Infinity, Infinity);
+    const [v0, v1] = body(vs, us, vMin, vMax, u0, u1);
+    [u0, u1] = body(us, vs, uMin, uMax, v0, v1);
+    if (u1 - u0 < 4 || v1 - v0 < 4) return null;
+    let filled = 0;
+    for (let i = 0; i < n; i++) if (us[i] >= u0 && us[i] <= u1 && vs[i] >= v0 && vs[i] <= v1) filled++;
+    return { fill: filled / ((u1 - u0) * (v1 - v0)), filled, deg, a, u0, u1, v0, v1 };
+  };
+  // Every 4 degrees first, then every degree around the best (this runs on each camera frame).
+  let best: Fit | null = null;
+  const consider = (deg: number) => {
+    const fit = at(deg);
+    if (fit && (!best || fit.fill > best.fill)) best = fit;
+  };
+  for (let deg = -20; deg <= 20; deg += 4) consider(deg);
+  const coarse = (best as Fit | null)?.deg;
+  if (coarse !== undefined) for (const d of [-2, -1, 1, 2]) consider(coarse + d);
+  if (!best) return null;
+  const { a, u0, u1, v0, v1, filled } = best as Fit;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const back = (u: number, v: number): Point => ({ x: u * c - v * s, y: u * s + v * c });
+  return { box: [back(u0, v0), back(u1, v0), back(u1, v1), back(u0, v1)], filled };
+}
+
+/**
+ * The longest stretch along `along` where the blob is at least half as deep as its body, counting
+ * only pixels whose other coordinate lies in [lo, hi]. One-pixel bins from `min`.
+ */
+function body(along: Float32Array, across: Float32Array, min: number, max: number, lo: number, hi: number): [number, number] {
+  const bins = new Uint16Array(Math.max(1, Math.ceil(max - min) + 1));
+  for (let i = 0; i < along.length; i++) if (across[i] >= lo && across[i] <= hi) bins[Math.floor(along[i] - min)]++;
+  // The body's depth: well up among the bins that hold anything (what sticks out is shallower).
+  const depths = Array.from(bins).filter((d) => d > 0).sort((p, q) => p - q);
+  if (!depths.length) return [0, 0];
+  const level = depths[Math.floor(depths.length * 0.8)] / 2;
+  let start = 0;
+  let len = 0;
+  let runStart = 0;
+  for (let i = 0; i <= bins.length; i++) {
+    if (i < bins.length && bins[i] >= level) continue;
+    if (i - runStart > len) {
+      start = runStart;
+      len = i - runStart;
+    }
+    runStart = i + 1;
+  }
+  return [min + start, min + start + len];
 }
 
 /**
@@ -210,19 +349,31 @@ export function foregroundMask(frame: RGBAImage): { mask: Uint8Array; w: number;
 
 /** Robust least-squares fit of a quadratic surface to L at the given pixels. */
 function fitSurface(L: Float32Array, w: number, h: number, idx: number[]): Float32Array {
+  // This runs on every camera frame: one basis array is reused, and the surface is summed in
+  // place (in the same order as a reduce over the basis would, so the numbers are unchanged).
+  const f = [1, 0, 0, 0, 0, 0];
   const basis = (x: number, y: number) => {
     const u = x / w - 0.5;
     const v = y / h - 0.5;
-    return [1, u, v, u * u, v * v, u * v];
+    f[1] = u;
+    f[2] = v;
+    f[3] = u * u;
+    f[4] = v * v;
+    f[5] = u * v;
+    return f;
+  };
+  let coef = [median(idx.map((i) => L[i])), 0, 0, 0, 0, 0];
+  const at = (x: number, y: number) => {
+    basis(x, y);
+    return 0 + f[0] * coef[0] + f[1] * coef[1] + f[2] * coef[2] + f[3] * coef[3] + f[4] * coef[4] + f[5] * coef[5];
   };
   let use = idx;
-  let coef = [median(idx.map((i) => L[i])), 0, 0, 0, 0, 0];
   for (let pass = 0; pass < 3; pass++) {
     const A = Array.from({ length: 6 }, () => new Array(6).fill(0));
     const B = new Array(6).fill(0);
     for (const i of use) {
       const x = i % w;
-      const f = basis(x, (i - x) / w);
+      basis(x, (i - x) / w);
       for (let a = 0; a < 6; a++) {
         B[a] += f[a] * L[i];
         for (let b = 0; b < 6; b++) A[a][b] += f[a] * f[b];
@@ -233,18 +384,14 @@ function fitSurface(L: Float32Array, w: number, h: number, idx: number[]): Float
     coef = solved;
     const res = idx.map((i) => {
       const x = i % w;
-      const f = basis(x, (i - x) / w);
-      return Math.abs(L[i] - f.reduce((s, v, k) => s + v * coef[k], 0));
+      return Math.abs(L[i] - at(x, (i - x) / w));
     });
     const mad = Math.max(2, median(res));
     use = idx.filter((_, k) => res[k] < mad * 3);
   }
   const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const f = basis(x, y);
-      out[y * w + x] = f.reduce((s, v, k) => s + v * coef[k], 0);
-    }
+    for (let x = 0; x < w; x++) out[y * w + x] = at(x, y);
   }
   return out;
 }
@@ -306,7 +453,8 @@ function smallLabSat(img: RGBAImage, w: number, h: number): { L: Float32Array; S
 
 function median(values: number[]): number {
   if (!values.length) return 0;
-  const s = [...values].sort((a, b) => a - b);
+  // A typed array sorts by number, several times faster than a comparison callback.
+  const s = Float64Array.from(values).sort();
   return s[Math.floor(s.length / 2)];
 }
 
@@ -379,6 +527,8 @@ interface Blob {
   area: number;
   /** Pixel indices on the blob's outline. */
   boundary: number[];
+  /** Every pixel of the blob. */
+  pixels: number[];
   x0: number;
   y0: number;
   x1: number;
@@ -391,7 +541,7 @@ function components(mask: Uint8Array, w: number, h: number): Blob[] {
   const stack: number[] = [];
   for (let start = 0; start < w * h; start++) {
     if (!mask[start] || seen[start]) continue;
-    const blob: Blob = { area: 0, boundary: [], x0: w, y0: h, x1: 0, y1: 0 };
+    const blob: Blob = { area: 0, boundary: [], pixels: [], x0: w, y0: h, x1: 0, y1: 0 };
     seen[start] = 1;
     stack.push(start);
     while (stack.length) {
@@ -399,6 +549,7 @@ function components(mask: Uint8Array, w: number, h: number): Blob[] {
       const x = i % w;
       const y = (i - x) / w;
       blob.area++;
+      blob.pixels.push(i);
       if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !mask[i - 1] || !mask[i + 1] || !mask[i - w] || !mask[i + w]) {
         blob.boundary.push(i);
       }

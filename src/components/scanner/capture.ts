@@ -44,6 +44,21 @@ export function quadDrift(a: Quad, b: Quad, guideWidth: number): number {
   return d / guideWidth;
 }
 
+/**
+ * How far a quad's middle moved between two frames, as a fraction of the guide width. Unlike
+ * quadDrift, it barely changes when the outline found switches between a card's edge and the frame
+ * inside its border while the card lies still.
+ */
+export function centreDrift(a: Quad, b: Quad, guideWidth: number): number {
+  let dx = 0;
+  let dy = 0;
+  for (let i = 0; i < 4; i++) {
+    dx += (a[i].x - b[i].x) / 4;
+    dy += (a[i].y - b[i].y) / 4;
+  }
+  return Math.hypot(dx, dy) / guideWidth;
+}
+
 /** A quick fingerprint of the card in view, to avoid re-scanning the same card. */
 export function quickHash(frame: RGBAImage, quad: Quad): string {
   return pHash(toGray(warpQuad(frame, quad, 63, 88)));
@@ -56,18 +71,59 @@ export function detect(frame: RGBAImage, guide: Rect): CardDetection {
 /** Smallest card (height, as a fraction of the frame) worth reading when it isn't in the guide. */
 const MIN_HELD_HEIGHT = 0.3;
 
+/** How far a quad's shape is from a card's (0 = exactly 63:88). */
+function shapeError(quad: Quad): number {
+  const w = (Math.hypot(quad[1].x - quad[0].x, quad[1].y - quad[0].y) + Math.hypot(quad[2].x - quad[3].x, quad[2].y - quad[3].y)) / 2;
+  const h = (Math.hypot(quad[3].x - quad[0].x, quad[3].y - quad[0].y) + Math.hypot(quad[2].x - quad[1].x, quad[2].y - quad[1].y)) / 2;
+  return h > 0 ? Math.abs(w / h / CARD_ASPECT - 1) : Infinity;
+}
+
+/** Edges found near the guide are taken as they are when they make a card's shape this closely. */
+const SHAPE_GOOD = 0.05;
+
 /**
  * A card held by hand: its edges near the guide or, when they aren't there (held smaller, bigger
  * or off to one side), a whole card-shaped outline anywhere that is big enough to read. Without
  * either, the guide box itself (`usedGuide`).
+ *
+ * The edges near the guide can be something else's (the next card's edge, a note, a sleeve's rim
+ * just beyond the card): when the shape they make is off, the whole outline is looked for too, and
+ * wins if it is clearly more card-shaped.
  */
 export function detectHeld(frame: RGBAImage, guide: Rect, near?: Quad | null): CardDetection {
   const det = detectCard(frame, guide);
-  if (!det.usedGuide) return det;
-  const any = detectAnywhere(frame, near);
+  const off = det.usedGuide ? Infinity : shapeError(det.quad);
+  if (off <= SHAPE_GOOD) return det;
+  // With edges in hand, look afresh: `near` would lead straight back to the same ones.
+  const any = det.usedGuide ? detectAnywhere(frame, near) : detectCardAnywhere(frame);
   if (!any || !goodFoilView(any.quad, frame.width, frame.height)) return det;
   const ys = any.quad.map((p) => p.y);
-  return Math.max(...ys) - Math.min(...ys) >= frame.height * MIN_HELD_HEIGHT ? any : det;
+  if (Math.max(...ys) - Math.min(...ys) < frame.height * MIN_HELD_HEIGHT) return det;
+  if (det.usedGuide) return any;
+  // Two readings of a card that hasn't moved (a black border on a dark cloth can be read as the
+  // card's edge or as the frame inside it): stay with the one taken last time, so the outline
+  // doesn't jump between them from frame to frame.
+  if (near) {
+    const fromDet = quadDrift(near, det.quad, guide.width);
+    const fromAny = quadDrift(near, any.quad, guide.width);
+    if (Math.min(fromDet, fromAny) < STILL) return fromDet <= fromAny ? det : any;
+  }
+  return shapeError(any.quad) < off - 0.02 ? any : det;
+}
+
+/** Corners within this much of the guide's width of where they were: the card hasn't moved. */
+const STILL = 0.03;
+
+/**
+ * The card whose inner frame `quad` is: grown by a border's width all round (a little more at the
+ * bottom, where the collector line is). For a second look when the first found the picture but no
+ * collector line: on a dark table a black border's inner edge is often what was found.
+ */
+export function growQuad(quad: Quad, side = 0.045, top = 0.035, bottom = 0.06): Quad {
+  const mix = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const [tl, tr, br, bl] = quad;
+  const at = (across: number, down: number) => mix(mix(tl, tr, across), mix(bl, br, across), down);
+  return [at(-side, -top), at(1 + side, -top), at(1 + side, 1 + bottom), at(-side, 1 + bottom)];
 }
 
 /**
@@ -112,13 +168,90 @@ export function imageToBlob(img: RGBAImage, type = "image/jpeg", quality = 0.9):
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't encode image"))), type, quality));
 }
 
-/** Full-resolution capture of the card in `quadAtWork` (given in work-scale coordinates). */
-export async function captureCard(video: HTMLVideoElement, quadAtWork: Quad, workScale: number): Promise<{ jpeg: Blob; preview: string }> {
-  const { img } = grabFrame(video, 1);
-  const quad = scaleQuad(quadAtWork, 1 / workScale);
-  const card = warpQuad(img, quad, CANON_WIDTH, CANON_HEIGHT);
+/** The card in `quadAtWork` (work-scale coordinates), flattened from the video at full resolution. */
+export function flattenCard(video: HTMLVideoElement, quadAtWork: Quad, workScale: number, reuse?: HTMLCanvasElement): { card: RGBAImage; canvas: HTMLCanvasElement } {
+  const { img, canvas: c } = grabFrame(video, 1, reuse);
+  return { card: warpQuad(img, scaleQuad(quadAtWork, 1 / workScale), CANON_WIDTH, CANON_HEIGHT), canvas: c };
+}
+
+/** A flattened card as the JPEG the server reads, and a preview address for it. */
+export async function cardJpeg(card: RGBAImage): Promise<{ jpeg: Blob; preview: string }> {
   const jpeg = await imageToBlob(card, "image/jpeg", 0.92);
   return { jpeg, preview: URL.createObjectURL(jpeg) };
+}
+
+/** Full-resolution capture of the card in `quadAtWork` (given in work-scale coordinates). */
+export async function captureCard(video: HTMLVideoElement, quadAtWork: Quad, workScale: number): Promise<{ jpeg: Blob; preview: string }> {
+  return cardJpeg(flattenCard(video, quadAtWork, workScale).card);
+}
+
+/**
+ * How crisp a flattened card's small print is: the average brightness step between neighbouring
+ * pixels in the title and along the bottom lines. Used to pick the best of a few frames of one
+ * card (a hand-held card is sharper in some than others); only comparable between frames of the
+ * same card.
+ */
+export function sharpness(card: RGBAImage): number {
+  const g = toGray(card);
+  let sum = 0;
+  let n = 0;
+  for (const [y0, y1] of [
+    [0.04, 0.11],
+    [0.92, 0.985],
+  ]) {
+    const top = Math.floor(g.height * y0);
+    const bottom = Math.floor(g.height * y1);
+    const left = Math.floor(g.width * 0.06);
+    const right = Math.floor(g.width * 0.94);
+    for (let y = top; y < bottom; y += 2) {
+      const row = y * g.width;
+      for (let x = left; x < right; x++) {
+        sum += Math.abs(g.data[row + x] - g.data[row + x - 1]);
+        n++;
+      }
+    }
+  }
+  return n ? sum / n : 0;
+}
+
+/** Size of the whole-frame thumbnail used to tell whether the view has changed. */
+const SCENE_W = 12;
+const SCENE_H = 16;
+
+/** A tiny brightness map of the whole frame, with its average taken out (so exposure shifts don't count). */
+export function sceneThumb(frame: RGBAImage): Float32Array {
+  const out = new Float32Array(SCENE_W * SCENE_H);
+  let mean = 0;
+  for (let gy = 0; gy < SCENE_H; gy++) {
+    const y0 = Math.floor((gy * frame.height) / SCENE_H);
+    const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * frame.height) / SCENE_H));
+    for (let gx = 0; gx < SCENE_W; gx++) {
+      const x0 = Math.floor((gx * frame.width) / SCENE_W);
+      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * frame.width) / SCENE_W));
+      let sum = 0;
+      let n = 0;
+      for (let y = y0; y < y1; y += 3) {
+        for (let x = x0; x < x1; x += 3) {
+          const i = (y * frame.width + x) * 4;
+          sum += frame.data[i] * 0.299 + frame.data[i + 1] * 0.587 + frame.data[i + 2] * 0.114;
+          n++;
+        }
+      }
+      const v = sum / Math.max(1, n);
+      out[gy * SCENE_W + gx] = v;
+      mean += v;
+    }
+  }
+  mean /= out.length;
+  for (let i = 0; i < out.length; i++) out[i] -= mean;
+  return out;
+}
+
+/** How different two views are: the average brightness difference of their thumbnails (0..255). */
+export function sceneChange(a: Float32Array, b: Float32Array): number {
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]);
+  return d / a.length;
 }
 
 /** Hosts cap request bodies (Vercel: 4.5 MB), so bigger photos are shrunk before they're sent. */

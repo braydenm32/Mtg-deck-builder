@@ -40,7 +40,7 @@ Create the database at [turso.tech](https://turso.tech) instead (sign in with Gi
 ## Limits
 
 - **Turso free plan:** if any monthly limit is passed the database is blocked until the month ends (or you upgrade to Developer, US$4.99/month). The app avoids the heavy reads: name search and the scanner keep card names in memory, Today's catalogue counts are stored after each sync, and each weekly card refresh writes about 200,000 rows. A 10,000-card import is about 20,000 writes.
-- **Vercel Hobby:** each request can run for up to 5 minutes, which covers a 10,000-row import (about a minute against Turso) and the card download (about a minute or two). Uploads are capped at 4.5 MB, so the scanner shrinks bigger photos before sending them.
+- **Vercel Hobby:** each request can run for up to 5 minutes, which covers a 10,000-row import (about a minute against Turso) and the card download (about a minute or two). Uploads are capped at 4.5 MB, so the scanner shrinks bigger photos before sending them. The scan page's fast scanning files (about 37 MB made at build time into `public/scan-data/`, of which a phone fetches about 29 MB) are plain static files: each phone downloads them once and keeps them, so they cost no function time and no database reads.
 - **Speed:** the app runs in Vercel's Tokyo region (`vercel.json`) next to a Tokyo Turso database. If the database is somewhere else every query crosses an ocean, so pages get slow; create it in Tokyo, or change `regions` in `vercel.json` to match where it is.
 
 ## Running it yourself instead

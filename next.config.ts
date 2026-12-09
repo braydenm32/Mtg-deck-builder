@@ -16,7 +16,13 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // The service worker must never be served stale from a cache, or fixes to it would be slow to arrive.
   async headers() {
-    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] }];
+    return [
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] },
+      // What the phone needs to recognise cards itself (scripts/scan-assets.mjs): the list of files is
+      // always asked for afresh; the files sit in a folder named after their contents and never change.
+      { source: "/scan-data/manifest.json", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      { source: "/scan-data/:version/:path+", headers: [{ key: "Cache-Control", value: "private, max-age=31536000, immutable" }] },
+    ];
   },
   images: {
     // Scryfall already serves sized JPGs from a CDN; load them directly rather than re-processing.

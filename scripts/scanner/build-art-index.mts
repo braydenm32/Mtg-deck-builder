@@ -12,11 +12,14 @@
  *    embeds new printings.
  * 3. Centres, whitens and shrinks the features to `dims` numbers (principal
  *    components), stores each as int8 and writes the index.
+ * 4. Rebuilds the card list the phone keeps beside the index
+ *    (scanner-data/art-cards.bin, build-device-cards.mts).
  *
  * About 25 minutes from scratch on 4 cores (1.7 GB of thumbnails), a minute
  * after a new set. Scryfall's image host has no rate limit, but asks for a
  * User-Agent.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -190,6 +193,10 @@ included.forEach((r, k) => {
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, encodeArtIndex({ net: netName, mean: mean32, projection, ids: included.map((r) => r.id), vectors: vecs }));
 console.log(`wrote ${OUT}: ${N} printings, ${DIMS} numbers each, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);
+// The phone's card list says what each row of this index is: the two are only good as a pair.
+if (!args.out) {
+  execFileSync(process.execPath, [...process.execArgv, path.join("scripts", "scanner", "build-device-cards.mts"), `--db=${DB_URL}`], { stdio: "inherit" });
+}
 
 /** Eigen-decomposition of a symmetric n x n matrix (cyclic Jacobi). Vectors are columns of `vectors`. */
 function jacobiEigen(m: Float64Array, n: number): { values: number[]; vectors: Float64Array } {

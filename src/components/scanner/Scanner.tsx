@@ -8,6 +8,8 @@ import { plural } from "@/components/add/text";
 import { Icon } from "@/components/shell/icons";
 import { Button, Skeleton } from "@/components/ui";
 import { guideRect, type Quad } from "@/scanner/geometry";
+import type { RGBAImage } from "@/scanner/image";
+import { frontFace } from "@/lib/cards/normalize";
 import { chooseFinish, finishReason } from "@/scanner/finish";
 import { FoilWatcher } from "@/scanner/foil";
 import { hammingHex } from "@/scanner/hash";
@@ -16,12 +18,13 @@ import { formatMoney } from "@/lib/money";
 import type { PriceView } from "@/lib/money";
 import { cancelCollectionWrite, queueCollectionWrites, sentAnswer, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
 import { dropWaitingScan, keepWaitingScan, waitingScans } from "@/lib/offline/scan-store";
-import { addBody, addToCollection, ApiError, scanImage, sendInto, undoAdd, undoInto } from "./api";
+import { addBody, addToCollection, ApiError, printingDetails, scanImage, sendInto, undoAdd, undoInto, warmScanner } from "./api";
 import { cue, unlockSound } from "./feedback";
-import { captureCard, detectAnywhere, detectHeld, foilView, grabFrame, photoForUpload, quadDrift, quickHash, goodFoilView, WORK_HEIGHT } from "./capture";
+import { cardJpeg, centreDrift, detectAnywhere, detectHeld, flattenCard, foilView, growQuad, grabFrame, photoForUpload, quadDrift, quickHash, goodFoilView, sceneChange, sceneThumb, sharpness, WORK_HEIGHT } from "./capture";
+import { type DeviceProgress, DeviceScanner } from "./device";
 import { ReviewSheet } from "./ReviewSheet";
 import { Segmented } from "./Segmented";
-import { cameraHelp, CONDITIONS, entryLabel, FINISH_LABEL, FINISH_SETTING_LABEL, removedText, reviewQuestion, settingsSummary, TILT_HINT } from "./text";
+import { cameraHelp, CONDITIONS, deviceNote, entryLabel, FINISH_LABEL, FINISH_SETTING_LABEL, removedText, reviewQuestion, settingsSummary, TILT_HINT } from "./text";
 import {
   DEFAULT_SETTINGS,
   type Finish,
@@ -49,13 +52,92 @@ const STEADY_FRAMES = 3;
 const TICK_MS = 200;
 /** Watching for foil (finish Auto) or a tower: look twice as often, so a tilt or a drop is caught in more views. */
 const WATCH_TICK_MS = 100;
+/** With recognition on the phone, look a little more often: the sooner a card is seen, the sooner it's read. */
+const QUICK_TICK_MS = 150;
 /** How long to wait for a tilt when the camera couldn't yet tell whether a card is foil. */
 const FOIL_WAIT_MS = 2500;
+/**
+ * Reading on the phone: no waiting for the card to hold still. Each look takes the newest frame, and
+ * a frame that doesn't settle the card costs a moment, not a trip to the server. After this many
+ * looks, or this long, the sharpest frame goes to the server to be read in full.
+ */
+const QUICK_TRIES = 3;
+const QUICK_MS = 1500;
+/**
+ * The server needs one good picture, as it always has: it's sent once the card is steady. A card
+ * that never is (it's being tilted, say) but whose picture the phone knew goes after this long.
+ */
+const QUICK_GIVE_UP_MS = 3000;
+/** A card that hasn't come to rest is looked at anyway after this many frames in view (about half a second). */
+const ARRIVING_TICKS = 4;
+/** While a card that's been dealt with still lies there, how often to look whether it's a new one. */
+const RELOOK_MS = 400;
+/** Looks at a card that has gone before it counts as taken away (about half a second)... */
+const GONE_TICKS = 3;
+/** ...and how much the whole view must have changed too (a card the edge finder merely lost is still there). */
+const SCENE_CHANGED = 6;
 
-/** Where a capture came from: the foil views gathered for that card, and its place in a tower pile. */
-type CaptureContext = { watcher?: FoilWatcher; pile?: number };
+/**
+ * Where a capture came from: the foil views gathered for that card, its place in a tower pile,
+ * the flattened card itself when it was read on the phone (for a preview, if it needs a check),
+ * and which appearance of a card it belongs to (see Appearance).
+ */
+type CaptureContext = { watcher?: FoilWatcher; pile?: number; card?: RGBAImage; appearance?: number };
+
+/**
+ * One card lying in view, from when it's found until the view is empty again. A card is read once
+ * per appearance: the edge finder and the picture both waver from frame to frame, so "this looks
+ * different" alone must never read (and add) the same card twice. Within an appearance, another
+ * read starts only when the picture clearly names a different card (a new card dealt on top).
+ */
+type Appearance = {
+  id: number;
+  /** Cards dealt with so far: read on the phone, or sent to the server. */
+  dealt: number;
+  /** Their names (front faces), as far as the picture or the answer gave one. */
+  seen: Set<string>;
+  /** Names already added or queued for a check: a second answer for one is dropped. */
+  handled: Set<string>;
+  /** A card went to the server with no name yet: nothing else is read until it's lifted away or the answer names it. */
+  blind: boolean;
+  /** Fingerprint and whole view when the last card was dealt with. */
+  hash: string | null;
+  scene: Float32Array | null;
+};
+const newAppearance = (id: number): Appearance => ({ id, dealt: 0, seen: new Set(), handled: new Set(), blind: false, hash: null, scene: null });
+
+/** Looks at the card in view so far, on the phone. */
+type Quick = {
+  busy: boolean;
+  tries: number;
+  since: number;
+  lastLook: number;
+  /**
+   * The frame most worth sending to the server: the one whose picture the phone matched best, or
+   * else the sharpest one taken while the card was steady.
+   */
+  best: { card: RGBAImage; crisp: number; face?: string; fit: number } | null;
+  /** Take the outline found as the frame inside the card's border on the next look (see growQuad). */
+  grown: boolean;
+  /** Frames the card has been in view, still arriving, before its first look. */
+  arriving: number;
+};
+const idleQuick = (): Quick => ({ busy: false, tries: 0, since: 0, lastLook: 0, best: null, grown: false, arriving: 0 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** For tuning on a real phone: set localStorage "scanner.debug" to log what each look at a card did. */
+let debugging: boolean | undefined;
+function debug(...what: unknown[]) {
+  if (debugging === undefined) {
+    try {
+      debugging = process.env.NODE_ENV !== "production" || !!window.localStorage.getItem("scanner.debug");
+    } catch {
+      debugging = false;
+    }
+  }
+  if (debugging) console.debug("[scanner]", ...what);
+}
 
 function loadSettings(): ScanSettings {
   try {
@@ -116,6 +198,11 @@ export function Scanner({
   torchOnRef.current = torchOn;
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const workCanvas = useRef<HTMLCanvasElement | undefined>(undefined);
+  /** The canvas full-size frames are drawn to, kept so each capture doesn't make a new one. */
+  const fullCanvas = useRef<HTMLCanvasElement | undefined>(undefined);
+  /** Recognition on this phone (see device.ts), once its data is here; until then the server reads every card. */
+  const device = useRef<DeviceScanner | null>(null);
+  const [deviceState, setDeviceState] = useState<DeviceProgress>();
   const fileRef = useRef<HTMLInputElement>(null);
   const ids = useId();
 
@@ -133,8 +220,12 @@ export function Scanner({
   const [tilting, setTilting] = useState(false);
 
   // Live-loop state kept in refs so the loop doesn't restart on every render.
-  const steady = useRef<{ quad: Quad | null; count: number }>({ quad: null, count: 0 });
-  const lastHash = useRef<string | null>(null);
+  /** `count`: frames in a row the outline held still; `calm`: frames in a row its middle did (see centreDrift). */
+  const steady = useRef<{ quad: Quad | null; count: number; calm: number }>({ quad: null, count: 0, calm: 0 });
+  const appearance = useRef<Appearance>(newAppearance(0));
+  const quick = useRef<Quick>(idleQuick());
+  /** Printings with their prices filled in by the server (the phone's own card list has none). */
+  const details = useRef(new Map<string, Printing>());
   const inFlight = useRef(false);
   /** Views of the card in front of the camera, for the foil check. A new card gets a new watcher. */
   const foil = useRef(new FoilWatcher());
@@ -201,6 +292,38 @@ export function Scanner({
     );
   }, [start]);
 
+  // Once the camera runs: wake the server's reader (its first read is otherwise the slow one), and get
+  // recognition going on this phone. Its data is fetched once and kept; until it's here, and for
+  // cards it can't settle, the server reads them.
+  const cameraLive = camera.status === "live";
+  const deviceAsked = useRef(false);
+  useEffect(() => {
+    if (!cameraLive || deviceAsked.current) return;
+    deviceAsked.current = true;
+    warmScanner();
+    let shown = -1;
+    void DeviceScanner.start((p) => {
+      // The download reports every chunk: only redraw when the percentage moves.
+      const pct = p.stage === "fetching" ? Math.floor((100 * p.loaded) / Math.max(1, p.total)) : -1;
+      if (p.stage === "fetching" && pct === shown) return;
+      shown = pct;
+      if (p.stage !== "fetching") debug("on this device:", p.stage, p.stage === "off" ? p.reason : "", `${Math.round(performance.now())}ms`);
+      setDeviceState(p);
+    }).then((d) => {
+      if (gone.current) d?.stop();
+      else device.current = d;
+    });
+  }, [cameraLive]);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      device.current?.stop();
+      device.current = null;
+    };
+  }, []);
+
   // Switching tower mode on starts a new pile: whatever is on top now gets read.
   useEffect(() => {
     tower.current = new TowerTracker();
@@ -212,12 +335,16 @@ export function Scanner({
     if (camera.status === "live" && torchSupported && !flashFor.current && settings.torch !== torchOn) setTorch(settings.torch);
   }, [camera.status, settings.torch, setTorch, torchOn, torchSupported]);
 
-  const say = useCallback((text: string, tone: Status["tone"] = "ok", undo?: () => void) => setStatus({ id: newKey(), text, tone, undo }), []);
+  const say = useCallback((text: string, tone: Status["tone"] = "ok", undo?: () => void) => {
+    const id = newKey();
+    setStatus({ id, text, tone, undo });
+    return id;
+  }, []);
 
   // ---------------------------------------------------------------- adding
 
   const addEntry = useCallback(
-    async (printing: Printing, finish: Finish, confidence: "exact" | "guessed", scan?: ScanResult, lang = printing.lang, pile?: number) => {
+    async (printing: Printing, finish: Finish, confidence: "exact" | "guessed", scan?: ScanResult, lang = printing.lang, pile?: number, quiet = false) => {
       // One save at a time: in a tower, cards land faster than they're read, and the database takes one write at a time.
       // The want list takes the card instead of the collection; a deck takes it as well as the collection.
       const save = saving.current.then(async (): Promise<{ itemId: number; into?: SessionEntry["into"]; waitKeys?: string[] }> => {
@@ -261,7 +388,7 @@ export function Scanner({
       const entry: SessionEntry = {
         key: newKey(),
         itemId,
-        printing,
+        printing: details.current.get(printing.scryfallId) ?? printing,
         finish,
         lang,
         condition: settings.condition,
@@ -274,7 +401,7 @@ export function Scanner({
         ...(waitKeys ? { waitKeys } : {}),
       };
       setSession((s) => [entry, ...s]);
-      if (settingsRef.current.sound) cue("added");
+      if (!quiet && settingsRef.current.sound) cue("added");
       return entry;
     },
     [settings.condition, settings.location, target],
@@ -309,18 +436,39 @@ export function Scanner({
   }, []);
 
   const undoable = useCallback(
-    (entry: SessionEntry, verb = "Saved", note?: string) => {
+    /** `pending`: the "Saving…" note this replaces. If a later card's note is showing by now, that one stays. */
+    (entry: SessionEntry, verb = "Saved", note?: string, pending?: string) => {
       const which = entry.pile ? `card ${entry.pile}, ` : "";
       if (entry.waitKeys) verb = "No connection, so kept on this device:";
-      say(`${verb} ${which}${entryLabel(entry.printing, entry.finish, entry.lang)}${note ? ` (${note})` : ""}`, "ok", () => {
+      const text = `${verb} ${which}${entryLabel(entry.printing, entry.finish, entry.lang)}${note ? ` (${note})` : ""}`;
+      const undo = () => {
         removeEntry(entry).then(
           () => say(removedText(entry.printing.name, entry.into)),
           (e) => say(`Couldn't undo: ${message(e)}`, "danger"),
         );
-      });
+      };
+      if (pending) setStatus((cur) => (cur?.id === pending ? { ...cur, text, undo } : cur));
+      else say(text, "ok", undo);
     },
     [removeEntry, say],
   );
+
+  /** Prices and the rest for printings named by the phone's own card list, which has none. */
+  const fillIn = useCallback(async (scan: ScanResult) => {
+    const ids = [...new Set([scan.best, ...scan.candidates.slice(0, 24)].flatMap((c) => (c ? [c.printing.scryfallId] : [])))].filter((id) => !details.current.has(id));
+    if (!ids.length) return;
+    const found = await printingDetails(ids);
+    if (!found.length) return;
+    for (const p of found) details.current.set(p.scryfallId, p);
+    const full = (p: Printing) => details.current.get(p.scryfallId) ?? p;
+    const fullScan = (sc: ScanResult): ScanResult => ({
+      ...sc,
+      best: sc.best && { ...sc.best, printing: full(sc.best.printing) },
+      candidates: sc.candidates.map((c) => ({ ...c, printing: full(c.printing) })),
+    });
+    setSession((list) => list.map((e) => (details.current.has(e.printing.scryfallId) ? { ...e, printing: full(e.printing), scan: e.scan && fullScan(e.scan) } : e)));
+    setReview((list) => list.map((r) => (r.scan.best && details.current.has(r.scan.best.printing.scryfallId) ? { ...r, scan: fullScan(r.scan) } : r)));
+  }, []);
 
   /**
    * The foil check's answer for a card. When it can't tell yet and the card is
@@ -378,10 +526,27 @@ export function Scanner({
     return verdict;
   }
 
-  /** Decide what to do with a fresh scan: add it, or queue it for the user. */
+  /**
+   * Decide what to do with a fresh scan: add it, or queue it for the user. A sure match is
+   * announced at once and saved behind, so the camera is free for the next card straight away.
+   */
   const handleResult = useCallback(
     async (scan: ScanResult, preview?: string, ctx: CaptureContext = {}) => {
       const best = scan.best?.printing;
+      // One card per appearance: a second answer for a card already dealt with is dropped.
+      const a = appearance.current;
+      if (ctx.appearance === a.id) {
+        const face = best ? frontFace(best.name) : undefined;
+        if (face && a.handled.has(face)) {
+          if (preview) URL.revokeObjectURL(preview);
+          return;
+        }
+        if (face) {
+          a.handled.add(face);
+          a.seen.add(face);
+          a.blind = false;
+        }
+      }
       // Auto: when the printing comes in more than one finish, see what the camera made of it.
       const madeIn = best ? (["nonfoil", "foil", "etched"] as const).filter((f) => best.finishes.includes(f)) : [];
       const seen = settings.finish === "auto" && ctx.watcher && madeIn.length > 1 ? await judgeFoil(ctx.watcher, ctx) : undefined;
@@ -389,26 +554,37 @@ export function Scanner({
       if (seen && process.env.NODE_ENV !== "production") console.debug("[scanner] foil check", best?.name, ctx.watcher?.evidence());
       // A printing made in only one finish settles it; then what the camera saw; then the Foil setting.
       const choice = best ? chooseFinish(best, settings.finish, seen) : undefined;
+      const queue = async () => {
+        // Sure of the card, its printing and language: only the finish is open.
+        const askFinish = scan.status === "matched" && !!scan.lang && !!choice && !choice.sure;
+        // Read on the phone: there's no uploaded picture to show yet, so make one now.
+        const shown = preview ?? (ctx.card ? await cardJpeg(ctx.card).then((c) => c.preview, () => undefined) : undefined);
+        setReview((r) => [...r, { key: newKey(), scan, preview: shown, foil: seen, askFinish, pile: ctx.pile }]);
+        if (settings.sound) cue("check");
+        if (settings.tower) {
+          // Cards keep dropping: don't stop for a sheet. Say which card it was, so it can be found in the pile.
+          say(`Card ${ctx.pile ?? ""} needs a check. Carry on, and check it when you're done.`.replace("Card  ", "A card "), "danger");
+        } else if (!settingsOpen) setReviewOpen(true);
+      };
       // "matched" already implies the card's language is known (scan.lang).
       if (settings.autoAdd && scan.status === "matched" && best && choice?.sure && scan.lang) {
-        try {
-          const entry = await addEntry(best, choice.finish, "exact", scan, scan.lang, ctx.pile);
-          const note = choice.source === "camera" || choice.finish !== settings.finish ? finishReason(choice) : undefined;
-          undoable(entry, "Saved", note);
-          if (preview) URL.revokeObjectURL(preview);
-          return;
-        } catch (e) {
-          say(`Couldn't add: ${message(e)}. It's waiting below to check.`, "danger");
-        }
+        if (settings.sound) cue("added");
+        const which = ctx.pile ? `card ${ctx.pile}, ` : "";
+        const pending = say(`Saving ${which}${entryLabel(best, choice.finish, scan.lang)}…`);
+        const note = choice.source === "camera" || choice.finish !== settings.finish ? finishReason(choice) : undefined;
+        void addEntry(best, choice.finish, "exact", scan, scan.lang, ctx.pile, true).then(
+          (entry) => {
+            undoable(entry, "Saved", note, pending);
+            if (preview) URL.revokeObjectURL(preview);
+          },
+          (e) => {
+            say(`Couldn't add: ${message(e)}. It's waiting below to check.`, "danger");
+            return queue();
+          },
+        );
+        return;
       }
-      // Sure of the card, its printing and language: only the finish is open.
-      const askFinish = scan.status === "matched" && !!scan.lang && !!choice && !choice.sure;
-      setReview((r) => [...r, { key: newKey(), scan, preview, foil: seen, askFinish, pile: ctx.pile }]);
-      if (settings.sound) cue("check");
-      if (settings.tower) {
-        // Cards keep dropping: don't stop for a sheet. Say which card it was, so it can be found in the pile.
-        say(`Card ${ctx.pile ?? ""} needs a check. Carry on, and check it when you're done.`.replace("Card  ", "A card "), "danger");
-      } else if (!settingsOpen) setReviewOpen(true);
+      await queue();
     },
     [addEntry, judgeFoil, say, settings.autoAdd, settings.finish, settings.sound, settings.tower, settingsOpen, undoable],
   );
@@ -478,6 +654,28 @@ export function Scanner({
 
   // ------------------------------------------------------------ live loop
 
+  /** A flattened card the phone couldn't settle goes to the server, to be read in full. */
+  const sendCard = useCallback(
+    async (card: RGBAImage, ctx?: CaptureContext) => {
+      const { jpeg, preview } = await cardJpeg(card);
+      await runScan(jpeg, "card", preview, ctx);
+    },
+    [runScan],
+  );
+
+  /** Recognition on this phone stopped working (its worker died, say): the server reads cards from here on. */
+  const dropDevice = useCallback((e: unknown) => {
+    console.warn("Scanner: recognising on this device stopped:", e);
+    device.current?.stop();
+    device.current = null;
+    setDeviceState({ stage: "off", reason: message(e) });
+  }, []);
+
+  /**
+   * Reads the card in `quad` once: on the phone if it settles it there, otherwise by the server.
+   * (The shutter, a card landing in a tower, and the steady-card capture while the phone's own
+   * recognition isn't there.)
+   */
   const capture = useCallback(
     async (quad: Quad, workScale: number, ctx?: CaptureContext) => {
       const video = videoRef.current;
@@ -488,14 +686,120 @@ export function Scanner({
         inFlight.current = true;
       }
       try {
-        const { jpeg, preview } = await captureCard(video, quad, workScale);
+        const { card, canvas } = flattenCard(video, quad, workScale, fullCanvas.current);
+        fullCanvas.current = canvas;
         if (navigator.vibrate) navigator.vibrate(30);
-        await runScan(jpeg, "card", preview, ctx);
+        const dev = device.current;
+        if (dev) {
+          const out = await dev.identify(card).catch((e) => (dropDevice(e), null));
+          if (out?.result) {
+            void fillIn(out.result);
+            await handleResult(out.result, undefined, { ...ctx, card });
+            return;
+          }
+        }
+        await sendCard(card, ctx);
       } finally {
         if (ctx?.pile === undefined) inFlight.current = false;
       }
     },
-    [runScan, videoRef],
+    [dropDevice, fillIn, handleResult, sendCard, videoRef],
+  );
+
+  /**
+   * One look at a hand-held card, on the phone. Settles it when the picture and the collector line
+   * agree; otherwise the next tick looks again with a newer frame, and after a few looks the
+   * sharpest frame goes to the server.
+   */
+  const look = useCallback(
+    async (quad: Quad, workScale: number, hash: string, scene: Float32Array, watcher?: FoilWatcher) => {
+      const video = videoRef.current;
+      const dev = device.current;
+      if (!video || !dev) return;
+      const q = quick.current;
+      const a = appearance.current;
+      q.busy = true;
+      q.lastLook = performance.now();
+      try {
+        if (!q.tries) q.since = q.lastLook;
+        const steadyNow = steady.current.calm >= 2;
+        const grown = q.grown;
+        const { card, canvas } = flattenCard(video, grown ? growQuad(quad) : quad, workScale, fullCanvas.current);
+        fullCanvas.current = canvas;
+        if (!a.dealt && !q.tries) setHint("Reading…");
+        // After the first card of an appearance, only a picture that clearly names another card is read.
+        const out = await dev.identify(card, (art) => a.dealt > 0 && !(art?.sure && !a.seen.has(art.names[0].face)));
+        const here = appearance.current === a;
+        debug("look", q.tries + 1, out.why ?? "settled", out.result?.best?.printing.name ?? out.art?.name ?? "", JSON.stringify(out.timingsMs), `${Math.round(performance.now() - q.lastLook)}ms`, steadyNow ? "steady" : "moving", grown ? "wider" : "", out.art?.similarity ?? "");
+        const mark = () => {
+          a.dealt++;
+          a.hash = hash;
+          a.scene = scene;
+          quick.current = idleQuick();
+          if (navigator.vibrate) navigator.vibrate(30);
+        };
+        if (out.why === "stopped") {
+          // Still the card that's been dealt with: remember this view of it, so the next ticks skip it cheaply.
+          if (here) {
+            a.hash = hash;
+            setHint("Next card");
+          }
+          return;
+        }
+        if (out.result) {
+          // Read, even if the card has been whisked away since.
+          const face = frontFace(out.result.best!.printing.name);
+          if (here && a.handled.has(face)) return;
+          a.seen.add(face);
+          a.handled.add(face);
+          mark();
+          if (here) setHint("Next card");
+          void fillIn(out.result);
+          void handleResult(out.result, undefined, { watcher, card });
+          return;
+        }
+        // Not settled, and the card is gone: it got no "read" buzz, so it'll be shown again.
+        if (!here) return;
+        q.tries++;
+        // A frame worth the server's while: the phone knew its picture, or the card was steady (a
+        // moving card's edges are often found wrong, and then the server would read nonsense).
+        const face = out.art?.sure ? frontFace(out.art.name) : undefined;
+        if (face || (steadyNow && !grown)) {
+          const crisp = sharpness(card);
+          const fit = face ? (out.art?.similarity ?? 0) : 0;
+          // A frame whose picture was known beats one that was only steady. Between two known
+          // ones, the better match (it is the better cut-out of the card); else the sharper.
+          const better = !q.best || (!!face !== !!q.best.face ? !!face : face ? fit > q.best.fit : crisp > q.best.crisp);
+          if (better) q.best = { card, crisp, face, fit };
+        }
+        const waited = q.lastLook - q.since;
+        // The picture knows the card, but not the edition. On a dark table the outline found is
+        // often the frame inside a black border, which cuts the bottom lines off: look once more
+        // taking it as that, and go by whichever cut-out the picture matched better.
+        // (Only after a look at a card that lay still: a blurred frame fails whatever the cut-out.)
+        const wider = (out.why === "unread" || out.why === "old-frame") && !!face && steadyNow;
+        if (wider) q.grown = !grown;
+        // The edition needs a full read (the card is from before collector lines, or showed
+        // nothing like one either way of cutting it out): no point in looking a third time.
+        const noLine = out.why === "old-frame" || (out.why === "unread" && !!out.blank);
+        const needsFull = out.why === "disagrees" || (noLine && q.tries >= 2);
+        const tired = needsFull || q.tries >= QUICK_TRIES || waited > QUICK_MS;
+        if (q.best && tired && (steadyNow || (q.best.face && waited > QUICK_GIVE_UP_MS))) {
+          const best = q.best;
+          if (best.face) a.seen.add(best.face);
+          else a.blind = true;
+          mark();
+          setHint("Reading…");
+          debug("to the server", best.face ?? "(picture unsure)", `after ${Math.round(waited)}ms`);
+          void sendCard(best.card, { watcher, appearance: a.id });
+        } else if (tired) setHint("Hold still");
+      } catch (e) {
+        dropDevice(e);
+      } finally {
+        q.busy = false;
+      }
+    },
+    [dropDevice, fillIn, handleResult, sendCard, videoRef],
   );
 
   useEffect(() => {
@@ -540,48 +844,76 @@ export function Scanner({
         } else {
           const guide = guideRect(img.width, img.height);
           const det = detectHeld(img, guide, steady.current.quad);
-          drawOverlay(overlay, img.width, img.height, guide, det.usedGuide ? null : det.quad, inFlight.current, colors);
+          const q = quick.current;
+          const a = appearance.current;
+          const reading = inFlight.current || (q.busy && !a.dealt);
+          drawOverlay(overlay, img.width, img.height, guide, det.usedGuide ? null : det.quad, reading, colors);
 
           if (det.usedGuide) {
-            steady.current = { quad: null, count: 0 };
-            if (!inFlight.current) setHint("Line the card up with the frame");
-            // Card gone (not just lost for a frame while it's tilted): the same card may be scanned again
-            // next time, and the next card gets fresh foil views.
+            steady.current = { quad: null, count: 0, calm: 0 };
             missing.current++;
-            if (missing.current >= 3) lastHash.current = null;
-            if (missing.current >= 5 && foil.current.added) foil.current = new FoilWatcher();
+            // Gone, not just lost for a frame or two while it's tilted: the view has to have changed as well.
+            // Then the same card may be scanned again next time, and the next card gets fresh foil views.
+            const away = missing.current >= GONE_TICKS && (!a.scene || sceneChange(sceneThumb(img), a.scene) > SCENE_CHANGED);
+            if (away && (a.dealt || q.tries)) {
+              appearance.current = newAppearance(a.id + 1);
+              quick.current = idleQuick();
+            }
+            if (missing.current >= GONE_TICKS + 2 && foil.current.added) foil.current = new FoilWatcher();
+            if (!reading) setHint(a.dealt && !away ? "Next card" : "Line the card up with the frame");
           } else {
             missing.current = 0;
             if (watching && goodFoilView(det.quad, img.width, img.height)) foil.current.add(foilView(img, det.quad));
             const prev = steady.current.quad;
             // Hand tremor moves a held card a few pixels; that much still gives a sharp picture.
             const still = prev && quadDrift(prev, det.quad, guide.width) < 0.03;
-            steady.current = { quad: det.quad, count: still ? steady.current.count + 1 : 1 };
-            // Same ~0.6 s of stillness whatever the tick rate.
-            const needed = watching ? STEADY_FRAMES * 2 : STEADY_FRAMES;
-            if (!paused && !inFlight.current && steady.current.count >= needed) {
-              const h = quickHash(img, det.quad);
-              if (lastHash.current && hammingHex(h, lastHash.current) <= 10) {
-                setHint("Next card");
-              } else {
-                lastHash.current = h;
-                setHint("Reading…");
-                capture(det.quad, workScale, { watcher: watching ? foil.current : undefined });
+            const calm = prev && centreDrift(prev, det.quad, guide.width) < 0.02;
+            steady.current = { quad: det.quad, count: still ? steady.current.count + 1 : 1, calm: calm ? steady.current.calm + 1 : 1 };
+            if (paused) {
+              if (!reading) setHint("Paused");
+            } else if (device.current) {
+              // On the phone: look at once, and again with each newer frame until the card is settled.
+              if (!q.busy && !inFlight.current) {
+                const h = quickHash(img, det.quad);
+                if (a.dealt && ((a.hash && hammingHex(h, a.hash) <= 10) || a.blind || performance.now() - q.lastLook < RELOOK_MS)) setHint("Next card");
+                // A card just put down is still a blur for a frame or two, and a look at a blur is
+                // a look wasted: the first one waits until the card has come to rest (or, for one
+                // that keeps moving, a few frames).
+                else if (!q.tries && steady.current.calm < 2 && ++q.arriving < ARRIVING_TICKS) setHint("Reading…");
+                else look(det.quad, workScale, h, sceneThumb(img), watching ? foil.current : undefined);
               }
-            } else if (!inFlight.current) {
-              setHint(paused ? "Paused" : "Hold still");
+            } else {
+              // The server reads it: wait for a steady card, so the one picture sent is a sharp one.
+              // Same ~0.6 s of stillness whatever the tick rate.
+              const needed = watching ? STEADY_FRAMES * 2 : STEADY_FRAMES;
+              if (!inFlight.current && steady.current.count >= needed) {
+                const h = quickHash(img, det.quad);
+                if (a.dealt && (a.blind || (a.hash && hammingHex(h, a.hash) <= 10))) {
+                  setHint("Next card");
+                } else {
+                  a.dealt++;
+                  a.hash = h;
+                  a.scene = sceneThumb(img);
+                  setHint("Reading…");
+                  // The fingerprint wavers with the light: if this turns out to be a card already added
+                  // since it was put down, the answer is dropped (see handleResult).
+                  capture(det.quad, workScale, { watcher: watching ? foil.current : undefined, appearance: a.id });
+                }
+              } else if (!inFlight.current) {
+                setHint("Hold still");
+              }
             }
           }
         }
       }
-      timer = window.setTimeout(tick, watching || settingsRef.current.tower ? WATCH_TICK_MS : TICK_MS);
+      timer = window.setTimeout(tick, watching || settingsRef.current.tower ? WATCH_TICK_MS : device.current ? QUICK_TICK_MS : TICK_MS);
     };
     let timer = window.setTimeout(tick, TICK_MS);
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [camera.status, capture, paused, videoRef]);
+  }, [camera.status, capture, look, paused, videoRef]);
 
   /** Shutter button: scan whatever is in the frame now, even if it isn't steady. */
   const shutter = useCallback(() => {
@@ -590,7 +922,13 @@ export function Scanner({
     const workScale = Math.min(1, WORK_HEIGHT / video.videoHeight);
     const { img } = grabFrame(video, workScale, workCanvas.current);
     const det = (settingsRef.current.tower && detectAnywhere(img, tower.current.lastQuad)) || detectHeld(img, guideRect(img.width, img.height));
-    lastHash.current = quickHash(img, det.quad);
+    // Asked for by hand, so it's read whatever was read before; the loop then leaves this card alone.
+    const a = appearance.current;
+    a.dealt++;
+    a.blind = true;
+    a.hash = quickHash(img, det.quad);
+    a.scene = sceneThumb(img);
+    quick.current = idleQuick();
     capture(det.quad, workScale, { watcher: settingsRef.current.finish === "auto" ? foil.current : undefined });
   }, [capture, videoRef]);
 
@@ -790,7 +1128,7 @@ export function Scanner({
 
           {live && (
             <p className="pointer-events-none absolute inset-x-0 top-16 text-center text-sm font-semibold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
-              {tilting ? TILT_HINT : busy > 0 && !settings.tower ? "Reading…" : hint}
+              {tilting ? TILT_HINT : hint}
             </p>
           )}
 
@@ -846,7 +1184,7 @@ export function Scanner({
             <button
               type="button"
               aria-label="Scan now"
-              disabled={!live || busy > 0}
+              disabled={!live}
               onClick={shutter}
               className="grid h-[72px] w-[72px] place-items-center rounded-full border-4 border-foreground/85 disabled:cursor-not-allowed disabled:border-line"
             >
@@ -1121,6 +1459,7 @@ export function Scanner({
           {settings.tower && live && !torchSupported && (
             <p className="text-sm text-muted">This browser can&apos;t switch the phone&apos;s torch, so use room light.</p>
           )}
+          {deviceNote(deviceState) && <p className="text-sm text-muted">{deviceNote(deviceState)}</p>}
           <div className={`grid gap-2 ${live ? "grid-cols-2" : ""}`}>
             {live && (
               <Button variant="secondary" className="min-h-12" onClick={stop}>

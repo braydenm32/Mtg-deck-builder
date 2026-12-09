@@ -12,6 +12,20 @@ const MAX_CANDIDATES = 24;
 const PHOTO_MAX = 3000;
 
 /**
+ * GET /api/scan: starts the reader (the text reader's worker, the picture index) if it isn't
+ * running, so the first card sent isn't the one that waits for it. The scan page calls it when
+ * the camera opens.
+ */
+export async function GET() {
+  try {
+    await getRecognizerDeps(await getDb());
+    return NextResponse.json({ ready: true });
+  } catch (e) {
+    return NextResponse.json({ ready: false, error: e instanceof Error ? e.message : String(e) }, { status: e instanceof NoCardDataError ? 503 : 500 });
+  }
+}
+
+/**
  * POST /api/scan            body: JPEG/PNG of the flattened card (the camera page sends this)
  * POST /api/scan?kind=photo body: any photo with one card in it, anywhere (finds the card first)
  *
@@ -35,9 +49,9 @@ export async function POST(req: Request) {
       const frame = await decodeImage(resized);
       result = await scanFrame(frame, deps);
     } else {
-      const card = await decodeImage(
-        await sharp(body).resize(CANON_WIDTH, CANON_HEIGHT, { fit: "fill" }).png().toBuffer(),
-      );
+      // Straight to pixels at the size the reader works on (no second image file in between).
+      const { data, info } = await sharp(body).resize(CANON_WIDTH, CANON_HEIGHT, { fit: "fill" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      const card = { width: info.width, height: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length) };
       result = await identifyCard(card, deps);
     }
   } catch (e) {

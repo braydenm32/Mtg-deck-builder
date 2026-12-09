@@ -1,4 +1,5 @@
 /** Wording for the Scan page. Presentation only: nothing here decides what gets saved. */
+import type { DeviceProgress } from "./device";
 import { type Finish, type FinishSetting, type Printing, printingLabel, type ReviewItem, type ScanSettings, type ScanTarget } from "./types";
 
 export const FINISH_LABEL: Record<Finish, string> = { nonfoil: "Non-foil", foil: "Foil", etched: "Etched" };
@@ -10,6 +11,22 @@ export const FINISH_SETTING_LABEL: Record<FinishSetting, string> = { ...FINISH_L
 export const TILT_HINT = "Tilt the card a little so the light moves across it";
 
 export const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"] as const;
+
+/**
+ * Where cards are being recognised, for the settings sheet: on this phone (fast, no waiting on the
+ * network), still getting ready, or online only. Nothing when it hasn't been tried yet.
+ */
+export function deviceNote(p: DeviceProgress | undefined): string | null {
+  if (!p) return null;
+  if (p.stage === "ready") return "Fast scanning is on: most cards are recognised on this phone, without waiting on the connection.";
+  if (p.stage === "fetching") {
+    const mb = (n: number) => Math.round(n / 1e6);
+    return `Getting fast scanning ready: ${mb(p.loaded)} of ${mb(p.total)} MB. It's a one-time download, and cards are read online until it's done.`;
+  }
+  if (p.stage === "starting") return "Getting fast scanning ready. Cards are read online until it's done.";
+  if (p.reason === "data-saver") return "Data saver is on, so the one-time download for fast scanning is waiting. Cards are read online.";
+  return "Fast scanning isn't available in this browser right now, so cards are read online.";
+}
 
 /** Why the camera can't run, as the page explains it. */
 export type CameraProblem = "insecure" | "unsupported" | "denied" | "missing" | "busy" | "stopped" | "error";
@@ -60,6 +77,8 @@ export function reviewHint(item: Pick<ReviewItem, "scan" | "replaces" | "askFini
 function reviewHintFor(item: Pick<ReviewItem, "scan">): string {
   const { scan } = item;
   if (scan.status === "not-found") return "Type its name and pick the printing.";
+  // The line named a language whose cards don't print the name in our letters, yet the title read as English.
+  if (languageUnknown(scan) && scan.read.collector.lang) return "The language printed on it was hard to read: pick the language.";
   if (languageUnknown(scan)) return "Found by its number and picture. Its title isn't in English: pick the language.";
   if (!scan.name || scan.name.score < 0.8) return "The name was hard to read. Check it, or search for the right card.";
   return "Tap the printing that matches your card.";
