@@ -48,3 +48,6 @@ next-env.d.ts
 
 # python
 __pycache__/
+
+# what the phone downloads to recognise cards itself (made by scripts/scan-assets.mjs)
+/public/scan-data/

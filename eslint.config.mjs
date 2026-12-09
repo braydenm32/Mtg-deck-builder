@@ -18,6 +18,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // Copied from node_modules and scanner-data before each build (scripts/scan-assets.mjs).
+      "public/scan-data/**",
     ],
   },
 ];

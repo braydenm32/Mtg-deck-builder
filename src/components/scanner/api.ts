@@ -22,6 +22,21 @@ export async function scanImage(image: Blob, kind: "card" | "photo"): Promise<Sc
   return res.json();
 }
 
+/** Wakes the server's reader, so the first card it's sent isn't the one that waits for it to start. */
+export function warmScanner(): void {
+  void fetch("/api/scan").catch(() => {});
+}
+
+/** Printings by Scryfall id with everything the card database has on them (prices: the phone's own list has none). */
+export async function printingDetails(ids: string[]): Promise<Printing[]> {
+  try {
+    const res = await fetch("/api/scan/printings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
+    return res.ok ? ((await res.json()) as { printings: Printing[] }).printings : [];
+  } catch {
+    return [];
+  }
+}
+
 export interface AddOptions {
   printing: Printing;
   finish: Finish;

@@ -72,6 +72,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(STATIC, req, req));
     return;
   }
+  // The scanner's text reader (its worker, WebAssembly core and English data), so cards can be read
+  // on the phone with no connection. Each version has its own address, so a kept copy is never stale;
+  // the scan page keeps the larger picture files itself and drops old versions (device.ts).
+  if (/^\/scan-data\/[^/]+\/ocr\//.test(url.pathname)) {
+    event.respondWith(cacheFirst(DATA, req, req));
+    return;
+  }
   if (url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest") {
     event.respondWith(staleWhileRevalidate(STATIC, req));
     return;

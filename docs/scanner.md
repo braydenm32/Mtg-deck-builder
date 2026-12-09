@@ -15,30 +15,56 @@ _Built 2026-11-15. Scope: scan a card with a phone camera (or photos), recognise
 
 ## Pipeline
 
-1. **Find the card** (`geometry.ts`, in the browser): the page draws a card-shaped guide. Every ~200 ms it looks for the card's four edges near the guide: brightness steps along each side, a small Hough vote for straight lines, and the *outermost* well-supported line wins (inside a card there are other long straight edges: border to frame, frame to art box). When the corners hold still for ~0.6 s it captures, flattens the card to 630×880 with a perspective warp, and sends that JPEG. A quick hash of the card stops it re-scanning a card that's still in view.
+1. **Find the card** (`geometry.ts`, in the browser): the page draws a card-shaped guide. Every ~200 ms it looks for the card's four edges near the guide: brightness steps along each side, a small Hough vote for straight lines, and the *outermost* well-supported line wins (inside a card there are other long straight edges: border to frame, frame to art box). The card is flattened to 630×880 with a perspective warp and recognised on the phone (see "On the phone"); where that isn't available, it captures once the corners hold still for ~0.6 s and sends that JPEG.
    - **Anywhere in a photo** (`locate.ts`): uploaded photos, and camera frames where the card isn't in the guide, are searched whole. The table is modelled from the frame's edges as a smooth brightness surface (so uneven light doesn't count), pixels that differ in brightness, colour or detail are marked, small gaps closed, and each blob is scored on card shape, solidity and size. Paper notes and fingers lose on shape. The edges are then fitted in a crop around the winning blob (taking the line *nearest* the blob's outline, since it already traces the card), and the blob's own rotated rectangle is used if the fit disagrees.
+   - **Things touching the card** (9 Dec): a fingertip, a note under the card or lint on the cloth joins the card's blob and skews its rectangle. When the blob isn't a clean card shape (score under 0.75), its *solid body* is also measured (`solidRect`: the blob is rotated to a few angles and the longest run of full-depth rows and columns kept, which drops protrusions). Both readings go through the edge fit and the larger fitted card wins, because the solid body of a black-bordered card on dark cloth is often just the frame inside its border; an unfitted solid body is only trusted when it scores as a card.
+   - **Held in the hand** (`detectHeld` in `capture.ts`): the guide fit is kept when its outline has a card's proportions (within 5%); otherwise the whole-frame search is tried and the better-shaped outline taken, leaning towards whichever agrees with the last frame so the outline doesn't flip between two readings of a card that isn't moving.
 2. **Recognise the picture** (`artnet.ts`, `artindex.ts`, see below). When one card clearly wins, its name is settled: skip to step 4 and read only the collector line (stopping at the first read that names one printing and the language), then step 6. A picture-only match is added without asking only when the collector line or the title agrees, or the picture is very clear; otherwise the card is read as below and the picture's guess kept unless the title clearly says another card.
 3. **Read the name** (`identify.ts`): OCR the title band as a block of lines using the per-pixel *minimum* of R, G, B (keeps light names on coloured bars readable), and if that isn't a confident match, the tight title bar as one line using luma. Then upside down if both fail.
    **Match the name** (`names.ts`): every line is aligned against all ~39k card names with an edit distance that's cheap for junk after the name (mana symbols), costlier for junk before it, and lenient on OCR's usual swaps (l/I/1, O/0, rn/m). Double-faced cards match on either face.
 4. **Read the collector line** (`collector.ts`): OCR bottom-left, parse number, set total, rarity, set code and language, fixing letters read as digits. If it doesn't parse, two slightly shifted regions are tried and what each got right is merged. A set code that doesn't exist is retried as its look-alikes ("C91" → C21, "WADR" → WAR), and "ID"/"IP" read as "JP". If set + number resolve to a printing, that's used to confirm or overrule a shaky name read; when the title can't confirm it (a Japanese card), the picture has to.
 5. **Older cards** (no set code, 1993-2014 frames): the copyright line along the bottom ends in "78/143" and carries the print year. Cards numbered 78 in sets whose numbering runs to about 143, printed within a year of it, are the candidates; the readable title picks one, or else the picture does (art-weighted hash plus a coarse colour layout, so it works for foreign-language cards too). If the title and the number disagree, whichever card looks more like the photo wins.
 6. **Pick the printing**: every printing of that card is scored by collector-line agreement plus how much its picture looks like the photo. With the picture index that's the art similarity (printings within 0.06 of the best count as the same art, so scan-to-scan colour differences don't pick the edition; the copyright line's number and year count for older cards); only when same-art printings still tie, and for cards read without the index, the photo's perceptual hashes (whole card and art box) are to Scryfall's image of that printing, with a slight preference for regular printings over The List, promos and Secret Lair copies of the same art. The whole card's colour layout also counts, which separates same-art reprints with different borders (Unlimited's white border vs a modern frame).
-7. **Language**: as printed on the collector line; else English if the title reads as the English name; else unknown (the card was identified, but its title isn't English). The card database only holds English printings, so a Japanese card is saved as its English printing with `lang: "ja"`.
+7. **Language**: as printed on the collector line; else English if the title reads as the English name; else unknown (the card was identified, but its title isn't English). Any non-English code is checked against the title first: if the title reads as the English name (0.7 or better), the code was misread ("SLP • EN" once read as Spanish) and the card asks instead of saving the wrong language. The card database only holds English printings, so a Japanese card is saved as its English printing with `lang: "ja"`.
 8. **Decide**: "matched" when the name is confident (or the collector line plus the picture vouch for it), one printing clearly wins, the language is known, and the photo looks like that card; "uncertain" otherwise; "not-found" when nothing is readable.
 
-Recognition runs on the server (`POST /api/scan`), so the phone only finds the card and uploads one ~100 KB JPEG, and the same code is what the tests and `scan:eval` measure. By hand, a card whose edges aren't at the guide (held smaller, bigger or to one side) is also taken when a whole card-shaped outline at least 30% of the frame's height is found anywhere, and a little hand tremor (3% of the guide's width per frame) still counts as holding still. Tesseract.js and its English model are installed from npm, so nothing is fetched from a CDN at runtime.
+Full recognition runs on the server (`POST /api/scan`): the phone uploads one ~100 KB JPEG, and the same code is what the tests and `scan:eval` measure. Since 9 Dec the phone settles most cards itself first and only sends the hard ones (next section). By hand, a card whose edges aren't at the guide (held smaller, bigger or to one side) is also taken when a whole card-shaped outline at least 30% of the frame's height is found anywhere, and a little hand tremor (3% of the guide's width per frame) still counts as holding still. Tesseract.js and its English model are installed from npm, so nothing is fetched from a CDN at runtime.
+
+## On the phone (fast scanning, 9 Dec)
+
+Why: Brayden's main complaint was speed ("Mythic Tools is MUCH faster"). Profiled end to end, a scan took 2.5-4 s per card, and little of it was recognition: ~0.6-1 s waiting for the card to hold still, then an upload, a cold server function and a database round trip in Tokyo, and the next card had to wait for the save.
+
+- **What runs on the phone** (`src/components/scanner/device.ts`): the art network and picture index in a Web Worker (`art.worker.ts`), Tesseract.js in its own worker, and a compact list of what each indexed printing is (`src/scanner/devicecards.ts`, `scanner-data/art-cards.bin`, 4.2 MB: name, set, number, rarity, year, finishes for the index's 110,801 printings, in the index's order). No card database is needed on the phone.
+- **Files**: `scripts/scan-assets.mjs` (runs before `npm run dev` and `npm run build`) copies the network, index, card list and Tesseract's worker, WebAssembly core and English data into `public/scan-data/<hash of contents>/` and writes `manifest.json`. The page fetches them once (about 22 MB, plus about 7 MB for the reader), keeps them in the `tutor-data-v1` cache and never asks again until the hash changes; the service worker serves the reader's files from the same cache, so it also works offline. Nothing is downloaded while the browser's data saver is on. Settings shows one line of status (`deviceNote`).
+- **The quick path** (`identifyQuick` in `identify.ts`) answers only when it is certain, with the same rules the server uses for adding without asking: the picture must be sure, and the collector line must read and name one of that card's same-art printings and the language. One crop of the collector line and one retry, about 150-400 ms in all. It never settles on the picture alone. Everything else comes back with a reason: `picture` (not sure), `unread` (line didn't read; `blank` when nothing like a line was there), `old-frame` (the card has no modern collector line), `disagrees` (the line names something else, or a foreign code on an English title).
+- **Looks** (`Scanner.tsx`): there is no wait for stillness. The first look starts once the card is calm for two frames or four frames after it appears, and up to three looks run within 1.5 s, each on a fresh frame. After a look that knew the picture but not the line, the next look assumes the outline was the frame inside a black border and grows it (`growQuad`).
+- **To the server** when the phone can't settle it: straight away for `disagrees`, after two looks for old-frame or blank cards, otherwise after three looks or 1.5 s. It sends its best frame (the one whose picture matched best, else the sharpest steady one), and only when the card is steady or its picture was known, so a card being waved about doesn't produce junk suggestions. The server function is warmed when the page opens (`GET /api/scan`).
+- **Saving** happens in the background, so the next card can be read while the last one saves. The phone's list has no prices; `POST /api/scan/printings` fetches them (and the full printing rows) by Scryfall id afterwards.
+- **One card, one scan**: each card in view is an "appearance"; a new one starts when the view empties or the scene changes a lot (`sceneThumb`/`sceneChange`, light changes and nudges don't count). An appearance is added at most once, however many looks or answers it gets.
+- Without the files (old browser, data saver, download failed) everything works as before through the server.
+- `localStorage["scanner.debug"] = "1"` logs each look, its reason and timing to the console.
+
+Measured in headless Chromium on the build machine, fake camera at 1080×1920 playing seven of Brayden's photos with hand tremor and a blurred slide-in, time from the card appearing to "Saving":
+
+| Card | Before | Now |
+|---|---|---|
+| Modern frame (5 cards: plain, foil, Japanese) | 2.5-4 s | 0.55-0.97 s, one look each, on the phone |
+| Icy Manipulator (Unlimited, no collector line) | 2.5-4 s | 2.6 s through the server, added |
+| Worship (Urza's Saga, black border on dark cloth) | 2.5-4 s | 2.2 s through the server, asks the language |
+
+A phone's processor is slower than that machine's (not measured yet), so expect 0.5-1 s on modern cards.
 
 ## Recognising by picture
 
 Why: reading the title takes two or more OCR passes (four upside down), foils, worn or foreign titles defeat it, and ranking printings by picture meant downloading up to 40 Scryfall images per scan. A picture-first scan makes one network pass and one search, then reads only the collector line.
 
-- **Network** (`src/scanner/artnet.ts`, weights `scanner-data/art-net.bin`, 1.8 MB): Keras's MobileNetV3-Small with ImageNet weights (Apache 2.0), no top, average-pooled to 576 numbers, at 160x128. Batch norm is folded into the convolutions and weights stored as float16 by `scripts/scanner/export-art-net.py`. It runs in plain TypeScript, no native code or WebAssembly, so the same code runs on the server, in Node scripts and (later) on the phone: about 45-75 ms per card on one core. A test checks it against the Keras original (`tests/fixtures/art-net-ref.json`).
+- **Network** (`src/scanner/artnet.ts`, weights `scanner-data/art-net.bin`, 1.8 MB): Keras's MobileNetV3-Small with ImageNet weights (Apache 2.0), no top, average-pooled to 576 numbers, at 160x128. Batch norm is folded into the convolutions and weights stored as float16 by `scripts/scanner/export-art-net.py`. It runs in plain TypeScript, no native code or WebAssembly, so the same code runs on the server, in Node scripts and on the phone: about 45-75 ms per card on one core. A test checks it against the Keras original (`tests/fixtures/art-net-ref.json`).
 - **Input**: the art box (`ART_REGION`) of the flattened card, resized to 160x128. Index images are Scryfall's small (146x204) scans, the photo's card is cropped at full size (better: 16 of 20 real photos named instead of 15).
 - **Index** (`src/scanner/artindex.ts`, `scanner-data/art-index.bin`, 16 MB): every printing in the card database with a picture (110,801). Each is square-rooted, centred, whitened and cut to 128 principal components, then stored as int8 with its Scryfall id. Search is a straight dot product over all of them (~30 ms).
 - **Sure**: the best card (printings grouped by front face, so an art-series "X // X" isn't a rival) scores at least 0.5 cosine and beats every other card by 0.1. Then the collector line is read for the edition and language. On 3,000 blurred, glared, colour-cast and foil-tinted copies of random printings, about 1 in 100 "sure" answers named the wrong card, so a picture-only answer is added without asking only when the collector line agrees (set or number), the title reads as the card, or it's very clear (0.65 and 0.15 ahead: about 1 in 900 wrong on those copies). If the collector line names another card, it's read in full.
 - **Not sure**: read as before, with the picture as a second opinion: a shaky title read that is also one of the five closest pictures counts as a good read, and the picture replaces the image downloads when ranking printings.
 - **Upside down**: tried only when upright isn't sure, and only a sure match counts that way up.
-- **Rebuilding** (`npm run scan:index`, with `NODE_USE_ENV_PROXY=1` behind a proxy): downloads any missing small images to `data/art-thumbs/` (1.7 GB from scratch), embeds new printings in worker threads (features cached in `data/art-features.bin`), recomputes the whitening and writes the index. About 30 minutes from scratch on 4 cores, a minute or two after a new set. Printings newer than the index are still found by reading them.
+- **Rebuilding** (`npm run scan:index`, with `NODE_USE_ENV_PROXY=1` behind a proxy): downloads any missing small images to `data/art-thumbs/` (1.7 GB from scratch), embeds new printings in worker threads (features cached in `data/art-features.bin`), recomputes the whitening and writes the index. About 30 minutes from scratch on 4 cores, a minute or two after a new set. It then rewrites the phone's card list (`npm run scan:cards` does that step alone); the two files are a pair, which a test checks. Printings newer than the index are still found by reading them.
 - Without `scanner-data/art-index.bin` (or with a broken one) the scanner logs a warning and reads every card as before.
 
 ## Saving to the collection
@@ -78,8 +104,10 @@ Tuning: Brayden's 5 tilt videos (16 Nov, room light, hand-held; in the project f
 
 | Profile | Right card | Exact printing | Added without asking | Wrong printing among those |
 |---|---|---|---|---|
-| normal (1080p) | 96.7% | 95.0% | 90% | 1 (a The List reprint identical to the original) |
-| hard (720p, more blur/tilt) | 90.0% | 86.7% | 70% | 0 |
+| normal (1080p), 9 Dec | 98.3% | 98.3% | 90.8% | 0 |
+| hard (720p, more blur/tilt), 9 Dec | 100% | 98.3% | 80.8% | 0 |
+
+The 9 Dec changes left these as they were, except one normal-profile card that now asks because its language code was misread (109 added instead of 110).
 
 Weak spots: 1993-1997 frames (old fonts, low-contrast title bars), battles (printed sideways), and reprints that are pixel-identical to their original (The List, some promos), where nothing on the card tells them apart.
 
@@ -87,22 +115,26 @@ Weak spots: 1993-1997 frames (old fonts, low-contrast title bars), battles (prin
 
 `npm run scan:real [dir]` runs a folder of real photos plus an `expected.json` through the same path as "Scan from photos". Brayden's first set (16 Nov 2026): 20 unsleeved cards on dark cloth, the card filling about half the frame and off-centre, paper "FOIL!" notes under some, 7 foils, 6 Japanese and 1 Chinese, frames from Unlimited to 2025. A copy lives in the project files (`scan-real/`).
 
-| | Before tuning | Reading only (15 Nov) | Picture first (16 Nov) |
-|---|---|---|---|
-| Right card | 7/20 | 19/20 | 19/20 |
-| Exact printing | 3/20 | 19/20 | 19/20 |
-| Language right | 14/20 (and saved as English regardless) | 17/20 (the other 3 ask) | 17/20 |
-| Added without asking | 0/20 | 14/20, none wrong | 15/20, none wrong |
-| Named by picture alone | | | 16/20 |
-| Median time per photo (laptop, OCR included) | | 1.6 s | 0.8 s |
+| | Before tuning | Reading only (15 Nov) | Picture first (16 Nov) | Finder fixes (9 Dec) |
+|---|---|---|---|---|
+| Right card | 7/20 | 19/20 | 19/20 | 20/20 |
+| Exact printing | 3/20 | 19/20 | 19/20 | 20/20 |
+| Language right | 14/20 (and saved as English regardless) | 17/20 (the other 3 ask) | 17/20 | 16/20 (the other 4 ask) |
+| Added without asking | 0/20 | 14/20, none wrong | 15/20, none wrong | 16/20, none wrong (printing or language) |
+| Named by picture alone | | | 16/20 | 17/20 |
+| Median time per photo (laptop, OCR included) | | 1.6 s | 0.8 s | 0.75 s |
 
-The one miss is a photo with a blurred finger over the card. The four the picture can't name are heavy-glare foils and that photo; reading finds the foils. Through the app's API a picture-first scan takes 0.3-0.5 s of server time, with no image downloads and no card-name list to load (`npm run scan:real -- --no-art` for the old way).
+Until 9 Dec the one miss was a photo with a blurred finger over the card, which the solid-body finder now gets. The three the picture can't name are heavy-glare foils; reading finds them.
+
+`npm run scan:real -- --live` puts each photo through the live camera's path instead (the card scaled to the guide, found by `detectHeld`), and `--live --device` tries the phone's quick path first, as the scan page does: 19/20 exact, 15 added, none wrong, no card missed by the finder (the live finder used to miss 3 and get 13 exact), 10 of 20 settled on the phone. Through the app's API a picture-first scan takes 0.3-0.5 s of server time, with no image downloads and no card-name list to load (`npm run scan:real -- --no-art` for the old way).
 
 Brayden's hand-held tilt videos (`scan-real/tilt/`, cards being tilted on purpose, so harder than scanning): Thrakkus the Butcher (foil) named by picture on most frames; Cloudshredder Sliver on frames held flatter (similarity just at the bar when tilted); Megantic Sliver (a foil prerelease promo) only by reading. Foil isn't detected from a single photo; see "Foil from the camera" for the moving-card check.
 
 ## Next
 
-- Recognise on the phone too (the network and index are plain TypeScript; the index is a 16 MB download to cache): the name would show before the server answers, and offline.
+- Skip the text read when a card's artwork exists in only one printing (about half of all cards): the picture alone would name the edition, saving 150-400 ms a card. Needs a safe "unique art" flag per printing and its own false-positive check.
+- Read old-frame cards (no modern collector line) on the phone; they still go to the server (1-3 s).
+- Time it on a real phone, and save cards scanned offline (recognition works offline, the save doesn't).
 - A network tuned for cards (foil sheen, glare, sleeves) instead of ImageNet's.
 - Tune on sleeved cards (glare off the sleeve, a second edge around the card).
 - Tune the foil check on more footage, and on the real tower (with and without the torch).

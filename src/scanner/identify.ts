@@ -248,6 +248,10 @@ async function readBottomLines(
   deps: RecognizerDeps,
   noRetry: boolean,
   enough?: (info: CollectorInfo) => boolean,
+  /** Leave the copyright line unread (the quick path only wants the collector line). */
+  collectorOnly = false,
+  /** How many of the nearby crops to try. */
+  retries = COLLECTOR_RETRY_REGIONS.length,
 ): Promise<Pick<ReadResult, 'collectorText' | 'collector' | 'copyrightText' | 'copyright'>> {
   const readCollector = async (region: typeof COLLECTOR_REGION) => {
     const r = await deps.ocr.recognize(prepText(cropFraction(card, region), 150, 'max'), { mode: 'block', whitelist: COLLECTOR_WHITELIST });
@@ -255,7 +259,7 @@ async function readBottomLines(
   };
   let col = await readCollector(COLLECTOR_REGION);
   const nameIsGood = noRetry || !!enough?.(col.info);
-  for (const region of COLLECTOR_RETRY_REGIONS) {
+  for (const region of COLLECTOR_RETRY_REGIONS.slice(0, retries)) {
     if ((col.info.setCode && col.info.collectorNumber) || nameIsGood) break;
     const alt = await readCollector(region);
     // Keep what each read got right: one may catch the number, another the set.
@@ -270,7 +274,7 @@ async function readBottomLines(
   const collector = col.info;
   let copyrightText: string | undefined;
   let copyright: CopyrightInfo | undefined;
-  if (!collector.setCode && !enough?.(collector)) {
+  if (!collectorOnly && !collector.setCode && !enough?.(collector)) {
     // No set code: an older frame (number and year are in the copyright
     // line) or a misread one. Either way the copyright line helps.
     const strip = cropFraction(card, COPYRIGHT_REGION);
@@ -599,7 +603,10 @@ async function identifyByArt(card: RGBAImage, art: ArtEvidence, deps: Recognizer
   const top = art.names[0];
   // The name's printings first, so reading can stop as soon as the collector line matches one.
   const english = await deps.lookup.printingsByName(top.name);
-  const lines = await readBottomLines(card, deps, false, (info) => {
+  // Printings from before the 2015 frame have no collector line: when every printing that looks
+  // like the photo is one of those, looking for the line in other places is wasted reading.
+  const oldFrame = !lookAlikes(english, art).some(hasCollectorLine);
+  const lines = await readBottomLines(card, deps, oldFrame, (info) => {
     // The language, and set and number or a number only one printing has (not also a The List copy).
     const hits = english.filter((p) => collectorScore(info, p) >= 0.45);
     return !!info.lang && (hits.some((p) => collectorScore(info, p) >= 1) || hits.length === 1);
@@ -651,7 +658,8 @@ async function identifyByArt(card: RGBAImage, art: ArtEvidence, deps: Recognizer
   const collectorAgrees = best.collectorScore >= 0.5;
   const verySure = top.similarity >= ART_VERY_SURE && margin >= ART_VERY_SURE_MARGIN;
   // The title is also how an unmarked card's language is told (English if it reads as the name).
-  const needTitle = (!read.collector.lang && (best.printing.lang ?? 'en') === 'en') || (!collectorAgrees && !verySure);
+  // ...and how a misread language code is caught (see cardLanguage).
+  const needTitle = (!read.collector.lang && (best.printing.lang ?? 'en') === 'en') || (!collectorAgrees && !verySure) || foreign(read.collector.lang);
   let titleAgrees = false;
   if (needTitle) {
     const t2 = now();
@@ -685,6 +693,103 @@ async function readTitleText(card: RGBAImage, deps: RecognizerDeps, expect: stri
   if (titleFit(r1.text, expect) >= 0.85) return r1;
   const r2 = await deps.ocr.recognize(prepText(cropFraction(card, NAME_REGION), 64, 'luma'), { mode: 'line', whitelist: NAME_WHITELIST });
   return titleFit(r2.text, expect) > titleFit(r1.text, expect) ? r2 : r1;
+}
+
+/**
+ * A language code other than English. The code is two tiny letters, and a misread one ("EN" as
+ * "CS", a set code "SLP" as "SP") would save an English card as Chinese or Spanish, so the title
+ * is read as well: a foreign card's title doesn't spell the English name.
+ */
+const foreign = (lang: string | undefined) => !!lang && lang !== 'en';
+/** A title read this close to the card's English name is the English name. */
+const TITLE_IS_ENGLISH = 0.7;
+
+/** Magic 2015: the first set with the collector line this scanner reads (set code, number, language). */
+const COLLECTOR_LINE_SINCE = '2014-07-18';
+/** Whether a printing has that line (unknown dates count: reading will tell). */
+const hasCollectorLine = (p: Printing) => !p.releasedAt || p.releasedAt >= COLLECTOR_LINE_SINCE;
+
+/** The printings whose artwork looks like the photo as much as the best one does (its same-art reprints). */
+function lookAlikes(printings: Printing[], art: ArtEvidence): Printing[] {
+  const top = art.names[0]?.similarity ?? 0;
+  return printings.filter((p) => artFit(art.sims.get(p.scryfallId), top) > 0);
+}
+
+export interface QuickOutcome {
+  /** Settled: the picture named the card and its collector line named one of that card's printings. */
+  result?: ScanResult;
+  /**
+   * Why it wasn't settled here:
+   *   picture: the picture didn't clearly name one card (another frame may, or the card must be read);
+   *   old-frame: the card has no collector line to settle the edition with (it must be read in full);
+   *   unread: the collector line didn't read as one of the card's printings (another frame may);
+   *   disagrees: the picture and the text say different things (read it in full);
+   *   stopped: the caller didn't want it read (see `stop`).
+   */
+  why?: 'picture' | 'old-frame' | 'unread' | 'disagrees' | 'stopped';
+  /** With `unread`: nothing like a collector line was there at all (an older card, most likely), not even a number. */
+  blank?: boolean;
+  /** What the picture said, either way. */
+  art?: ScanResult['art'];
+  timingsMs: Record<string, number>;
+}
+
+/**
+ * The quick path, for the phone: the answer only when the picture and the collector line settle
+ * it between them, with nothing downloaded and no list of every name. Stricter than the full
+ * pipeline: the picture must clearly name one card, the collector line must read as the set and
+ * number of one of that card's printings, that printing must look like the photo, and the language
+ * must be printed. Anything else is left for another frame or for the full read (identifyCard).
+ */
+export async function identifyQuick(
+  cardImg: RGBAImage,
+  deps: RecognizerDeps,
+  /** Asked once the picture has been looked at, before anything is read: true leaves it there. */
+  stop?: (art: ArtEvidence | undefined) => boolean,
+): Promise<QuickOutcome> {
+  const t0 = now();
+  const found = await artEvidence(cardImg, deps);
+  const timingsMs: Record<string, number> = { art: now() - t0 };
+  const art = artSummary(found?.evidence);
+  if (stop?.(found?.evidence)) return { why: 'stopped', art, timingsMs };
+  if (!found?.evidence.sure) return { why: 'picture', art, timingsMs };
+  const { evidence, card } = found;
+  const top = evidence.names[0];
+  const english = await deps.lookup.printingsByName(top.name);
+  if (!lookAlikes(english, evidence).some(hasCollectorLine)) return { why: 'old-frame', art, timingsMs };
+
+  const t1 = now();
+  const settles = (info: CollectorInfo) => !!info.lang && english.some((p) => collectorScore(info, p) >= 1);
+  // One second go at most: on the phone the next frame is another chance, and a card that stays
+  // unread is better handed to the server soon than read over and over here.
+  const lines = await readBottomLines(card, deps, false, settles, true, 1);
+  const read: ReadResult = { nameText: '', nameConfidence: 0, ...lines, nameMatches: [], upsideDown: evidence.upsideDown, card };
+  timingsMs.read = now() - t1;
+  const byCollector = await collectorPrinting(read, deps, top.face);
+  const lang = read.collector.lang;
+  if (!byCollector || !lang) {
+    const { collectorNumber, setCode } = read.collector;
+    return { why: 'unread', blank: !collectorNumber && !setCode && !lang, art, timingsMs };
+  }
+  if (frontFace(byCollector.name) !== top.face) return { why: 'disagrees', art, timingsMs };
+  // One misread digit can name another printing of the same card (its showcase or extended-art
+  // version in the same set): the printing must also be one that looks like the photo.
+  if (artFit(evidence.sims.get(byCollector.scryfallId), top.similarity) < 0.5) return { why: 'disagrees', art, timingsMs };
+  if (foreign(lang)) {
+    const t2 = now();
+    const title = await readTitleText(card, deps, byCollector.name);
+    read.nameText = title.text;
+    read.nameConfidence = title.confidence;
+    timingsMs.title = now() - t2;
+    if (titleFit(title.text, byCollector.name) >= TITLE_IS_ENGLISH) return { why: 'disagrees', art, timingsMs };
+  }
+  let printings = lang !== 'en' ? await deps.lookup.printingsByName(top.name, { lang }) : english;
+  if (!printings.some((p) => p.scryfallId === byCollector.scryfallId)) printings = [byCollector, ...printings];
+  const candidates = await rankPrintings(read, printings, deps, byCollector, evidence);
+  const best = candidates[0];
+  if (best.printing.scryfallId !== byCollector.scryfallId) return { why: 'disagrees', art, timingsMs };
+  const name: NameMatch = { name: best.printing.name, matchedFace: frontFace(best.printing.name), score: 1 };
+  return { result: { status: 'matched', best, candidates, name, lang, read: withoutCard(read), art, timingsMs }, art, timingsMs };
 }
 
 /** Reading the card: the title, then the collector line, with the picture (if any) as a second opinion. */
@@ -789,6 +894,9 @@ async function identifyByReading(cardImg: RGBAImage, deps: RecognizerDeps, art?:
  * can't tell which language, so the user is asked.
  */
 function cardLanguage(read: ReadResult, p: Printing): string | undefined {
+  // A foreign language code on a card whose title reads as the English name: the code was most
+  // likely misread (see `foreign`), or the name is nearly the same in that language. Ask.
+  if (foreign(read.collector.lang) && titleFit(read.nameText, p.name) >= TITLE_IS_ENGLISH) return undefined;
   if (read.collector.lang) return read.collector.lang;
   if (p.lang && p.lang !== 'en') return p.lang;
   return titleFit(read.nameText, p.name) >= 0.4 ? 'en' : undefined;

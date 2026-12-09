@@ -118,6 +118,22 @@ export function encodeArtIndex(opts: {
   return out;
 }
 
+/**
+ * The Scryfall ids in an index file, row by row (16 bytes each), without the vectors: the phone
+ * keeps these beside its card list (devicecards.ts) while the index itself goes to a worker.
+ */
+export function artIndexIds(buffer: ArrayBuffer | Uint8Array): { header: ArtIndexHeader; ids: Uint8Array } {
+  const src = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (String.fromCharCode(...src.subarray(0, 4)) !== "MTGI") throw new Error("Not an art index file");
+  const len = new DataView(src.buffer, src.byteOffset, src.byteLength).getUint32(4, true);
+  const header = JSON.parse(new TextDecoder().decode(src.subarray(8, 8 + len))) as ArtIndexHeader;
+  let at = 8 + len;
+  at += (4 - (at % 4)) % 4;
+  at += (header.features + header.features * header.dims) * 4;
+  if (src.length < at + header.count * 16) throw new Error("Art index file is cut short");
+  return { header, ids: src.slice(at, at + header.count * 16) };
+}
+
 export class ArtIndex {
   readonly header: ArtIndexHeader;
   readonly mean: Float32Array;
