@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { cards, collectionItems, deckCards } from "@/db/schema";
+import { cards, collectionItems, deckCards, vibes } from "@/db/schema";
 import { syncCards } from "@/lib/cards/sync";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { lookReport } from "@/lib/aesthetic/report";
@@ -13,6 +13,10 @@ import { artTagCatalog, searchCatalog, syncArtTags, tagPictures } from "@/lib/ae
 import { createDeck, getDeck, rebuildDeck, updateDeck } from "@/lib/deck/store";
 import { cardDataState } from "@/lib/cards/refresh";
 import { tempDb } from "./helpers";
+import { readArtIndex, setArtIndexForTest } from "@/lib/vibes/art-index";
+import { encodeEmbedding } from "@/lib/vibes/store";
+import { FITS } from "@/lib/aesthetic/settings";
+import { makeArtIndex, vec } from "./vibe-helpers";
 
 process.env.EDHREC_ENABLED = "false";
 
@@ -250,5 +254,50 @@ describe("decks built around what the art shows", () => {
     if (card("Vampire 5")) expect(card("Vampire 5")?.status).toBe("get");
     if (card("Vampire 7")) expect(card("Vampire 7")?.status).toBe("out");
     expect(r.outdated).toBe(false);
+  });
+});
+
+describe("decks built around a vibe", () => {
+  /** Every fixture artwork in the index: the full-art Vampire 2, 5 and 6 most like the vibe (axis 0), in that order. */
+  async function vibeSetup() {
+    const near: Record<string, number> = { [ill("Vampire 2", true)]: 1, [ill("Vampire 5", true)]: 0.8, [ill("Vampire 6", true)]: 0.6 };
+    setArtIndexForTest(readArtIndex(makeArtIndex(CARDS.map((c, i) => [c.illustration_id!, c.oracle_id!, near[c.illustration_id!] !== undefined ? vec(0, 1, 1 - near[c.illustration_id!]) : vec(2 + i, 0, -0.01 * i)]))));
+    const [v] = await db
+      .insert(vibes)
+      .values({ name: "sexy", phrase: "sexy", embedding: encodeEmbedding(Float32Array.from(vec(0))), createdAt: "2026-12-09", updatedAt: "2026-12-09" })
+      .returning();
+    return v;
+  }
+  afterEach(() => setArtIndexForTest(undefined));
+
+  it("scores copies and cards by how their artwork fits the vibe", async () => {
+    const v = await vibeSetup();
+    const look = (await lookFitter(db, { vibe: { id: v.id, name: v.name } }))!;
+    const stacks = await db.select().from(collectionItems);
+    const stackOf = (name: string, full = false) => stacks.find((s) => s.printingId === byName(name, full).id)!.id;
+    expect(look.stack(stackOf("Vampire 2", true))).toBe(1);
+    expect(look.stack(stackOf("Vampire 2"))).toBe(0);
+    expect(look.matched(stackOf("Vampire 2", true))).toEqual(["sexy"]);
+    expect(look.card({ oracleId: oracle(5) })).toBeGreaterThanOrEqual(FITS);
+    expect(look.card({ oracleId: oracle(6) })).toBeLessThan(FITS);
+    expect(look.card({ oracleId: oracle(10) })).toBe(0);
+    expect(look.label).toBe("Vibe: sexy");
+    // A printing look on top: the plain Vampire 2 still isn't in it.
+    const both = (await lookFitter(db, { looks: ["fullart"], vibe: { id: v.id, name: v.name } }))!;
+    expect(both.card({ oracleId: oracle(2), looks: ["fullart"] })).toBe(1);
+    expect(both.printing({ looks: [], illustrationId: ill("Vampire 2", true) })).toBe(0);
+  });
+
+  it("builds with the copies in the vibe and shows it on the Look tab", async () => {
+    const v = await vibeSetup();
+    const deck = await createDeck(db, { commanderOracleId: oracle(1), status: "building", settings: { aesthetic: { vibe: { id: v.id, name: v.name }, strength: "strong" } } });
+    await rebuildDeck(db, deck.id);
+    const view = (await getDeck(db, deck.id))!;
+    const v2 = view.cards.find((c) => c.name === "Vampire 2")!;
+    expect(v2.placedNumber).toBe(byName("Vampire 2", true).collector_number);
+    expect(v2.reason).toContain("Vibe: sexy");
+    const r = await lookReport(db, view);
+    expect(r.cards.find((c) => c.name === "Vampire 2")?.status).toBe("in");
+    expect(r.cards.find((c) => c.name === "Vampire 2")?.matched).toEqual(["sexy"]);
   });
 });

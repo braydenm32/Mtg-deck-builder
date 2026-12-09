@@ -203,6 +203,14 @@ export const PAGES: MenuPage[] = [
   },
   { route: "/decks/packages/[id]", label: "Package", area: "decks", place: "child", parent: "/decks/packages" },
   {
+    route: "/decks/vibes",
+    label: "Vibes",
+    area: "decks",
+    place: "more",
+    keywords: ["vibe", "aesthetic", "art", "artwork", "mood", "sexy", "thirst", "cute", "creepy", "cozy", "look", "style"],
+  },
+  { route: "/decks/vibes/[id]", label: "Vibe", area: "decks", place: "child", parent: "/decks/vibes" },
+  {
     route: "/decks/custom",
     label: "Your own cards",
     area: "decks",

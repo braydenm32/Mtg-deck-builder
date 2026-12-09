@@ -7,7 +7,10 @@ const nextConfig: NextConfig = {
   // the database migrations (src/db/client.ts), the OCR engine's English data and the scanner's picture
   // index (src/scanner/server.ts).
   outputFileTracingIncludes: {
-    "/**": ["./drizzle/**/*"],
+    // The artwork index for vibes: the builder, deck pages and the Vibes pages all score with it.
+    "/**": ["./drizzle/**/*", "./vibe-data/art-vibes.bin"],
+    // CLIP's text encoder: only where a vibe is made or reworded.
+    "/api/vibes/**": ["./vibe-data/clip-*"],
     "/api/scan": ["./scanner-data/**/*", "./node_modules/@tesseract.js-data/eng/4.0.0_best_int/**/*", "./node_modules/tesseract.js/src/worker-script/**/*", "./node_modules/tesseract.js-core/**/*"],
   },
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),

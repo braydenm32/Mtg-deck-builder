@@ -285,6 +285,23 @@ export const meta = sqliteTable("meta", {
  * download (src/lib/aesthetic/art-tags.ts), for decks built around what their pictures show. One row
  * per tag; its pictures are artwork IDs packed 22 characters each (base64url of the UUID).
  */
+/**
+ * Saved vibes ("sexy", "cozy tavern"): a phrase scored against every card's artwork with CLIP
+ * (src/lib/vibes), tuned with thumbs up and down on artworks. A deck's look can use one.
+ */
+export const vibes = sqliteTable("vibes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  phrase: text("phrase").notNull(),
+  /** The phrase's CLIP text embedding: 512 float32s, base64. */
+  embedding: text("embedding").notNull(),
+  /** Artwork (illustration) IDs you gave a thumbs up or down. */
+  likes: text("likes", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  dislikes: text("dislikes", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export const artTags = sqliteTable("art_tags", {
   slug: text("slug").primaryKey(),
   label: text("label").notNull(),
