@@ -9,7 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { meta } from "@/db/schema";
 import { fireAlerts } from "@/lib/prices/alerts";
-import { lastSync, syncCards } from "./sync";
+import { lastSync, PRINTING_DATA_VERSION, syncCards, VERSION_KEY } from "./sync";
 
 const LOCK = "sync:running";
 const ERROR = "sync:error";
@@ -25,6 +25,8 @@ export type CardDataState = {
   runningSince?: string;
   /** The last download failed with this message. */
   error?: string;
+  /** The printings were downloaded before they carried everything the app now reads (their looks). */
+  outdated?: boolean;
 };
 
 async function metaValue(db: Db, key: string): Promise<string | undefined> {
@@ -33,15 +35,15 @@ async function metaValue(db: Db, key: string): Promise<string | undefined> {
 }
 
 export async function cardDataState(db: Db): Promise<CardDataState> {
-  const [last, running, error] = await Promise.all([lastSync(db), metaValue(db, LOCK), metaValue(db, ERROR)]);
+  const [last, running, error, version] = await Promise.all([lastSync(db), metaValue(db, LOCK), metaValue(db, ERROR), metaValue(db, VERSION_KEY)]);
   const live = running && Date.now() - Date.parse(running) < LOCK_STALE_MS ? running : undefined;
-  return { lastSync: last, runningSince: live, error };
+  return { lastSync: last, runningSince: live, error, ...(last && version !== PRINTING_DATA_VERSION ? { outdated: true } : {}) };
 }
 
 /** Is the card data missing or older than REFRESH_AFTER_DAYS? */
 export function needsRefresh(state: CardDataState, now = Date.now()): boolean {
   if (state.runningSince) return false;
-  if (!state.lastSync) return true;
+  if (!state.lastSync || state.outdated) return true;
   return now - Date.parse(state.lastSync) > REFRESH_AFTER_DAYS * 86_400_000;
 }
 

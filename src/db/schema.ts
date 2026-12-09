@@ -43,6 +43,12 @@ export const cards = sqliteTable(
     tokens: text("tokens", { mode: "json" }).$type<{ id: string; name: string }[] | null>(),
     /** A card you made up (a playtest card, or one not printed yet): no printings, and syncs leave it alone. */
     custom: integer("custom", { mode: "boolean" }).notNull().default(false),
+    /**
+     * Every look any of its printings has (full art, borderless, "artist:Name", ...; see
+     * src/lib/aesthetic/looks.ts), so the builder knows a card comes in a look without reading its
+     * printings. Worked out from `printings.looks` after each card download.
+     */
+    looks: text("looks", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     updatedAt: text("updated_at").notNull(),
   },
   (t) => [
@@ -88,10 +94,19 @@ export const printings = sqliteTable(
     /** Cardmarket's trend price in euros (Scryfall's `eur` and `eur_foil`). */
     priceEur: real("price_eur"),
     priceEurFoil: real("price_eur_foil"),
+    /**
+     * How the printing looks: "fullart", "borderless", "showcase", "extendedart", "retro",
+     * "textless", "secretlair", "foil" / "etched" (comes in that finish) and "artist:Name"
+     * (src/lib/aesthetic/looks.ts). For decks built around a look.
+     */
+    looks: text("looks", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    /** Scryfall's ID for the artwork (the front face's): printings that share a picture share it. */
+    illustrationId: text("illustration_id"),
     updatedAt: text("updated_at").notNull(),
   },
   (t) => [
     index("printings_oracle_idx").on(t.oracleId),
+    index("printings_illustration_idx").on(t.illustrationId),
     index("printings_set_num_idx").on(t.setCode, t.collectorNumber),
     // Pre-2015 cards print only "74/175" with no set code, so the scanner looks a number up across sets.
     index("printings_num_idx").on(t.collectorNumber),

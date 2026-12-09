@@ -12,6 +12,8 @@ import { parseDecklist } from "./decklist";
 import { cardRoles } from "./roles";
 import { recommendedLands } from "./stats";
 import { themeLabel, themeParts, themeScore } from "./themes";
+import { lookFitter, type LookFitter } from "@/lib/aesthetic/data";
+import { FITS, hasAesthetic } from "@/lib/aesthetic/settings";
 
 import { CLAIMING, targetBracketOf, type BuildSettings, type DeckStatus } from "./status";
 
@@ -176,6 +178,8 @@ export type PoolOptions = {
   edhrec?: EdhrecCard[];
   /** Always include these cards (e.g. the deck's locked cards), whatever their legality or fit. */
   include?: string[];
+  /** The deck's look: each candidate gets how well your copies and its printings fit it. */
+  look?: LookFitter;
 };
 
 /**
@@ -194,7 +198,7 @@ export async function candidatePool(db: Db, identity: string, excludeIds: string
       ),
     );
   const own = await ownership(db);
-  const { byCard } = await placements(db, { excludeDeckId: opts.excludeDeckId });
+  const { byCard, byStack } = await placements(db, { excludeDeckId: opts.excludeDeckId });
   const edhrec = new Map<string, EdhrecCard>();
   for (const e of opts.edhrec ?? []) edhrec.set(normName(e.name), e);
 
@@ -209,6 +213,14 @@ export async function candidatePool(db: Db, identity: string, excludeIds: string
     const staple = c.edhrecRank !== null && c.edhrecRank <= 1500;
     if (!forced && !o && !e && theme < 0.5 && !staple) continue;
     const placed = byCard.get(c.oracleId);
+    let look: Candidate["look"];
+    if (opts.look) {
+      // Your free copies decide (all of them when every copy is in another deck, for "contested").
+      const stacks = o?.stacks ?? [];
+      const free = stacks.filter((s) => s.quantity - (byStack.get(s.id) ?? 0) > 0);
+      const have = Math.max(0, ...(free.length ? free : stacks).map((s) => opts.look!.stack(s.id)));
+      look = { have, any: Math.max(have, opts.look.card(c)) };
+    }
     pool.push({
       oracleId: c.oracleId,
       name: c.name,
@@ -227,6 +239,7 @@ export async function candidatePool(db: Db, identity: string, excludeIds: string
       roles: rolesOf(c),
       theme,
       anyNumber: /a deck can have any number of cards named/i.test(c.oracleText),
+      ...(look ? { look } : {}),
     });
   }
   return pool;
@@ -277,13 +290,17 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
   const settings: BuildSettings = { ...(deck.settings as BuildSettings), ...override };
   const cmdrs = await commandersOf(db, deck);
   if (!cmdrs.length) throw new Error("Commander not found");
-  const edh = await deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme);
-  const existing = await db.select().from(deckCards).where(eq(deckCards.deckId, deckId));
+  const [edh, existing, look] = await Promise.all([
+    deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme),
+    db.select().from(deckCards).where(eq(deckCards.deckId, deckId)),
+    lookFitter(db, settings.aesthetic),
+  ]);
   const pool = await candidatePool(db, deck.colorIdentity, cmdrs.map((c) => c.oracleId), {
     excludeDeckId: deckId,
     theme: deck.theme,
     edhrec: edh?.cards,
     include: existing.filter((c) => c.board === "main" && c.locked).map((c) => c.oracleId),
+    look,
   });
   const locked = existing.filter((c) => c.board === "main" && c.locked);
   const build = (lands?: number) =>
@@ -297,6 +314,7 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
       suggestUnowned: settings.suggestUnowned,
       maxPrice: settings.maxPrice,
       targetBracket: targetBracketOf(settings),
+      aesthetic: look ? { label: look.label, strength: look.strength } : undefined,
     });
   let result = build();
   // Unless you set a land count, size the mana base to the curve we actually built (Karsten's formula).
@@ -308,10 +326,13 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
   const basicIds = await basicOracleIds(db);
   const synergyOf = new Map(pool.map((c) => [c.oracleId, c.edhrec?.synergy ?? null]));
   const lockedIds = new Set(locked.map((l) => l.oracleId));
+  const deckOracleId = (id: string) => (id.startsWith("basic:") ? (basicIds.get(id.slice(6)) ?? id) : id);
+  // In a deck with a look, a card to buy shows the printing in the look, and a basic your copy in it.
+  const pictures = look ? await lookPictures(db, look, result.cards.filter((c) => !lockedIds.has(c.oracleId)), deckOracleId) : new Map<string, string>();
   const fresh = result.cards
     .filter((c) => !lockedIds.has(c.oracleId))
     .map((c) => {
-      const oracleId = c.oracleId.startsWith("basic:") ? (basicIds.get(c.oracleId.slice(6)) ?? c.oracleId) : c.oracleId;
+      const oracleId = deckOracleId(c.oracleId);
       return {
         deckId,
         oracleId,
@@ -324,6 +345,7 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
         score: c.score,
         synergy: synergyOf.get(c.oracleId) ?? null,
         reason: c.reason,
+        printingId: pictures.get(oracleId) ?? null,
       };
     });
   const wanted = result.contested.map((c) => ({
@@ -366,6 +388,39 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
   ]);
   await placeCopies(db, deckId);
   return result;
+}
+
+/**
+ * Pictures for a rebuilt deck with a look: for each card to buy, a printing in the look (English,
+ * then cheapest); for each basic land, a copy of yours in the look. Owned cards show the copy placed
+ * (deckView), so they need nothing here. Oracle ID -> printing ID.
+ */
+async function lookPictures(db: Db, look: LookFitter, built: BuildResult["cards"], deckOracleId: (id: string) => string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const buys = built.filter((c) => c.acquire && !c.oracleId.startsWith("basic:")).map((c) => c.oracleId);
+  const basics = built.filter((c) => c.oracleId.startsWith("basic:")).map((c) => deckOracleId(c.oracleId));
+  if (buys.length) {
+    const rows = await db
+      .select({ id: printings.id, oracleId: printings.oracleId, lang: printings.lang, looks: printings.looks, price: printings.priceUsd, foil: printings.priceUsdFoil })
+      .from(printings)
+      .where(inArray(printings.oracleId, buys));
+    const best = new Map<string, (typeof rows)[number]>();
+    for (const r of rows) {
+      if (look.card({ looks: r.looks }) < FITS) continue;
+      const had = best.get(r.oracleId);
+      const cost = (x: typeof r) => x.price ?? x.foil ?? Infinity;
+      if (!had || Number(r.lang === "en") - Number(had.lang === "en") > 0 || (r.lang === had.lang && cost(r) < cost(had))) best.set(r.oracleId, r);
+    }
+    for (const [oracleId, r] of best) out.set(oracleId, r.id);
+  }
+  if (basics.length) {
+    const own = await ownership(db, basics);
+    for (const id of basics) {
+      const stack = (own.get(id)?.stacks ?? []).find((s) => look.stack(s.id) >= FITS);
+      if (stack) out.set(id, stack.printingId);
+    }
+  }
+  return out;
 }
 
 /** Recommended lands for a built list: Karsten's formula on its average mana value and cheap ramp/draw. */
@@ -427,6 +482,10 @@ export async function placeCopies(db: Db, deckId: number) {
     rows.map((r) => r.dc.oracleId),
   );
   const { byStack } = await placements(db, { excludeDeckId: deckId });
+  // A deck with a look takes your copies in the look first (a full-art copy over a plain one).
+  const aesthetic = (deck.settings as BuildSettings | null)?.aesthetic;
+  const look = hasAesthetic(aesthetic) ? await lookFitter(db, aesthetic, [...own.values()].flatMap((o) => o.stacks)) : undefined;
+  const fit = (s: Stack) => (look ? look.stack(s.id) : 0);
   const updates: { id: number; itemId: number | null; acquire: string | null }[] = [];
   for (const { dc, name } of rows) {
     if (name && isBasicLand(name)) {
@@ -438,6 +497,7 @@ export async function placeCopies(db: Db, deckId: number) {
       .filter((x) => x.free >= Math.min(dc.quantity, x.s.quantity) && x.free > 0)
       .sort(
         (a, b) =>
+          fit(b.s) - fit(a.s) ||
           Number(a.s.proxy) - Number(b.s.proxy) ||
           Number(a.s.finish !== "nonfoil") - Number(b.s.finish !== "nonfoil") ||
           b.free - a.free,
@@ -493,6 +553,8 @@ export async function updateDeck(
   }
   if (Object.keys(set).length) await db.update(decks).set({ ...set, updatedAt: now() }).where(eq(decks.id, deckId));
   if (status) await setDeckStatus(db, deckId, status);
+  // A new look changes which of your copies the deck should hold (your full-art one, say).
+  else if (settings && "aesthetic" in settings) await placeCopies(db, deckId);
 }
 
 /**
@@ -659,6 +721,8 @@ function deckRowsQuery(db: Db) {
       proxy: collectionItems.proxy,
       setCode: printings.setCode,
       collectorNumber: printings.collectorNumber,
+      placedSmall: printings.imageSmall,
+      placedNormal: printings.imageNormal,
       shownSmall: shown.imageSmall,
       shownNormal: shown.imageNormal,
     })
@@ -728,7 +792,9 @@ function deckView(
   taken: ReadonlyMap<number, number> = new Map(),
 ) {
   const claiming = CLAIMING.includes(deck.status);
-  const list = rows.map(({ dc, card, location, finish, proxy, setCode, collectorNumber, shownSmall, shownNormal }) => {
+  // A deck built around a look shows the picture of the copy it holds (your full-art one, say).
+  const lookDeck = hasAesthetic((deck.settings as BuildSettings | null)?.aesthetic);
+  const list = rows.map(({ dc, card, location, finish, proxy, setCode, collectorNumber, placedSmall, placedNormal, shownSmall, shownNormal }) => {
     const o = own.get(dc.oracleId);
     const usedElsewhere = elsewhere.byCard.get(dc.oracleId);
     const basic = card ? isBasicLand(card.name) : dc.oracleId.startsWith("basic:");
@@ -760,8 +826,8 @@ function deckView(
       oracleText: card?.oracleText ?? "",
       colorIdentity: card?.colorIdentity ?? "",
       gameChanger: card?.gameChanger ?? false,
-      imageSmall: (dc.printingId && shownSmall) || card?.imageSmall || null,
-      imageNormal: (dc.printingId && shownNormal) || card?.imageNormal || null,
+      imageSmall: (dc.printingId && shownSmall) || (lookDeck && placedSmall) || card?.imageSmall || null,
+      imageNormal: (dc.printingId && shownNormal) || (lookDeck && placedNormal) || card?.imageNormal || null,
       /** The printing whose picture you chose, if you did. */
       printingId: dc.printingId ?? null,
       /** A card you made up (no picture; the proxy sheet prints it as text). */

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BRACKETS, type Bracket } from "@/lib/deck/bracket";
@@ -29,6 +30,7 @@ export function DeckActions({
   folder = null,
   pinned = false,
   folders = [],
+  look = null,
 }: {
   deckId: number;
   name: string;
@@ -44,6 +46,8 @@ export function DeckActions({
   folder?: string | null;
   pinned?: boolean;
   folders?: string[];
+  /** The deck's look ("Full art", "Prefer"), or null when it has none. */
+  look?: { label: string; strength: string } | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string>();
@@ -167,6 +171,18 @@ export function DeckActions({
             </option>
           ))}
         </select>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-semibold">Look</h2>
+        <p className="text-sm text-muted">
+          {look
+            ? `Built around ${look.label} (${look.strength.toLowerCase()}), on top of the theme.`
+            : "Build around how the cards look, on top of the theme: full art, borderless, an artist you love."}
+        </p>
+        <Link href={`/decks/${deckId}/look`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-panel px-4 text-sm font-medium hover:bg-background">
+          {look ? "Change the look" : "Pick a look"}
+        </Link>
       </section>
 
       <section className="space-y-2">

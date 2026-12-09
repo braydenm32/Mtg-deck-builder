@@ -13,6 +13,7 @@ import type { SaltyCard } from "@/lib/edhrec/salt";
 import type { DeckAnalysis } from "@/lib/deck/analysis";
 import { STATUS_LABEL, targetBracketOf, type BuildSettings } from "@/lib/deck/status";
 import { themeLabel } from "@/lib/deck/themes";
+import { aestheticLabel, hasAesthetic, STRENGTHS, strengthOf } from "@/lib/aesthetic/settings";
 import { formatDate } from "@/lib/format";
 import type { PriceView } from "@/lib/money";
 import { DeckNextButton } from "./DeckNextButton";
@@ -96,6 +97,11 @@ function Summary({ v, pv, step, settings }: { v: LoadedDeck; pv: PriceView; step
             {v.deck.theme && (
               <Badge tone="muted" className="bg-panel/80">
                 {themeLabel(v.deck.theme)}
+              </Badge>
+            )}
+            {hasAesthetic(settings.aesthetic) && (
+              <Badge tone="muted" className="bg-panel/80">
+                {aestheticLabel(settings.aesthetic)}
               </Badge>
             )}
           </p>
@@ -505,6 +511,11 @@ export function OverviewView({
         folder={v.deck.folder}
         pinned={v.deck.pinned}
         folders={folders}
+        look={
+          hasAesthetic(settings.aesthetic)
+            ? { label: aestheticLabel(settings.aesthetic), strength: STRENGTHS.find((s) => s.id === strengthOf(settings.aesthetic))!.label }
+            : null
+        }
       />
     </section>
   );

@@ -84,7 +84,9 @@ async function seed(file: string) {
   for (const [i, oracleId] of commanders.entries()) {
     // Mostly decks being built, a couple of ideas and one finished deck.
     const status = i % 4 === 3 ? "idea" : i === 0 ? "built" : "building";
-    const d = await createDeck(seedDb, { commanderOracleId: oracleId, status: "building" });
+    // The third deck is built around a look (full art or borderless), for the Look tab.
+    const settings = i === 2 ? { aesthetic: { looks: ["fullart", "borderless"], strength: "prefer" as const } } : undefined;
+    const d = await createDeck(seedDb, { commanderOracleId: oracleId, status: "building", settings });
     await rebuildDeck(seedDb, d.id);
     if (status !== "building") await setDeckStatus(seedDb, d.id, status);
   }
@@ -178,6 +180,7 @@ async function hit(p: string, kind: Kind) {
 }
 
 const id = (deckIds.find((d) => d.status === "building") ?? deckIds[0]).id;
+const lookId = (deckIds[2] ?? deckIds[0]).id;
 const PAGES: [string, string][] = [
   ["Today", "/"],
   ["Collection", "/collection"],
@@ -189,6 +192,7 @@ const PAGES: [string, string][] = [
   ["Deck missing", `/decks/${id}/missing`],
   ["Deck upgrades", `/decks/${id}/suggestions`],
   ["Deck playtest", `/decks/${id}/playtest`],
+  ["Deck look", `/decks/${lookId}/look`],
   ["Shared cards", "/decks/shared"],
   ["Find a commander", "/decks/commanders"],
   ["Commanders by theme", "/decks/commanders?theme=tokens"],
