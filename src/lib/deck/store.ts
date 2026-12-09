@@ -401,12 +401,12 @@ async function lookPictures(db: Db, look: LookFitter, built: BuildResult["cards"
   const basics = built.filter((c) => c.oracleId.startsWith("basic:")).map((c) => deckOracleId(c.oracleId));
   if (buys.length) {
     const rows = await db
-      .select({ id: printings.id, oracleId: printings.oracleId, lang: printings.lang, looks: printings.looks, price: printings.priceUsd, foil: printings.priceUsdFoil })
+      .select({ id: printings.id, oracleId: printings.oracleId, lang: printings.lang, looks: printings.looks, illustrationId: printings.illustrationId, price: printings.priceUsd, foil: printings.priceUsdFoil })
       .from(printings)
       .where(inArray(printings.oracleId, buys));
     const best = new Map<string, (typeof rows)[number]>();
     for (const r of rows) {
-      if (look.card({ looks: r.looks }) < FITS) continue;
+      if (look.printing(r) < FITS) continue;
       const had = best.get(r.oracleId);
       const cost = (x: typeof r) => x.price ?? x.foil ?? Infinity;
       if (!had || Number(r.lang === "en") - Number(had.lang === "en") > 0 || (r.lang === had.lang && cost(r) < cost(had))) best.set(r.oracleId, r);

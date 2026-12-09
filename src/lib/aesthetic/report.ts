@@ -3,9 +3,10 @@ import type { Db } from "@/db/client";
 import { deckCards, printings } from "@/db/schema";
 import { cardDataState } from "@/lib/cards/refresh";
 import { CLAIMING, ownership, placements, type BuildSettings, type DeckView } from "@/lib/deck/store";
-import { copyLooksOf, ownedLooks } from "./data";
-import { LOOKS, lookLabel } from "./looks";
-import { FITS, hasAesthetic, lookFit, strengthOf, type Aesthetic, type Strength } from "./settings";
+import { artTagsLoaded } from "./art-tags";
+import { lookFitter, ownedLooks } from "./data";
+import { LOOKS } from "./looks";
+import { FITS, hasAesthetic, strengthOf, type Aesthetic, type Strength } from "./settings";
 
 /*
  * The deck's Look tab: how many of its cards are in its look, and for the rest what would put them
@@ -40,7 +41,7 @@ export type LookReport = {
   /** Copies you own per look, for the picker. */
   owned: { id: string; label: string; copies: number }[];
   artists: { name: string; copies: number }[];
-  /** The card data predates printing looks: they arrive with the next download. */
+  /** The card data predates printing looks or art tags: they arrive with the next download. */
   outdated: boolean;
 };
 
@@ -50,10 +51,10 @@ const printingName = (p: { setCode: string; collectorNumber: string }) => `${p.s
 export async function lookReport(db: Db, v: DeckView): Promise<LookReport> {
   const settings = (v.deck.settings ?? {}) as BuildSettings;
   const aesthetic = hasAesthetic(settings.aesthetic) ? settings.aesthetic : null;
-  const [state, mine] = await Promise.all([cardDataState(db), ownedLooks(db)]);
+  const [state, mine, tagsIn] = await Promise.all([cardDataState(db), ownedLooks(db), aesthetic?.tags?.length ? artTagsLoaded(db) : true]);
   const owned = LOOKS.map((l) => ({ id: l.id as string, label: l.label, copies: mine.looks.get(l.id) ?? 0 }));
   const artists = mine.artists;
-  const base = { aesthetic, strength: strengthOf(aesthetic), owned, artists, outdated: !!state.outdated };
+  const base = { aesthetic, strength: strengthOf(aesthetic), owned, artists, outdated: !!state.outdated || !tagsIn };
   const counts: Record<LookStatus, number> = { in: 0, swap: 0, get: 0, out: 0 };
 
   const rows = [...v.commanderSlots, ...v.cards.filter((c) => c.board === "main")];
@@ -77,6 +78,7 @@ export async function lookReport(db: Db, v: DeckView): Promise<LookReport> {
         collectorNumber: printings.collectorNumber,
         lang: printings.lang,
         looks: printings.looks,
+        illustrationId: printings.illustrationId,
         imageNormal: printings.imageNormal,
         priceUsd: printings.priceUsd,
         priceUsdFoil: printings.priceUsdFoil,
@@ -87,14 +89,13 @@ export async function lookReport(db: Db, v: DeckView): Promise<LookReport> {
   ]);
   const placedItem = new Map(dcRows.map((r) => [r.id, r.itemId]));
   const stacks = [...own.values()].flatMap((o) => o.stacks);
-  const stackLooks = await copyLooksOf(db, stacks);
+  const look = (await lookFitter(db, aesthetic, stacks))!;
   const byPrinting = new Map(prints.map((p) => [p.id, p]));
-  const wanted = (looks: readonly string[]) => (aesthetic.looks ?? []).filter((l) => looks.includes(l)).map(lookLabel);
 
   const out: LookCard[] = [];
   for (const r of spells) {
     const cardStacks = own.get(r.oracleId)?.stacks ?? [];
-    const fitOf = (id: number) => lookFit(aesthetic, stackLooks.get(id) ?? []);
+    const fitOf = (id: number) => look.stack(id);
     const free = (id: number, quantity: number) => quantity - (elsewhere.byStack.get(id) ?? 0) > 0;
     const placedId = placedItem.get(r.id) ?? null;
     const placed = cardStacks.find((s) => s.id === placedId);
@@ -107,7 +108,7 @@ export async function lookReport(db: Db, v: DeckView): Promise<LookReport> {
     };
     let card: LookCard;
     if (using && fitOf(using.id) >= FITS) {
-      card = { oracleId: r.oracleId, name: r.name, status: "in", image: print(using)?.imageNormal ?? r.imageNormal, detail: `Your ${copyName(using)}`, matched: wanted(stackLooks.get(using.id) ?? []), priceUsd: null };
+      card = { oracleId: r.oracleId, name: r.name, status: "in", image: print(using)?.imageNormal ?? r.imageNormal, detail: `Your ${copyName(using)}`, matched: look.matched(using.id), priceUsd: null };
     } else {
       const better = cardStacks.filter((s) => s !== using && fitOf(s.id) >= FITS).sort((a, b) => Number(free(b.id, b.quantity)) - Number(free(a.id, a.quantity)))[0];
       if (better) {
@@ -119,12 +120,12 @@ export async function lookReport(db: Db, v: DeckView): Promise<LookReport> {
           status: "swap",
           image: print(better)?.imageNormal ?? r.imageNormal,
           detail: held && decks.length ? `Your ${copyName(better)} is in ${decks.join(", ")}` : `You own one: ${copyName(better)}`,
-          matched: wanted(stackLooks.get(better.id) ?? []),
+          matched: look.matched(better.id),
           priceUsd: null,
         };
       } else {
         const fitting = prints
-          .filter((p) => p.oracleId === r.oracleId && lookFit(aesthetic, p.looks ?? []) >= FITS)
+          .filter((p) => p.oracleId === r.oracleId && look.printing(p) >= FITS)
           .map((p) => ({ p, price: p.priceUsd ?? p.priceUsdFoil ?? p.priceUsdEtched }))
           .sort((a, b) => Number(b.p.lang === "en") - Number(a.p.lang === "en") || (a.price ?? Infinity) - (b.price ?? Infinity));
         const pick = fitting.find((f) => f.p.id === r.printingId) ?? fitting[0];
@@ -135,7 +136,7 @@ export async function lookReport(db: Db, v: DeckView): Promise<LookReport> {
               status: "get",
               image: pick.p.imageNormal ?? r.imageNormal,
               detail: fitting.length > 1 ? `${printingName(pick.p)} and ${fitting.length - 1} more` : printingName(pick.p),
-              matched: wanted(pick.p.looks ?? []),
+              matched: look.matched(pick.p),
               priceUsd: pick.price ?? null,
             }
           : { oracleId: r.oracleId, name: r.name, status: "out", image: r.imageNormal, detail: "Not printed in this look", matched: [], priceUsd: null };

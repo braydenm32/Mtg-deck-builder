@@ -37,10 +37,16 @@ export function lookLabel(look: string): string {
 
 /** The looks in a short line: "Full art or Borderless", "Full art, Showcase or 2 more". */
 export function looksLabel(looks: readonly string[]): string {
-  const labels = looks.map((l) => {
-    const artist = artistOf(l);
-    return artist ? artist : lookLabel(l);
-  });
+  return joinOr(
+    looks.map((l) => {
+      const artist = artistOf(l);
+      return artist ? artist : lookLabel(l);
+    }),
+  );
+}
+
+/** "A or B", "A, B or C", "A, B or 2 more". */
+export function joinOr(labels: readonly string[]): string {
   if (labels.length <= 2) return labels.join(" or ");
   if (labels.length === 3) return `${labels[0]}, ${labels[1]} or ${labels[2]}`;
   return `${labels[0]}, ${labels[1]} or ${labels.length - 2} more`;

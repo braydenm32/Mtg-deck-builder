@@ -238,7 +238,7 @@ export const PAGES: MenuPage[] = [
     area: "decks",
     place: "more",
     scope: "deck",
-    keywords: ["look", "aesthetic", "art", "full art", "borderless", "showcase", "extended art", "retro", "foil", "artist", "pretty", "bling", "pimp"],
+    keywords: ["look", "aesthetic", "art", "full art", "borderless", "showcase", "extended art", "retro", "foil", "artist", "pretty", "bling", "pimp", "art tags", "what the art shows", "sexy", "vibe"],
   },
   {
     route: "/decks/[id]/playtest",

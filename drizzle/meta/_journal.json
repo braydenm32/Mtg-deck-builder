@@ -141,6 +141,13 @@
       "when": 1796791032982,
       "tag": "0019_printing_looks",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796792263756,
+      "tag": "0020_art_tags",
+      "breakpoints": true
     }
   ]
 }

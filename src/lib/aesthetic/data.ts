@@ -1,8 +1,9 @@
 import { inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { collectionItems, printings } from "@/db/schema";
-import { artistOf, copyLooks } from "./looks";
-import { aestheticLabel, hasAesthetic, lookFit, strengthOf, type Aesthetic, type Strength } from "./settings";
+import { tagPictures } from "./art-tags";
+import { artistOf, copyLooks, lookLabel } from "./looks";
+import { aestheticLabel, hasAesthetic, lookFit, strengthOf, tagLabel, type Aesthetic, type Strength } from "./settings";
 
 /*
  * Server side of deck looks: how well your copies and a card's printings fit a deck's look. Reads
@@ -15,50 +16,90 @@ const chunks = <T,>(list: T[], size: number): T[][] => Array.from({ length: Math
 /** A copy you hold, as far as looks go. */
 export type HeldCopy = { id: number; printingId: string; finish: string };
 
+/** What decides whether a copy or printing fits: its looks (with the copy's finish) and its picture. */
+export type Art = { looks: string[]; illustrationId: string | null };
+
 /**
- * The looks of each stack's copies (printing looks with foil/etched as the copy's finish), by stack
- * ID: of the given stacks, or of every stack you own (one query) when left out.
+ * The looks and picture of each stack's copies (printing looks with foil/etched as the copy's
+ * finish), by stack ID: of the given stacks, or of every stack you own (one query) when left out.
  */
-export async function copyLooksOf(db: Db, stacks?: readonly HeldCopy[]): Promise<Map<number, string[]>> {
+export async function copyArtOf(db: Db, stacks?: readonly HeldCopy[]): Promise<Map<number, Art>> {
   if (!stacks) {
     const rows = await db
-      .select({ id: collectionItems.id, finish: collectionItems.finish, looks: printings.looks })
+      .select({ id: collectionItems.id, finish: collectionItems.finish, looks: printings.looks, illustrationId: printings.illustrationId })
       .from(collectionItems)
       .innerJoin(printings, sql`${printings.id} = ${collectionItems.printingId}`);
-    return new Map(rows.map((r) => [r.id, copyLooks(r.looks ?? [], r.finish)]));
+    return new Map(rows.map((r) => [r.id, { looks: copyLooks(r.looks ?? [], r.finish), illustrationId: r.illustrationId }]));
   }
   const ids = [...new Set(stacks.map((s) => s.printingId))];
-  const looks = new Map<string, string[]>();
+  const art = new Map<string, { looks: string[]; illustrationId: string | null }>();
   for (const part of chunks(ids, 400)) {
-    const rows = await db.select({ id: printings.id, looks: printings.looks }).from(printings).where(inArray(printings.id, part));
-    for (const r of rows) looks.set(r.id, r.looks ?? []);
+    const rows = await db.select({ id: printings.id, looks: printings.looks, illustrationId: printings.illustrationId }).from(printings).where(inArray(printings.id, part));
+    for (const r of rows) art.set(r.id, { looks: r.looks ?? [], illustrationId: r.illustrationId });
   }
-  return new Map(stacks.map((s) => [s.id, copyLooks(looks.get(s.printingId) ?? [], s.finish)]));
+  return new Map(
+    stacks.map((s) => {
+      const a = art.get(s.printingId);
+      return [s.id, { looks: copyLooks(a?.looks ?? [], s.finish), illustrationId: a?.illustrationId ?? null }];
+    }),
+  );
 }
 
-/** Fits for the builder: of a copy you hold (by stack), and of a card's best printing (from cards.looks). */
+/** Fits for the builder and the Look tab: of a copy you hold (by stack), a printing, and a card's best printing. */
 export type LookFitter = {
   label: string;
   strength: Strength;
   /** 0..1 for one of your stacks; 0 for a stack it wasn't given. */
   stack: (stackId: number) => number;
+  /** 0..1 for a printing (its looks as printed: foil counts when it comes in foil). */
+  printing: (p: { looks?: string[] | null; illustrationId?: string | null }) => number;
   /** 0..1 for the best printing of a card. */
-  card: (card: { looks?: string[] | null }) => number;
+  card: (card: { oracleId: string; looks?: string[] | null }) => number;
+  /** What a stack or printing has that the deck asks for, as labels: "Full art", "vampire". */
+  matched: (what: number | { looks?: string[] | null; illustrationId?: string | null }) => string[];
 };
 
 /**
  * The fitter for a deck's look over the given stacks (every stack you own when left out), or
- * undefined when the deck has no look.
+ * undefined when the deck has no look. With art tags it reads the tags' rows and the printings
+ * with those pictures (a few hundred to a few thousand rows), never the whole printings table.
  */
 export async function lookFitter(db: Db, aesthetic: Aesthetic | null | undefined, stacks?: readonly HeldCopy[]): Promise<LookFitter | undefined> {
   if (!hasAesthetic(aesthetic)) return undefined;
-  const byStack = await copyLooksOf(db, stacks);
-  const fit = new Map([...byStack].map(([id, looks]) => [id, lookFit(aesthetic, looks)]));
+  const tags = aesthetic.tags ?? [];
+  const [byStack, pictures] = await Promise.all([copyArtOf(db, stacks), tags.length ? tagPictures(db, tags) : Promise.resolve(new Map<string, string[]>())]);
+  const tagged = (ill: string | null | undefined) => !!ill && pictures.has(ill);
+  const printingFit = (p: { looks?: string[] | null; illustrationId?: string | null }) => lookFit(aesthetic, p.looks ?? [], tagged(p.illustrationId));
+  const fit = new Map([...byStack].map(([id, art]) => [id, printingFit(art)]));
+
+  // With art tags, a card fits through its printings with a tagged picture (and one of the looks).
+  let cardFit: ((c: { oracleId: string; looks?: string[] | null }) => number) | undefined;
+  if (tags.length) {
+    const best = new Map<string, number>();
+    for (const part of chunks([...pictures.keys()], 400)) {
+      const rows = await db
+        .select({ oracleId: printings.oracleId, looks: printings.looks, illustrationId: printings.illustrationId })
+        .from(printings)
+        .where(inArray(printings.illustrationId, part));
+      for (const r of rows) best.set(r.oracleId, Math.max(best.get(r.oracleId) ?? 0, printingFit(r)));
+    }
+    cardFit = (c) => best.get(c.oracleId) ?? 0;
+  }
+  const wanted = new Set(aesthetic.looks ?? []);
+  const matched = (art: { looks?: string[] | null; illustrationId?: string | null } | undefined) =>
+    art
+      ? [
+          ...(art.looks ?? []).filter((l) => wanted.has(l)).map(lookLabel),
+          ...(art.illustrationId ? (pictures.get(art.illustrationId) ?? []) : []).map(tagLabel),
+        ]
+      : [];
   return {
     label: aestheticLabel(aesthetic),
     strength: strengthOf(aesthetic),
     stack: (id) => fit.get(id) ?? 0,
-    card: (c) => lookFit(aesthetic, c.looks ?? []),
+    printing: printingFit,
+    card: cardFit ?? ((c) => lookFit(aesthetic, c.looks ?? [], true)),
+    matched: (what) => matched(typeof what === "number" ? byStack.get(what) : what),
   };
 }
 

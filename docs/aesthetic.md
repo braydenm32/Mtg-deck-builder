@@ -39,6 +39,25 @@ Adding `printings.looks` and `printings.illustration_id` needed the printings do
 `PRINTING_DATA_VERSION` in `src/lib/cards/sync.ts` makes the next download fetch them even when
 they're fresh, and Today (or the Look tab) starts that download.
 
+## What the art shows (art tags)
+
+Scryfall's Tagger lets people tag what each picture shows (vampire, full moon, skull, cleavage,
+cute), and Scryfall publishes those tags as the `art_tags` bulk download (about 12,000 tags and
+half a million taggings). A deck's look can ask for any of them (`aesthetic.tags`, by slug); a copy
+or printing then needs a picture with one of those tags, and one of the printing looks too when the
+deck asks for both.
+
+- `src/lib/aesthetic/art-tags.ts` downloads the tags with the card data (`refreshCardData`, and
+  `npm run sync:cards`, which takes `--tags file` for a local copy) into `art_tags`: one row per
+  tag, its pictures packed as 22-character IDs (about 11 MB in all), its narrower tags (`children`:
+  "baron-sengir" under "vampire") and aliases. A tag's pictures include its narrower tags' pictures.
+- The picker's list (tags with at least 3 pictures, with their counts) is one `meta` row, searched
+  in memory (`GET /api/aesthetic/tags?q=`).
+- Fits go through the artwork ID (`printings.illustration_id`): the deck's tags give a set of
+  pictures, then the printings with those pictures (`lookFitter` in `src/lib/aesthetic/data.ts`).
+  Nothing reads the whole printings table.
+- If the tag download fails, the cards still count as downloaded; it's tried again a day later.
+
 ## Where it shows
 
 - **Look** (deck › More): how many of the deck's cards are in the look, their pictures, then the rest
@@ -48,5 +67,6 @@ they're fresh, and Today (or the Look tab) starts that download.
 - **Overview**: a badge beside the theme, and a Look line in Deck settings.
 - In a deck with a look, each card shows the picture of the copy the deck holds.
 
-Speed: the Look tab reads the deck's cards, your copies of them and their printings, plus one pass
+Speed: with art tags, the builder and Look tab also read the tags' rows and the printings with
+those pictures (a few hundred to a few thousand rows). The Look tab reads the deck's cards, your copies of them and their printings, plus one pass
 over your collection for the look and artist counts (`npm run bench:pages -- --only "Deck look"`).
