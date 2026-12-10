@@ -29,7 +29,8 @@ Each device asks for the password once, then stays unlocked for a year. An app i
 ## Good to know
 
 - **Updates go live by themselves.** Every merge into `main` deploys in a minute or two.
-- **Card data refreshes itself.** When it's more than a week old, opening Today refreshes it in the background (new sets, prices). Today also has an *Update card data* button if it's ever more than two weeks old.
+- **Card data refreshes itself.** When it's more than a week old, opening Today refreshes it in the background (new sets, prices), and so does a daily scheduled run (`/api/cron/cards`, 23:00 UTC). Today also has an *Update card data* button if it's ever more than two weeks old.
+- **A download goes in runs.** A Vercel function stops at five minutes, and against Turso the whole download can take longer. So each run downloads for about three minutes, notes how far it got (`sync:resume` in `meta`), and the next run carries on from there: the button starts the next run by itself and shows how far it's got, and otherwise the next Today visit or the daily run does. A run that was cut off is noticed when its heartbeat (`sync:running`) is three minutes old.
 - **Changing the password:** Vercel › Settings › Environment Variables › edit `APP_PASSWORD`, then redeploy. Every device has to unlock again with the new one.
 - **Without a password or a database** the site stays locked and says which one is missing, rather than showing your collection to anyone.
 
