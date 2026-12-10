@@ -2,7 +2,7 @@ import { eq, inArray, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { isRemote, type Db } from "@/db/client";
 import { artTags, meta } from "@/db/schema";
-import { readBulk } from "@/lib/cards/sync";
+import { checkpointStatement, clearCheckpoint, outOfTime, readBulk, readCheckpoint, type RunControl } from "@/lib/cards/sync";
 import { listBulkData } from "@/lib/scryfall/client";
 
 /*
@@ -80,16 +80,24 @@ function pictureCounts(tags: TagObject[]): Map<string, number> {
   return new Map(tags.map((t) => [t.slug, pictures(t, new Set()).size]));
 }
 
-export type ArtTagSyncOptions = { file?: string; maxAgeHours?: number; progress?: (m: string) => void };
+export type ArtTagSyncOptions = {
+  file?: string;
+  maxAgeHours?: number;
+  progress?: (m: string) => void;
+  /** Time limit and heartbeat inside the app: a run that stops part way carries on from its checkpoint. */
+  control?: RunControl;
+};
 
 /**
  * Download Scryfall's art tags into art_tags, unless the stored copy is current. Writes about 12,000
  * rows (a few hundred kilobytes each batch), then the picker's tag list in one meta row.
  */
-export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise<number | "fresh"> {
+export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise<number | "fresh" | "paused"> {
   const progress = opts.progress ?? (() => {});
   let source = opts.file;
   let updatedAt = new Date().toISOString();
+  /** Batches an earlier run already wrote from this same file, and the mark its rows carry. */
+  let carryOn: { batches: number; stamp: string } | undefined;
   if (!source) {
     const item = (await listBulkData()).find((b) => b.type === "art_tags");
     if (!item) throw new Error("Scryfall bulk-data has no art_tags entry");
@@ -97,10 +105,13 @@ export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise
     if (!source) throw new Error("Scryfall's art_tags entry has no download URL");
     updatedAt = item.updated_at;
     const [stored] = await db.select().from(meta).where(eq(meta.key, UPDATED_KEY));
-    if (stored && opts.maxAgeHours !== undefined) {
+    const resume = await readCheckpoint(db);
+    if (resume?.stage === "art_tags" && resume.updatedAt === updatedAt && resume.stamp) carryOn = { batches: resume.rows, stamp: resume.stamp };
+    else if (stored && opts.maxAgeHours !== undefined) {
       const ageH = (Date.now() - Date.parse(stored.value)) / 3_600_000;
       if (stored.value === updatedAt || ageH < opts.maxAgeHours) {
         progress(`art_tags: already up to date (${stored.value})`);
+        if (resume?.stage === "art_tags") await clearCheckpoint(db);
         return "fresh";
       }
     }
@@ -113,7 +124,7 @@ export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise
     tags.push(tag);
   }
   const slugOf = new Map(tags.map((t) => [t.id, t.slug]));
-  const now = new Date().toISOString();
+  const now = carryOn?.stamp ?? new Date().toISOString();
   const rows = tags.map((t) => ({
     slug: t.slug,
     label: t.label,
@@ -146,7 +157,16 @@ export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise
         set: { label: sql`excluded.label`, illustrations: sql`excluded.illustrations`, children: sql`excluded.children`, aliases: sql`excluded.aliases`, updatedAt: sql`excluded.updated_at` },
       });
   if (isRemote(db)) {
-    for (const part of batches) await db.batch([upsert(part)] as [BatchItem<"sqlite">]);
+    if (carryOn) progress(`art_tags: carrying on after ${carryOn.batches} of ${batches.length} batches`);
+    for (let i = carryOn?.batches ?? 0; i < batches.length; i++) {
+      // Each batch notes how far the tags got, so a run cut off part way carries on from there.
+      await db.batch([upsert(batches[i]), checkpointStatement(db, { stage: "art_tags", updatedAt, rows: i + 1, stamp: now })] as [BatchItem<"sqlite">, BatchItem<"sqlite">]);
+      await opts.control?.beat?.();
+      if (i + 1 < batches.length && outOfTime(opts.control)) {
+        progress(`art_tags: paused after ${i + 1} of ${batches.length} batches`);
+        return "paused";
+      }
+    }
   } else {
     await db.transaction(async (tx) => {
       for (const part of batches) await tx.insert(artTags).values(part).onConflictDoUpdate({
@@ -170,6 +190,7 @@ export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise
     await db.insert(meta).values({ key, value }).onConflictDoUpdate({ target: meta.key, set: { value } });
   }
   catalogCache = undefined;
+  if ((await readCheckpoint(db))?.stage === "art_tags") await clearCheckpoint(db);
   progress(`art_tags: ${rows.length.toLocaleString()} tags done`);
   return rows.length;
 }
