@@ -29,8 +29,7 @@ Each device asks for the password once, then stays unlocked for a year. An app i
 ## Good to know
 
 - **Updates go live by themselves.** Every merge into `main` deploys in a minute or two.
-- **Card data refreshes itself.** When it's more than a week old, opening Today refreshes it in the background (new sets, prices), and so does a daily scheduled run (`/api/cron/cards`, 23:00 UTC). Today also has an *Update card data* button if it's ever more than two weeks old.
-- **A download goes in runs.** A Vercel function stops at five minutes, and against Turso the whole download can take longer. So each run downloads for about three minutes, notes how far it got (`sync:resume` in `meta`), and the next run carries on from there: the button starts the next run by itself and shows how far it's got, and otherwise the next Today visit or the daily run does. A run that was cut off is noticed when its heartbeat (`sync:running`) is three minutes old.
+- **Card data refreshes itself.** When it's more than a week old, opening Today refreshes it in the background (new sets, prices). Today also has an *Update card data* button if it's ever more than two weeks old.
 - **Changing the password:** Vercel › Settings › Environment Variables › edit `APP_PASSWORD`, then redeploy. Every device has to unlock again with the new one.
 - **Without a password or a database** the site stays locked and says which one is missing, rather than showing your collection to anyone.
 
@@ -41,7 +40,7 @@ Create the database at [turso.tech](https://turso.tech) instead (sign in with Gi
 ## Limits
 
 - **Turso free plan:** if any monthly limit is passed the database is blocked until the month ends (or you upgrade to Developer, US$4.99/month). The app avoids the heavy reads: name search and the scanner keep card names in memory, Today's catalogue counts are stored after each sync, and each weekly card refresh writes about 200,000 rows. A 10,000-card import is about 20,000 writes.
-- **Vercel Hobby:** each request can run for up to 5 minutes, which covers a 10,000-row import (about a minute against Turso) and the card download (about a minute or two). Uploads are capped at 4.5 MB, so the scanner shrinks bigger photos before sending them. The scan page's fast scanning files (about 37 MB made at build time into `public/scan-data/`, of which a phone fetches about 29 MB) are plain static files: each phone downloads them once and keeps them, so they cost no function time and no database reads.
+- **Vercel Hobby:** each request can run for up to 5 minutes, which covers a 10,000-row import (about a minute against Turso) but not always the whole card download against Turso. So a card download goes in runs: each downloads for about three minutes, notes how far it got (`sync:resume` in `meta`), and the next run carries on from there. The *Update card data* button starts the next run by itself and shows how far it's got; otherwise the next Today visit (or the daily card check) does. A run that was cut off is noticed when its heartbeat (`sync:running`) is three minutes old. Uploads are capped at 4.5 MB, so the scanner shrinks bigger photos before sending them. The scan page's fast scanning files (about 37 MB made at build time into `public/scan-data/`, of which a phone fetches about 29 MB) are plain static files: each phone downloads them once and keeps them, so they cost no function time and no database reads.
 - **Speed:** the app runs in Vercel's Tokyo region (`vercel.json`) next to a Tokyo Turso database. If the database is somewhere else every query crosses an ocean, so pages get slow; create it in Tokyo, or change `regions` in `vercel.json` to match where it is.
 
 ## Running it yourself instead
