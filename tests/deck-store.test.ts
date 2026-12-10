@@ -327,6 +327,25 @@ describe("deck store", () => {
     expect((await suggestCommanders(db, "aristocrats", { colors: "BR" })).popular.map((c) => c.name)).toEqual(["Rakdos Test Lord"]);
   });
 
+  it("pages commander suggestions for More, past EDHREC's short list into the card data", async () => {
+    const first = await suggestCommanders(db, "goblins+aristocrats+vampires", { limit: 1 });
+    expect(first.owned.map((c) => c.name)).toEqual(["Bloodthirsty Lord"]);
+    expect(first.more.owned).toBe(true);
+    const owned = await suggestCommanders(db, "goblins+aristocrats+vampires", { only: "owned", ownedLimit: 13 });
+    expect(owned.owned.map((c) => c.name)).toEqual(["Bloodthirsty Lord", "Goblin Boss"]);
+    expect(owned.popular).toEqual([]);
+    expect(owned.more).toEqual({ owned: false, popular: false });
+    // EDHREC is off here, so a theme's first look has no popular commanders, but More can find some.
+    const themed = await suggestCommanders(db, "aristocrats");
+    expect(themed.popular).toEqual([]);
+    expect(themed.more.popular).toBe(true);
+    const more = await suggestCommanders(db, "aristocrats", { only: "popular", popularLimit: 24 });
+    expect(more.owned).toEqual([]);
+    expect(more.popular.map((c) => c.name)).toEqual(["Rakdos Test Lord"]);
+    expect(more.popular[0].reason).toMatch(/plays the theme itself/);
+    expect(more.more.popular).toBe(false);
+  });
+
   it("lists decks with progress", async () => {
     const d = await createDeck(db, { commanderOracleId: id("Goblin Boss"), status: "building" });
     await rebuildDeck(db, d.id, { suggestUnowned: false });

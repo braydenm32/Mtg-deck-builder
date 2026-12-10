@@ -2,9 +2,11 @@ import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cards, collectionItems } from "@/db/schema";
 import { identityWithin, normName } from "@/lib/cards/normalize";
+import { cardNameRows } from "@/lib/cards/name-cache";
 import { NON_DECK_LAYOUTS } from "@/lib/cards/rows";
 import { edhrecEnabled, themeData } from "@/lib/edhrec/client";
 import { isBasicLand } from "./build";
+import { SUGGESTION_PAGE } from "./suggest-limits";
 import { themeLabel, themeParts, themeScore } from "./themes";
 
 export type CommanderSuggestion = {
@@ -50,6 +52,28 @@ const COLUMNS = {
 };
 type CardRow = Pick<typeof cards.$inferSelect, keyof typeof COLUMNS>;
 
+/** The most commanders More looks through in the card data, most played first. */
+const DEEP_POOL_MAX = 1500;
+
+export type SuggestOptions = {
+  /** How many of each list (both default to SUGGESTION_PAGE). */
+  limit?: number;
+  /** How many owned commanders, when More asks for that list alone. */
+  ownedLimit?: number;
+  /** How many popular commanders, when More asks for that list alone. */
+  popularLimit?: number;
+  colors?: string;
+  /** Work out only one list (More for that list); the other comes back empty. */
+  only?: "owned" | "popular";
+};
+
+export type CommanderSuggestions = {
+  owned: CommanderSuggestion[];
+  popular: CommanderSuggestion[];
+  /** Whether asking for a longer list could show more (More on Find a commander). */
+  more: { owned: boolean; popular: boolean };
+};
+
 /**
  * Commanders for a theme, colours, or both. Commanders you own come first; then popular ones you
  * don't own (to buy or proxy), each with how many of your cards would fit.
@@ -58,9 +82,14 @@ type CardRow = Pick<typeof cards.$inferSelect, keyof typeof COLUMNS>;
  * commanders that suit every theme rank first. `colors` (a WUBRG string, "" for colourless) keeps
  * only commanders with exactly that colour identity. Without a theme, owned commanders rank by how
  * many of your cards they can use, and popular ones by EDHREC rank.
+ *
+ * More on Find a commander asks for one list again, longer (`only`, `ownedLimit`/`popularLimit`);
+ * `more` says whether a longer list could hold more. Past the first page, a theme's popular list
+ * goes on past EDHREC's ~30 into the most played commanders whose own rules text plays it.
  */
-export async function suggestCommanders(db: Db, theme: string | undefined, opts: { limit?: number; colors?: string } = {}) {
-  const limit = opts.limit ?? 12;
+export async function suggestCommanders(db: Db, theme: string | undefined, opts: SuggestOptions = {}): Promise<CommanderSuggestions> {
+  const ownedLimit = opts.ownedLimit ?? opts.limit ?? SUGGESTION_PAGE;
+  const popularLimit = opts.popularLimit ?? opts.limit ?? SUGGESTION_PAGE;
   const colors = opts.colors;
   const themes = themeParts(theme);
   const mix = themes.length > 1;
@@ -135,18 +164,24 @@ export async function suggestCommanders(db: Db, theme: string | undefined, opts:
     };
   };
 
-  const owned = ownedCards
-    .filter((c) => c.canBeCommander && inColors(c))
-    .map((c) => describe(c, true))
-    .filter((s) => !themes.length || s.selfFit > 0 || s.edhrecDecks > 0 || s.fitting >= 10)
-    .sort((a, b) => (b.covers ?? 0) - (a.covers ?? 0) || b.score - a.score || a.name.localeCompare(b.name))
-    .slice(0, limit);
+  const ownedAll =
+    opts.only === "popular"
+      ? []
+      : ownedCards
+          .filter((c) => c.canBeCommander && inColors(c))
+          .map((c) => describe(c, true))
+          .filter((s) => !themes.length || s.selfFit > 0 || s.edhrecDecks > 0 || s.fitting >= 10)
+          .sort((a, b) => (b.covers ?? 0) - (a.covers ?? 0) || b.score - a.score || a.name.localeCompare(b.name));
+  const owned = ownedAll.slice(0, ownedLimit);
+  if (opts.only === "owned") return { owned, popular: [], more: { owned: ownedAll.length > owned.length, popular: false } };
 
   // Popular: EDHREC's commanders for the theme; with colours chosen, topped up from the card data
   // (most played commanders in exactly those colours), since EDHREC's list may have few or none.
   const ownedSet = new Set(ownedIds);
   // For a mix, each theme's top commanders (EDHREC has no page for a mix).
-  const names = [...new Set(tags.flatMap((tag) => (tag?.commanders ?? []).slice(0, mix ? 40 : 30).map((c) => c.name)))];
+  // More asks past the first page: take more of EDHREC's list (it has about 30 a theme).
+  const perTheme = Math.max(mix ? 40 : 30, popularLimit * 2);
+  const names = [...new Set(tags.flatMap((tag) => (tag?.commanders ?? []).slice(0, perTheme).map((c) => c.name)))];
   const rows: CardRow[] = names.length
     ? await db
         .select(COLUMNS)
@@ -169,18 +204,58 @@ export async function suggestCommanders(db: Db, theme: string | undefined, opts:
           ),
         )
         .orderBy(asc(cards.edhrecRank))
-        .limit(themes.length ? 300 : limit * 3)),
+        .limit(themes.length ? 300 : popularLimit * 3)),
     );
   }
+  // More, with a theme: past EDHREC's short list, the most played commanders whose own rules text
+  // plays the theme. The candidates come from the in-memory card list (no scan of the cards table),
+  // and only their rows are read, by id.
+  const deep = themes.length > 0 && popularLimit > SUGGESTION_PAGE;
+  let deepCapped = false;
+  /** Commanders only More's look through the card data found. */
+  const deepFound = new Set<string>();
+  if (deep) {
+    const pool = Math.min(DEEP_POOL_MAX, 200 + popularLimit * 15);
+    const have = new Set(rows.map((r) => r.oracleId));
+    const candidates = (await cardNameRows(db))
+      .filter((c) => c.canBeCommander && c.legalCommander === "legal" && c.edhrecRank !== null && inColors(c) && !NON_DECK_LAYOUTS.includes(c.layout))
+      .filter((c) => !ownedSet.has(c.oracleId) && !have.has(c.oracleId));
+    const ids = candidates.slice(0, pool).map((c) => c.oracleId);
+    deepCapped = candidates.length > ids.length && pool < DEEP_POOL_MAX;
+    const chunks = Array.from({ length: Math.ceil(ids.length / 500) }, (_, i) => ids.slice(i * 500, (i + 1) * 500));
+    for (const found of await Promise.all(chunks.map((chunk) => db.select(COLUMNS).from(cards).where(inArray(cards.oracleId, chunk))))) {
+      for (const c of found) deepFound.add(c.oracleId);
+      rows.push(...found);
+    }
+  }
   const seen = new Set<string>();
-  const popular = rows
+  // Ties among popular commanders go to the most played (they used to fall back to A to Z).
+  const rankOf = new Map(rows.map((r) => [r.oracleId, r.edhrecRank ?? Infinity]));
+  const byRank = (a: CommanderSuggestion, b: CommanderSuggestion) => (rankOf.get(a.oracleId) ?? Infinity) - (rankOf.get(b.oracleId) ?? Infinity);
+  const popularAll = rows
     .filter((c) => !seen.has(c.oracleId) && (seen.add(c.oracleId), true))
     .filter((c) => !ownedSet.has(c.oracleId) && c.canBeCommander && inColors(c))
     .map((c) => describe(c, false))
     // With a theme, only commanders that play it (or EDHREC lists for it) are suggested.
     .filter((s) => !themes.length || s.edhrecDecks > 0 || s.selfFit >= 0.5)
     // A mix ranks by how many of its themes a commander suits, then score: deck counts aren't comparable across themes.
-    .sort((a, b) => (mix ? (b.covers ?? 0) - (a.covers ?? 0) || b.score - a.score : b.edhrecDecks - a.edhrecDecks || b.score - a.score) || a.name.localeCompare(b.name))
-    .slice(0, limit);
-  return { owned, popular };
+    .sort((a, b) => {
+      // What More found in the card data comes after the rest (so earlier pages keep their order):
+      // the ones that play the theme hardest first, then the most played.
+      const deepA = deepFound.has(a.oracleId);
+      const deepB = deepFound.has(b.oracleId);
+      if (deepA !== deepB) return deepA ? 1 : -1;
+      if (deepA) return (mix ? (b.covers ?? 0) - (a.covers ?? 0) : b.edhrecDecks - a.edhrecDecks) || b.selfFit - a.selfFit || byRank(a, b) || a.name.localeCompare(b.name);
+      return (mix ? (b.covers ?? 0) - (a.covers ?? 0) || b.score - a.score : b.edhrecDecks - a.edhrecDecks || b.score - a.score) || byRank(a, b) || a.name.localeCompare(b.name);
+    });
+  const popular = popularAll.slice(0, popularLimit);
+  // Whether a longer list could hold more: this one was cut short, EDHREC lists more than were
+  // read, the colour list was full, or (with a theme) the card data hasn't been looked through yet.
+  const edhrecLeft = tags.some((tag) => (tag?.commanders.length ?? 0) > perTheme);
+  const morePopular =
+    popularAll.length > popular.length ||
+    edhrecLeft ||
+    (colors !== undefined && !themes.length && rows.length >= popularLimit * 3) ||
+    (themes.length > 0 && (!deep || deepCapped));
+  return { owned, popular, more: { owned: ownedAll.length > owned.length, popular: morePopular } };
 }
