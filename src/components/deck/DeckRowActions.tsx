@@ -1,11 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { rowOverlay, type Acquire, type Board, type RowPatch } from "@/lib/offline/deck-edits";
 import { editsWait, queueDeckEdit, undoDeckEdit, useDeckEdits } from "@/lib/offline/outbox";
 import { ROLE_LABELS, ROLES, type Role } from "@/lib/deck/roles";
+import { SECONDARY } from "../decks/bits";
 import { Sheet } from "./Sheet";
 
 /*
@@ -35,6 +37,25 @@ type Row = {
   pendingKey?: string;
   /** The printing whose picture you chose (null: the usual one). */
   printingId?: string | null;
+};
+
+/**
+ * The picture a deck row shows (see deckView's pictureFrom in src/lib/deck/store.ts): the exact
+ * printing, with what to say about it. `from` is undefined on a copy of the deck saved on the device
+ * before pictures said where they came from.
+ */
+export type RowPicture = {
+  small: string | null;
+  normal: string | null;
+  from?: "chosen" | "copy" | "owned" | "usual";
+  /** "ONE #123", when it's a known printing. */
+  printing?: string | null;
+  /** The copy the deck holds: its box or binder, finish and whether it's a proxy. */
+  location?: string | null;
+  finish?: string | null;
+  proxy?: boolean;
+  /** A card with a back face (the picture's back is at the same address with /back/ for /front/). */
+  twoFaced?: boolean;
 };
 
 const TOAST_EVENT = "deck-toast";
@@ -84,8 +105,9 @@ const iconBtn = "inline-flex h-11 w-11 shrink-0 items-center justify-center roun
  * A card row in the deck or the maybeboard. Tapping the row (its text, passed as children) or "⋯"
  * opens the sheet of actions; the lock is its own one-tap button.
  */
-export function DeckRowActions({ deckId, row: server, children }: { deckId: number; row: Row; children?: React.ReactNode }) {
+export function DeckRowActions({ deckId, row: server, picture, children }: { deckId: number; row: Row; picture?: RowPicture; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState<"copy" | "move">();
@@ -128,12 +150,21 @@ export function DeckRowActions({ deckId, row: server, children }: { deckId: numb
   }
 
   const item = "sheet-link text-left disabled:opacity-50";
+  const canPick = !row.pendingKey && row.state !== "no-data";
   return (
     <>
+      {picture && (
+        // The card's own picture: tapping it shows it large (the row itself opens the actions).
+        <button type="button" className="flex shrink-0 items-center self-stretch rounded-lg pl-3" aria-label={`See the picture of ${row.name}`} onClick={() => setViewing(true)}>
+          <span className="relative aspect-[488/680] w-10 overflow-hidden rounded-[5%] bg-skeleton">
+            {picture.small && <Image src={picture.small} alt="" fill sizes="40px" className="object-cover" />}
+          </span>
+        </button>
+      )}
       {children && (
         <button
           type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-lg pl-3 text-left hover:bg-background/40"
+          className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-stretch rounded-lg text-left hover:bg-background/40 ${picture ? "pl-1" : "pl-3"}`}
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >
@@ -207,7 +238,7 @@ export function DeckRowActions({ deckId, row: server, children }: { deckId: numb
                 Roles and tags
               </button>
             )}
-            {!row.pendingKey && row.state !== "no-data" && (
+            {canPick && (
               <button
                 type="button"
                 className={item}
@@ -270,7 +301,25 @@ export function DeckRowActions({ deckId, row: server, children }: { deckId: numb
             }}
           />
         )}
-        {picking && <PicturePicker deckId={deckId} rowId={row.id} oracleId={row.oracleId} name={row.name} current={server.printingId ?? null} onClose={() => setPicking(false)} />}
+        {viewing && picture && (
+          <CardPicture
+            name={row.name}
+            picture={picture}
+            owned={row.owned > 0}
+            onPick={
+              canPick
+                ? () => {
+                    setViewing(false);
+                    setPicking(true);
+                  }
+                : undefined
+            }
+            onClose={() => setViewing(false)}
+          />
+        )}
+        {picking && (
+          <PicturePicker deckId={deckId} rowId={row.id} oracleId={row.oracleId} name={row.name} current={server.printingId ?? null} yours={row.owned > 0} onClose={() => setPicking(false)} />
+        )}
         {editing && (
           <RolesAndTags
             name={row.name}
@@ -355,13 +404,79 @@ function OtherDeck({
   );
 }
 
+const FINISH: Record<string, string> = { foil: "Foil", etched: "Etched" };
+
+/** What the picture is: "Your copy: ONE #123 · Foil · Binder 2", or the usual picture of a card you don't have. */
+function pictureCaption(p: RowPicture, owned: boolean): string {
+  switch (p.from) {
+    case "chosen":
+      return `${p.printing ? `${p.printing}: ` : ""}the picture you chose`;
+    case "copy":
+      return [`Your copy${p.printing ? `: ${p.printing}` : ""}`, FINISH[p.finish ?? ""], p.proxy ? "Proxy" : null, p.location || null].filter(Boolean).join(" · ");
+    case "owned":
+      return `One of your copies${p.printing ? `: ${p.printing}` : ""}`;
+    default:
+      return owned ? "The usual picture" : "The usual picture: not in your collection yet";
+  }
+}
+
+/**
+ * A deck card's picture, large: the exact printing the deck shows, the back face of a two-faced
+ * card, and a way to choose a different picture.
+ */
+function CardPicture({ name, picture, owned, onPick, onClose }: { name: string; picture: RowPicture; owned: boolean; onPick?: () => void; onClose: () => void }) {
+  const [back, setBack] = useState(false);
+  const front = picture.normal ?? picture.small;
+  const src = back && front ? front.replace("/front/", "/back/") : front;
+  return (
+    <Sheet title={name} sub={pictureCaption(picture, owned)} onClose={onClose}>
+      <div className="mx-auto w-full max-w-[240px] space-y-2 px-3 pb-2">
+        <div className="relative aspect-[488/680] w-full overflow-hidden rounded-[4.5%] bg-skeleton shadow-2xl shadow-black/40">
+          {src ? (
+            <Image key={src} src={src} alt={name} fill sizes="240px" className="object-cover" />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted">No picture for this card</span>
+          )}
+        </div>
+        {picture.twoFaced && front?.includes("/front/") && (
+          <button type="button" className={`${SECONDARY} w-full`} onClick={() => setBack((b) => !b)}>
+            Turn over
+          </button>
+        )}
+      </div>
+      {onPick && (
+        <button type="button" className="sheet-link text-left" onClick={onPick}>
+          Choose a different picture
+        </button>
+      )}
+    </Sheet>
+  );
+}
+
 type Printing = { id: string; setCode: string; setName: string; collectorNumber: string; imageSmall: string | null; owned: boolean };
 
 /**
  * Choose which printing's picture the deck shows for a card (its art, frame or language). Only the
  * picture changes: which copy the deck uses stays as it was. Needs a connection to list them.
  */
-function PicturePicker({ deckId, rowId, oracleId, name, current, onClose }: { deckId: number; rowId: number; oracleId: string; name: string; current: string | null; onClose: () => void }) {
+function PicturePicker({
+  deckId,
+  rowId,
+  oracleId,
+  name,
+  current,
+  yours,
+  onClose,
+}: {
+  deckId: number;
+  rowId: number;
+  oracleId: string;
+  name: string;
+  current: string | null;
+  /** You own the card, so without a choice the deck shows your copy's picture. */
+  yours: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [list, setList] = useState<Printing[] | "error">();
   const [busy, setBusy] = useState(false);
@@ -386,7 +501,7 @@ function PicturePicker({ deckId, rowId, oracleId, name, current, onClose }: { de
     setBusy(false);
     if (!res?.ok) return toast({ message: "That didn’t save. Choosing a picture needs a connection.", error: true });
     onClose();
-    toast({ message: id ? `${name}: showing ${label}` : `${name}: back to the usual picture` });
+    toast({ message: id ? `${name}: showing ${label}` : `${name}: back to ${yours ? "your copy’s picture" : "the usual picture"}` });
     router.refresh();
   }
 
@@ -399,7 +514,7 @@ function PicturePicker({ deckId, rowId, oracleId, name, current, onClose }: { de
           <>
             {current && (
               <button type="button" disabled={busy} className="sheet-link w-full text-left disabled:opacity-50" onClick={() => void choose(null, "")}>
-                Use the usual picture
+                {yours ? "Use your copy’s picture" : "Use the usual picture"}
               </button>
             )}
             <ul className="grid grid-cols-3 gap-2 pt-1 sm:grid-cols-4">

@@ -103,6 +103,8 @@ function newRow(
     gameChanger: d?.gameChanger ?? false,
     imageSmall: null,
     imageNormal: null,
+    pictureFrom: "usual",
+    picturePrinting: null,
     printingId: null,
     custom: false,
     priceUsd: d?.priceUsd ?? null,

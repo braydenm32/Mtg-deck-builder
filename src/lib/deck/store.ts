@@ -725,6 +725,8 @@ function deckRowsQuery(db: Db) {
       placedNormal: printings.imageNormal,
       shownSmall: shown.imageSmall,
       shownNormal: shown.imageNormal,
+      shownSet: shown.setCode,
+      shownNumber: shown.collectorNumber,
     })
     .from(deckCards)
     .leftJoin(cards, eq(cards.oracleId, deckCards.oracleId))
@@ -763,10 +765,13 @@ async function deckViews(db: Db, deckIds?: number[], repaired = false) {
   }
   const ids = [...new Set(rows.map((r) => r.dc.oracleId))];
   const commanderIds = [...new Set(deckList.flatMap((d) => [d.commanderOracleId, d.partnerOracleId]).filter((x): x is string => !!x))];
-  const [commanderRows, own, demand] = await Promise.all([
+  const [commanderRows, own, demand, pictures] = await Promise.all([
     commanderIds.length ? db.select().from(cards).where(inArray(cards.oracleId, commanderIds)) : Promise.resolve([] as CardRow[]),
     ownership(db, ids),
     wantCounts(db, ids),
+    // The deck page shows your own printing of a card the deck hasn't placed a copy of (an idea's);
+    // the list of decks doesn't draw card pictures, so it skips this.
+    deckIds ? stackPictures(db, ids) : Promise.resolve(new Map() as StackPictures),
   ]);
   // Copies taken by any claiming deck (this one too), so a card's free copies can say which box they're in.
   const taken = tallyPlacements(placed).byStack;
@@ -777,9 +782,39 @@ async function deckViews(db: Db, deckIds?: number[], repaired = false) {
       .filter((x): x is string => !!x)
       .map((id) => commanderRows.find((r) => r.oracleId === id))
       .filter((x): x is CardRow => !!x);
-    return deckView(deck, commanders, rowsByDeck.get(deck.id) ?? [], own, tallyPlacements(placed, deck.id), demand, taken);
+    return deckView(deck, commanders, rowsByDeck.get(deck.id) ?? [], own, tallyPlacements(placed, deck.id), demand, taken, pictures);
   });
 }
+
+type StackPictures = Map<number, { small: string | null; normal: string | null; printing: string }>;
+
+/** The printing (picture and set number) of each collection stack holding one of these cards. */
+async function stackPictures(db: Db, oracleIds: string[]): Promise<StackPictures> {
+  if (!oracleIds.length) return new Map();
+  const rows = await db
+    .select({ id: collectionItems.id, small: printings.imageSmall, normal: printings.imageNormal, setCode: printings.setCode, number: printings.collectorNumber })
+    .from(collectionItems)
+    .innerJoin(printings, eq(printings.id, collectionItems.printingId))
+    .where(inArray(collectionItems.oracleId, oracleIds));
+  return new Map(rows.map((r) => [r.id, { small: r.small, normal: r.normal, printing: `${r.setCode.toUpperCase()} #${r.number}` }]));
+}
+
+/**
+ * The copy you'd pull for a card the deck holds no copy of: one no deck has taken, a real card before
+ * a proxy, then the biggest stack. Undefined when you own none.
+ */
+function copyToPull(stacks: readonly Stack[], taken: ReadonlyMap<number, number>, pictures: StackPictures): Stack | undefined {
+  const free = (s: Stack) => s.quantity - (taken.get(s.id) ?? 0) > 0;
+  return stacks
+    .filter((s) => pictures.has(s.id))
+    .sort((a, b) => Number(free(b)) - Number(free(a)) || Number(a.proxy) - Number(b.proxy) || b.quantity - a.quantity || a.id - b.id)[0];
+}
+
+/**
+ * Which picture a deck card shows: the printing you chose for it, else the copy the deck holds, else
+ * one of your copies, else the card's usual picture (Scryfall's default printing).
+ */
+export type PictureFrom = "chosen" | "copy" | "owned" | "usual";
 
 /** One deck's view from its rows. Pure, so a deck reads the same alone (getDeck) or in a list (listDecks). */
 function deckView(
@@ -790,11 +825,10 @@ function deckView(
   elsewhere: ReturnType<typeof tallyPlacements>,
   demand: Map<string, number>,
   taken: ReadonlyMap<number, number> = new Map(),
+  pictures: StackPictures = new Map(),
 ) {
   const claiming = CLAIMING.includes(deck.status);
-  // A deck built around a look shows the picture of the copy it holds (your full-art one, say).
-  const lookDeck = hasAesthetic((deck.settings as BuildSettings | null)?.aesthetic);
-  const list = rows.map(({ dc, card, location, finish, proxy, setCode, collectorNumber, placedSmall, placedNormal, shownSmall, shownNormal }) => {
+  const list = rows.map(({ dc, card, location, finish, proxy, setCode, collectorNumber, placedSmall, placedNormal, shownSmall, shownNormal, shownSet, shownNumber }) => {
     const o = own.get(dc.oracleId);
     const usedElsewhere = elsewhere.byCard.get(dc.oracleId);
     const basic = card ? isBasicLand(card.name) : dc.oracleId.startsWith("basic:");
@@ -805,6 +839,18 @@ function deckView(
     else if (!o?.owned) state = "not-owned";
     else if (free > 0) state = (demand.get(dc.oracleId) ?? 0) > o.owned ? "shared" : "free";
     else state = "other-deck";
+    // The picture of the exact card: the one you chose, else your copy in the deck (your full-art
+    // one, say), else for a card the deck holds no copy of yet, one of yours.
+    const pull = dc.collectionItemId === null && o ? copyToPull(o.stacks, taken, pictures) : undefined;
+    const pulled = pull && pictures.get(pull.id);
+    const picture: { from: PictureFrom; small: string | null; normal: string | null; printing: string | null } =
+      dc.printingId && (shownSmall || shownNormal)
+        ? { from: "chosen", small: shownSmall, normal: shownNormal, printing: shownSet ? `${shownSet.toUpperCase()} #${shownNumber}` : null }
+        : placedSmall || placedNormal
+          ? { from: "copy", small: placedSmall, normal: placedNormal, printing: setCode ? `${setCode.toUpperCase()} #${collectorNumber}` : null }
+          : pulled && (pulled.small || pulled.normal)
+            ? { from: "owned", small: pulled.small, normal: pulled.normal, printing: pulled.printing }
+            : { from: "usual", small: card?.imageSmall ?? null, normal: card?.imageNormal ?? null, printing: null };
     return {
       id: dc.id,
       oracleId: dc.oracleId,
@@ -826,8 +872,11 @@ function deckView(
       oracleText: card?.oracleText ?? "",
       colorIdentity: card?.colorIdentity ?? "",
       gameChanger: card?.gameChanger ?? false,
-      imageSmall: (dc.printingId && shownSmall) || (lookDeck && placedSmall) || card?.imageSmall || null,
-      imageNormal: (dc.printingId && shownNormal) || (lookDeck && placedNormal) || card?.imageNormal || null,
+      imageSmall: picture.small || card?.imageSmall || null,
+      imageNormal: picture.normal || card?.imageNormal || null,
+      /** Where the picture comes from (see PictureFrom), and its set and number when it's a known printing. */
+      pictureFrom: picture.from,
+      picturePrinting: picture.printing,
       /** The printing whose picture you chose, if you did. */
       printingId: dc.printingId ?? null,
       /** A card you made up (no picture; the proxy sheet prints it as text). */
