@@ -75,12 +75,12 @@ export function CardsView({
       )}
       {view === "list" && keys.map(([k, rows]) => (
         <RowGroup key={k} title={label(k)} count={rows.reduce((n, c) => n + c.quantity, 0)}>
-          <DeckRows deckId={v.deck.id} rows={rows} columns />
+          <DeckRows deckId={v.deck.id} rows={rows} art columns />
         </RowGroup>
       ))}
       {view === "list" && maybe.length > 0 && (
         <RowGroup title="Maybeboard" count={maybe.length} help="Not in the 100. Move a card into the deck from its ⋯ menu.">
-          <DeckRows deckId={v.deck.id} rows={maybe} columns />
+          <DeckRows deckId={v.deck.id} rows={maybe} art columns />
         </RowGroup>
       )}
       <DeckToast />

@@ -4,7 +4,8 @@ import { storeScryfallCards } from "@/lib/cards/store";
 import { importCollection } from "@/lib/collection/import";
 import { groupLabel, parseFilters, queryCollection } from "@/lib/collection/query";
 import { newestPrices, printingSavings } from "@/lib/collection/savings";
-import { addDeckCard, createDeck, getDeck, updateDeckCard } from "@/lib/deck/store";
+import { collectionItems } from "@/db/schema";
+import { addDeckCard, createDeck, getDeck, updateDeck, updateDeckCard } from "@/lib/deck/store";
 import { colourCurveOf } from "@/lib/deck/stats";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { entries } from "./deck-fixtures";
@@ -112,6 +113,25 @@ describe("printings: newest prices and a deck card's picture", () => {
     expect((await row()).printingId).toBe(old.id);
     await updateDeckCard(db, deck.id, (await row()).id, { printingId: null });
     expect((await row()).imageSmall).toBe(usual);
+  });
+
+  it("shows the exact printing you own: the deck's copy, else one of yours, unless you chose one", async () => {
+    // You own the "bbb" printing (not the usual, newest one), in a binder, foil.
+    await db.insert(collectionItems).values({ lang: "en", source: "text", addedAt: "2026-12-01T00:00:00Z", printingId: newer.id, oracleId: ORACLE, quantity: 1, finish: "foil", location: "Binder 2" });
+    const deck = await createDeck(db, { commanderOracleId: LEADER, status: "idea" });
+    await addDeckCard(db, deck.id, ORACLE);
+    const row = () => getDeck(db, deck.id).then((v) => v.cards.find((c) => c.oracleId === ORACLE)!);
+    // An idea holds no copies: it shows the copy you'd pull.
+    expect(await row()).toMatchObject({ state: "free", imageSmall: "bbb.jpg", imageNormal: "bbb-n.jpg", pictureFrom: "owned", picturePrinting: "BBB #2" });
+    // Building it takes that copy, and shows it.
+    await updateDeck(db, deck.id, { status: "building" });
+    expect(await row()).toMatchObject({ state: "placed", imageSmall: "bbb.jpg", pictureFrom: "copy", picturePrinting: "BBB #2", location: "Binder 2", placedFinish: "foil" });
+    // A picture you choose still wins.
+    await updateDeckCard(db, deck.id, (await row()).id, { printingId: old.id });
+    expect(await row()).toMatchObject({ imageSmall: "aaa.jpg", pictureFrom: "chosen", picturePrinting: "AAA #1" });
+    // A card you don't own shows its usual picture.
+    const leaderDeck = await getDeck(db, deck.id);
+    expect(leaderDeck.commanderSlots[0]).toMatchObject({ pictureFrom: "usual", imageSmall: "ldr.jpg" });
   });
 });
 
