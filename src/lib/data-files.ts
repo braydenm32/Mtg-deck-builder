@@ -29,8 +29,24 @@ function manifest(): Manifest {
 /** The static address of a data file (served from public/), named by its contents so it never changes. */
 export const staticPath = (rel: string, sha: string) => `/server-data/${sha.slice(0, 16)}/${path.basename(rel)}`;
 
-function sources(rel: string, sha: string): { url: string; headers?: Record<string, string> }[] {
+/** Vercel's system variables, from the running function or else as they were at build time. */
+function vercelEnv(): Record<string, string | undefined> {
+  let built: Record<string, string> = {};
+  try {
+    built = JSON.parse(process.env.SERVER_DATA_FROM || "{}");
+  } catch {
+    // none
+  }
   const env = process.env;
+  return {
+    ...built,
+    ...Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith("VERCEL_") && v)),
+    SERVER_DATA_BASE_URL: env.SERVER_DATA_BASE_URL,
+  };
+}
+
+function sources(rel: string, sha: string): { url: string; headers?: Record<string, string> }[] {
+  const env = vercelEnv();
   const out: { url: string; headers?: Record<string, string> }[] = [];
   const at = staticPath(rel, sha);
   // This very deployment, when its address isn't behind Vercel's login (previews usually are,

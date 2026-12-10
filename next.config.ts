@@ -11,6 +11,10 @@ import type { NextConfig } from "next";
  */
 const lean = process.env.VERCEL === "1" || process.env.LEAN_FUNCTIONS === "1";
 const serverData = lean && fs.existsSync("server-data.json") ? fs.readFileSync("server-data.json", "utf8") : "{}";
+// Where to fetch them from, as known at build time, in case Vercel's system variables aren't
+// exposed to the running functions (a project setting).
+const buildEnv = ["VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_GIT_REPO_OWNER", "VERCEL_GIT_REPO_SLUG", "VERCEL_GIT_COMMIT_SHA"] as const;
+const serverDataFrom = JSON.stringify(lean ? Object.fromEntries(buildEnv.filter((k) => process.env[k]).map((k) => [k, process.env[k]])) : {});
 
 // Tesseract's Node worker loads one build of its engine as .js + .wasm (which one depends on the
 // CPU, and tesseract.js 7 picks the full build even for LSTM-only); the .wasm.js copies (for
@@ -23,7 +27,7 @@ const tesseractCore = ["", "-simd", "-relaxedsimd", "-lstm", "-simd-lstm", "-rel
 const nextConfig: NextConfig = {
   // Native SQLite driver: load it from node_modules at runtime instead of bundling it.
   serverExternalPackages: ["@libsql/client", "libsql", "tesseract.js", "sharp"],
-  env: { SERVER_DATA_FILES: serverData },
+  env: { SERVER_DATA_FILES: serverData, SERVER_DATA_FROM: serverDataFrom },
   // Files read at runtime by path rather than imported, which Vercel's bundler can't see on its own:
   // the database migrations (src/db/client.ts), the OCR engine (src/scanner/server.ts), and off
   // Vercel the data files above.
