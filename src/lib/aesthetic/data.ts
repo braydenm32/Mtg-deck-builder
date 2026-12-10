@@ -57,6 +57,11 @@ export type LookFitter = {
   printing: (p: { looks?: string[] | null; illustrationId?: string | null }) => number;
   /** 0..1 for the best printing of a card. */
   card: (card: { oracleId: string; looks?: string[] | null }) => number;
+  /**
+   * With a vibe: how strongly the card's most-in-the-vibe artwork has it (a z-score over every
+   * artwork; above about 2 is the top 2%), for ranking cards that all fit. 0 without a vibe.
+   */
+  vibeStrength: (oracleId: string) => number;
   /** What a stack or printing has that the deck asks for, as labels: "Full art", "vampire". */
   matched: (what: number | { looks?: string[] | null; illustrationId?: string | null }) => string[];
 };
@@ -123,6 +128,12 @@ export async function lookFitter(db: Db, aesthetic: Aesthetic | null | undefined
     printing: printingFit,
     card: cardFit ?? ((c) => lookFit(aesthetic, c.looks ?? [], true)),
     matched: (what) => matched(typeof what === "number" ? byStack.get(what) : what),
+    vibeStrength: (oracleId) => {
+      if (!index || !scores) return 0;
+      let v = -Infinity;
+      for (const r of index.rowsOf(oracleId)) v = Math.max(v, scores.score[r]);
+      return Number.isFinite(v) ? v : 0;
+    },
   };
 }
 

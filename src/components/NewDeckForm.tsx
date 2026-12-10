@@ -11,6 +11,7 @@ import { colourName } from "@/lib/cards/colours";
 import { colorsParam } from "@/lib/cards/normalize";
 import { LookPicker } from "./deck/LookSettings";
 import { aestheticLabel, DEFAULT_STRENGTH, hasAesthetic, type Aesthetic } from "@/lib/aesthetic/settings";
+import { lookHref, lookToParams } from "@/lib/aesthetic/params";
 
 export type CommanderOption = { oracleId: string; name: string; colorIdentity: string; imageSmall?: string | null };
 type Theme = { slug: string; label: string; count?: number };
@@ -43,7 +44,7 @@ export function NewDeckForm({
   builtInThemes,
 }: {
   owned: CommanderOption[];
-  initial?: { commander?: CommanderOption; theme?: string };
+  initial?: { commander?: CommanderOption; theme?: string; look?: Aesthetic };
   builtInThemes: Theme[];
 }) {
   const router = useRouter();
@@ -61,7 +62,9 @@ export function NewDeckForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   /** An optional look on top of the theme (full art, borderless, an artist). */
-  const [look, setLook] = useState<Aesthetic>({ looks: [], strength: DEFAULT_STRENGTH });
+  const [look, setLook] = useState<Aesthetic>(initial?.look ?? { looks: [], strength: DEFAULT_STRENGTH });
+  /** Started from a look (Start from a look): the look leads, and the theme is optional. */
+  const lookFirst = !!initial?.look;
   const [artists, setArtists] = useState<{ name: string; copies: number }[]>();
 
   const needle = q.trim();
@@ -95,9 +98,10 @@ export function NewDeckForm({
     const p = new URLSearchParams();
     if (commander) p.set("commander", commander.oracleId);
     if (theme) p.set("theme", theme);
+    lookToParams(hasAesthetic(look) ? look : undefined, p);
     const qs = p.toString();
     window.history.replaceState(window.history.state, "", qs ? `?${qs}` : window.location.pathname);
-  }, [commander, theme]);
+  }, [commander, theme, look]);
 
   async function build() {
     if (!commander) return;
@@ -220,6 +224,13 @@ export function NewDeckForm({
               {colours === undefined ? "Not sure? Find a commander by theme" : `See popular ${colourName(colours)} commanders, and pick a theme`}
               <ChevronIcon />
             </Link>
+            <Link
+              href={lookHref("/decks/look", hasAesthetic(look) ? look : undefined, { colors: colours === undefined ? undefined : colorsParam(colours) })}
+              className="flex min-h-11 items-center gap-1 text-sm text-muted hover:text-foreground"
+            >
+              {hasAesthetic(look) ? `Find commanders that suit the look: ${aestheticLabel(look)}` : "Or start from a look: commanders whose art suits a vibe, an artist, full art"}
+              <ChevronIcon />
+            </Link>
           </div>
         )}
       </section>
@@ -227,13 +238,14 @@ export function NewDeckForm({
       {/* ---------------- 2 · Theme ---------------- */}
       <section aria-labelledby="step-theme" className={`space-y-3 ${commander ? "" : "opacity-50"}`}>
         <StepTitle n={2} id="step-theme" done={!!commander}>
-          Theme
+          {lookFirst ? "Theme (optional)" : "Theme"}
         </StepTitle>
         {!commander ? (
           <p className="text-sm text-muted">Pick a commander first. Its most popular themes on EDHREC show up here.</p>
         ) : (
           <fieldset className="space-y-3">
             <legend className="sr-only">Theme for {commander.name}</legend>
+            {lookFirst && <p className="text-sm text-muted">The deck is built around its look ({aestheticLabel(look) || "none yet"}). A theme is optional: “No theme” plays the strongest cards in the look.</p>}
             {themesLoading ? (
               <div className="space-y-2" aria-busy="true">
                 <p className="text-sm text-muted">Looking up {commander.name}’s themes on EDHREC…</p>
@@ -295,7 +307,7 @@ export function NewDeckForm({
                   }}
                 >
                   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm">
-                    <span className="font-medium">Add a look</span>
+                    <span className="font-medium">{lookFirst ? "Look" : "Add a look"}</span>
                     <span className="min-w-0 flex-1 truncate text-muted">{hasAesthetic(look) ? aestheticLabel(look) : "optional: full art, an artist, what the art shows, a vibe"}</span>
                     <ChevronIcon className="transition-transform group-open:rotate-90" />
                   </summary>

@@ -27,12 +27,15 @@ export function LookPicker({
   owned,
   artists,
   idPrefix = "look",
+  vibeFirst = false,
 }: {
   value: Aesthetic;
   onChange: (a: Aesthetic) => void;
   owned?: { id: string; copies: number }[];
   artists: { name: string; copies: number }[];
   idPrefix?: string;
+  /** Lead with the vibe, then what the art shows, then printing looks (Start from a look). */
+  vibeFirst?: boolean;
 }) {
   const looks = value.looks ?? [];
   const tags = value.tags ?? [];
@@ -46,10 +49,10 @@ export function LookPicker({
     setArtist("");
   };
   const stop = STRENGTHS.findIndex((s) => s.id === strength);
-  return (
-    <div className="space-y-4">
+  const printingLooks = (
+    <>
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm text-muted">Cards need any one of these looks</legend>
+        <legend className="mb-2 text-sm text-muted">{vibeFirst ? "And printings with any one of these looks" : "Cards need any one of these looks"}</legend>
         <div className="flex flex-wrap gap-2">
           {LOOKS.map((l) => {
             const n = owned?.find((o) => o.id === l.id)?.copies;
@@ -100,7 +103,9 @@ export function LookPicker({
           Add artist
         </button>
       </form>
-
+    </>
+  );
+  const artShows = (
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm text-muted">And what the art shows{tags.length > 1 ? " (any one of these)" : ""}</legend>
         {tags.length > 0 && (
@@ -118,11 +123,28 @@ export function LookPicker({
         <ArtTagSearch chosen={tags} onAdd={(slug) => onChange({ ...value, tags: [...tags, slug] })} idPrefix={idPrefix} />
         <p className="text-xs text-muted">From Scryfall’s art tags: what people have tagged in each picture.</p>
       </fieldset>
-
+  );
+  const vibe = (
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm text-muted">And a vibe</legend>
+        <legend className="mb-2 text-sm text-muted">{vibeFirst ? "A vibe: how the art should feel" : "And a vibe"}</legend>
         <VibePicker value={value.vibe} onChange={(vibe) => onChange({ ...value, vibe })} idPrefix={idPrefix} />
       </fieldset>
+  );
+  return (
+    <div className="space-y-4">
+      {vibeFirst ? (
+        <>
+          {vibe}
+          {artShows}
+          {printingLooks}
+        </>
+      ) : (
+        <>
+          {printingLooks}
+          {artShows}
+          {vibe}
+        </>
+      )}
 
       <div className="space-y-2">
         <label htmlFor={`${idPrefix}-strength`} className="text-sm text-muted">

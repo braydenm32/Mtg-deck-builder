@@ -5,7 +5,7 @@ import type { PriceView } from "@/lib/money";
 import { cardRoles } from "@/lib/deck/roles";
 import { PendingRow } from "../offline/PendingRow";
 import { Badge, ManaCost, money } from "../ui";
-import { DeckAddButtons, DeckRowActions } from "./DeckRowActions";
+import { DeckAddButtons, DeckRowActions, type RowPicture } from "./DeckRowActions";
 
 /**
  * A slot's state as one quiet word (R8 in docs/design/3-numbers-audit.md). Only the states you can act
@@ -53,6 +53,7 @@ function FreeAt({ c }: { c: DeckRow }) {
 /**
  * Deck cards as calm, tappable rows: name and mana cost, then the slot state and why it's here.
  * `prices` shows each card's cheapest price; `thumbs` adds a small card image (the Upgrades tab);
+ * `art` adds the card's own picture (the exact printing the deck shows) on the left, which opens large;
  * `chip={false}` leaves out the state when the section heading already says it; `columns` lays long
  * lists out in two columns on a wide laptop.
  */
@@ -61,6 +62,7 @@ export function DeckRows({
   rows,
   prices,
   thumbs = false,
+  art = false,
   chip = true,
   columns = false,
 }: {
@@ -68,6 +70,7 @@ export function DeckRows({
   rows: DeckRow[];
   prices?: PriceView;
   thumbs?: boolean;
+  art?: boolean;
   chip?: boolean;
   columns?: boolean;
 }) {
@@ -85,7 +88,7 @@ export function DeckRows({
         const link = suggestion && c.owned > 0;
         const text = (
           <>
-            {thumbs && (
+            {(thumbs || (art && !sheet)) && (
               <span className="relative aspect-[488/680] w-10 shrink-0 overflow-hidden rounded-[5%] bg-skeleton">
                 {c.imageSmall && <Image src={c.imageSmall} alt="" fill sizes="40px" className="object-cover" />}
               </span>
@@ -155,6 +158,7 @@ export function DeckRows({
                     // Rows drawn on the device include cards added there (src/lib/offline/deck-model.ts).
                     pendingKey: (c as { pendingKey?: string }).pendingKey,
                   }}
+                  picture={art ? rowPicture(c) : undefined}
                 >
                   {text}
                 </DeckRowActions>
@@ -170,6 +174,21 @@ export function DeckRows({
       })}
     </ul>
   );
+}
+
+/** A row's picture for the large view: the exact printing, and the copy it is when the deck holds one. */
+function rowPicture(c: DeckRow): RowPicture {
+  // A copy of the deck saved on the device by an older version has no pictureFrom.
+  return {
+    small: c.imageSmall,
+    normal: c.imageNormal,
+    from: c.pictureFrom,
+    printing: c.picturePrinting ?? null,
+    location: c.location,
+    finish: c.placedFinish,
+    proxy: c.placedProxy,
+    twoFaced: (c.cardFaces ?? []).filter((f) => f.imageNormal).length > 1,
+  };
 }
 
 /** A titled group of rows: "Creatures 24", with an optional line of help and an action. */

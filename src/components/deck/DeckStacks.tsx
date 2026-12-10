@@ -20,7 +20,16 @@ export function DeckStacks({ v, piles }: { v: LoadedDeck; piles: Pile[] }) {
           {
             key: "commander",
             title: v.commanders.length > 1 ? "Commanders" : "Commander",
-            rows: v.commanders.map((c, i) => ({ id: -1 - i, oracleId: c.oracleId, name: c.name, quantity: 1, imageNormal: c.imageNormal, state: "placed" as const, acquire: null })),
+            // The commander's own printing when its copy is known (commanderSlots), like the rest of the deck.
+            rows: v.commanders.map((c, i) => ({
+              id: -1 - i,
+              oracleId: c.oracleId,
+              name: c.name,
+              quantity: 1,
+              imageNormal: v.commanderSlots?.find((s) => s.oracleId === c.oracleId)?.imageNormal || c.imageNormal,
+              state: "placed" as const,
+              acquire: null,
+            })),
           },
         ]
       : []),
