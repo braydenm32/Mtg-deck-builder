@@ -10,7 +10,7 @@ const id = (i: number) => `44444444-0000-4000-8000-${i.toString(16).padStart(12,
 const cos = (a: Float32Array, b: Float32Array) => a.reduce((s, x, i) => s + x * b[i], 0);
 
 describe("CLIP text encoder", () => {
-  it("tokenizes like CLIP", () => {
+  it("tokenizes like CLIP", async () => {
     const cases: [string, number[]][] = [
       ["sexy", [49406, 38127, 49407]],
       ["a seductive alluring woman", [49406, 320, 43721, 813, 1351, 2308, 49407]],
@@ -19,13 +19,13 @@ describe("CLIP text encoder", () => {
       ["Ætherflux 2025 — glowing", [49406, 42495, 1160, 25249, 273, 271, 273, 276, 2005, 18437, 49407]],
       ["don't they're", [49406, 847, 713, 889, 982, 49407]],
     ];
-    for (const [text, ids] of cases) expect(tokenizeForTest(text)).toEqual(ids);
+    for (const [text, ids] of cases) expect(await tokenizeForTest(text)).toEqual(ids);
   });
 
-  it("puts similar phrases close together", () => {
-    const creepy = embedText("creepy horror");
+  it("puts similar phrases close together", async () => {
+    const creepy = await embedText("creepy horror");
     expect(cos(creepy, creepy)).toBeCloseTo(1, 4);
-    expect(cos(creepy, embedText("a scary horror painting"))).toBeGreaterThan(cos(creepy, embedText("a cute fluffy puppy")) + 0.1);
+    expect(cos(creepy, await embedText("a scary horror painting"))).toBeGreaterThan(cos(creepy, await embedText("a cute fluffy puppy")) + 0.1);
   }, 20_000);
 
   it("stores embeddings as base64 and reads slang as plain words", () => {

@@ -54,7 +54,7 @@ export async function deleteVibe(db: Db, id: number): Promise<void> {
 const cache = new Map<string, VibeScores>();
 
 /** Each artwork's fit for a vibe (kept per vibe version, a few at a time), or undefined without the artwork index. */
-export function vibeFits(v: Vibe, index: ArtIndex | null = artIndex()): VibeScores | undefined {
+export function vibeFits(v: Vibe, index: ArtIndex | null): VibeScores | undefined {
   if (!index) return undefined;
   const key = `${v.id}:${v.updatedAt}:${v.embedding.length}:${index.size}`;
   const had = cache.get(key);
@@ -76,7 +76,7 @@ const artCrop = (url: string | null) => (url ? url.replace("/normal/", "/art_cro
  * page: `offset`..`offset + limit`, with a picture for each (one printing per artwork).
  */
 export async function vibeArt(db: Db, v: Vibe, opts: { mine?: boolean; offset?: number; limit?: number } = {}): Promise<{ art: VibeArt[]; total: number; index: boolean }> {
-  const index = artIndex();
+  const index = await artIndex();
   const s = index && vibeFits(v, index);
   if (!index || !s) return { art: [], total: 0, index: false };
   let rows: number[];

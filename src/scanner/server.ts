@@ -13,6 +13,7 @@ import fs from "node:fs";
 import sharp from "sharp";
 import { createWorker } from "tesseract.js";
 import type { Db } from "@/db/client";
+import { dataFile } from "@/lib/data-files";
 import { allCardNames, printingsByIds, printingsByName, printingsByNumberAndTotal, printingsBySetNumber, type Printing as DbPrinting } from "@/lib/cards/lookup";
 import { ArtIndex, ArtRecognizer } from "./artindex";
 import { ArtNet } from "./artnet";
@@ -107,7 +108,7 @@ async function loadRemoteImage(url: string): Promise<RGBAImage> {
 interface ScannerState {
   ocr: Promise<OcrEngine>;
   /** Picture recognition, or null when the index files aren't there. */
-  art?: ArtRecognizer | null;
+  art?: Promise<ArtRecognizer | null>;
   names?: { index: NameIndex; size: number; builtAt: number };
   hashCache: Map<string, Promise<ImageHashes | null>>;
 }
@@ -154,21 +155,28 @@ async function nameIndex(db: Db): Promise<NameIndex> {
   return s.names.index;
 }
 
-/** The art network and picture index (scanner-data/, built by scripts/scanner/build-art-index.mts). */
-export function artRecognizer(): ArtRecognizer | null {
+/**
+ * The art network and picture index (scanner-data/, built by scripts/scanner/build-art-index.mts;
+ * on Vercel fetched once per instance, src/lib/data-files.ts). A failed fetch is tried again on the
+ * next scan; until then cards are read by their title.
+ */
+export function artRecognizer(): Promise<ArtRecognizer | null> {
   const s = state();
   if (s.art === undefined) {
-    try {
-      const dir = path.join(process.cwd(), "scanner-data");
-      const net = new ArtNet(fs.readFileSync(path.join(dir, "art-net.bin")));
-      const index = new ArtIndex(fs.readFileSync(path.join(dir, "art-index.bin")));
-      const want = `mobilenetv3-small-${net.width}x${net.height}`;
-      if (index.header.net !== want) throw new Error(`Picture index was made by ${index.header.net}, not ${want}`);
-      s.art = new ArtRecognizer(net, index);
-    } catch (e) {
-      console.warn("Scanner: picture recognition is off:", e instanceof Error ? e.message : e);
-      s.art = null;
-    }
+    const art: Promise<ArtRecognizer | null> = Promise.all([dataFile("scanner-data/art-net.bin"), dataFile("scanner-data/art-index.bin")])
+      .then(([netBytes, indexBytes]) => {
+        const net = new ArtNet(netBytes);
+        const index = new ArtIndex(indexBytes);
+        const want = `mobilenetv3-small-${net.width}x${net.height}`;
+        if (index.header.net !== want) throw new Error(`Picture index was made by ${index.header.net}, not ${want}`);
+        return new ArtRecognizer(net, index);
+      })
+      .catch((e) => {
+        console.warn("Scanner: picture recognition is off:", e instanceof Error ? e.message : e);
+        if (s.art === art) s.art = undefined;
+        return null;
+      });
+    s.art = art;
   }
   return s.art;
 }
@@ -181,7 +189,7 @@ export class NoCardDataError extends Error {
 
 export async function getRecognizerDeps(db: Db): Promise<RecognizerDeps> {
   const s = state();
-  const art = artRecognizer();
+  const art = await artRecognizer();
   const loadNames = async () => {
     const names = await nameIndex(db);
     if (!names.size) throw new NoCardDataError();

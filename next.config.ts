@@ -1,17 +1,56 @@
+import fs from "node:fs";
 import type { NextConfig } from "next";
+
+/**
+ * On Vercel the big data files are NOT packed into the functions: every deployment keeps a copy of
+ * every function, and with them inside (the vibes artwork index alone went into all of them) the
+ * free plan's 10 GB of function storage filled in a day. scripts/server-data.mjs lists them (and
+ * puts them in public/server-data/), and the server fetches each once (src/lib/data-files.ts).
+ * Elsewhere (`npm start`, NEXT_OUTPUT=standalone) they're traced in and read from disk as before.
+ * LEAN_FUNCTIONS=1 builds the Vercel way anywhere, to check it.
+ */
+const lean = process.env.VERCEL === "1" || process.env.LEAN_FUNCTIONS === "1";
+const serverData = lean && fs.existsSync("server-data.json") ? fs.readFileSync("server-data.json", "utf8") : "{}";
+
+// Tesseract's Node worker loads one build of its engine as .js + .wasm (which one depends on the
+// CPU, and tesseract.js 7 picks the full build even for LSTM-only); the .wasm.js copies (for
+// browsers, 26 MB) are never loaded on the server.
+const tesseractCore = ["", "-simd", "-relaxedsimd", "-lstm", "-simd-lstm", "-relaxedsimd-lstm"].flatMap((v) => [
+  `./node_modules/tesseract.js-core/tesseract-core${v}.js`,
+  `./node_modules/tesseract.js-core/tesseract-core${v}.wasm`,
+]);
 
 const nextConfig: NextConfig = {
   // Native SQLite driver: load it from node_modules at runtime instead of bundling it.
   serverExternalPackages: ["@libsql/client", "libsql", "tesseract.js", "sharp"],
+  env: { SERVER_DATA_FILES: serverData },
   // Files read at runtime by path rather than imported, which Vercel's bundler can't see on its own:
-  // the database migrations (src/db/client.ts), the OCR engine's English data and the scanner's picture
-  // index (src/scanner/server.ts).
+  // the database migrations (src/db/client.ts), the OCR engine (src/scanner/server.ts), and off
+  // Vercel the data files above.
   outputFileTracingIncludes: {
-    // The artwork index for vibes: the builder, deck pages and the Vibes pages all score with it.
-    "/**": ["./drizzle/**/*", "./vibe-data/art-vibes.bin"],
+    "/**": ["./drizzle/**/*", ...(lean ? [] : ["./vibe-data/art-vibes.bin"])],
     // CLIP's text encoder: only where a vibe is made or reworded.
-    "/api/vibes/**": ["./vibe-data/clip-*"],
-    "/api/scan": ["./scanner-data/**/*", "./node_modules/@tesseract.js-data/eng/4.0.0_best_int/**/*", "./node_modules/tesseract.js/src/worker-script/**/*", "./node_modules/tesseract.js-core/**/*"],
+    ...(lean ? {} : { "/api/vibes/**": ["./vibe-data/clip-*"] }),
+    "/api/scan": [
+      ...(lean ? [] : ["./scanner-data/art-net.bin", "./scanner-data/art-index.bin"]),
+      "./node_modules/@tesseract.js-data/eng/4.0.0_best_int/**/*",
+      "./node_modules/tesseract.js/src/worker-script/**/*",
+      "./node_modules/tesseract.js-core/package.json",
+      ...tesseractCore,
+    ],
+  },
+  outputFileTracingExcludes: {
+    "/**": [
+      // Data files reach the server another way (above), and the phone's copies are static files.
+      ...(lean ? ["./vibe-data/**/*", "./scanner-data/**/*"] : []),
+      "./node_modules/tesseract.js-core/*.wasm.js",
+      // sharp for Alpine Linux; Vercel (and most hosts) run glibc and use @img/sharp-libvips-linux-x64.
+      "./node_modules/@img/sharp-libvips-linuxmusl-*/**/*",
+      "./node_modules/@img/sharp-linuxmusl-*/**/*",
+      // On Vercel the database is always Turso over HTTPS (@libsql/client/web, src/db/client.ts):
+      // the native SQLite engine (10 MB, in every function) is for a database file on disk.
+      ...(lean ? ["./node_modules/@libsql/linux-*/**/*", "./node_modules/@libsql/darwin-*/**/*", "./node_modules/@libsql/win32-*/**/*"] : []),
+    ],
   },
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // The service worker must never be served stale from a cache, or fixes to it would be slow to arrive.
@@ -22,6 +61,8 @@ const nextConfig: NextConfig = {
       // always asked for afresh; the files sit in a folder named after their contents and never change.
       { source: "/scan-data/manifest.json", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       { source: "/scan-data/:version/:path+", headers: [{ key: "Cache-Control", value: "private, max-age=31536000, immutable" }] },
+      // The server's own data files (src/lib/data-files.ts), named by their contents.
+      { source: "/server-data/:version/:path+", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
   images: {

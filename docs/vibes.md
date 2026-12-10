@@ -58,6 +58,9 @@ and the text model must come from the same model.
 
 ## Hosting
 
-`next.config.ts` ships `vibe-data/art-vibes.bin` with every server function (the builder, deck
-pages and the Vibes pages score with it) and the text model only with `/api/vibes`. Nothing about
-vibes is stored per artwork in the database: a vibe is one row (its phrase, embedding and thumbs).
+On Vercel neither the artwork index nor the text model is packed into the server functions (with
+the index in every function, the free plan's 10 GB of function storage filled in a day): they're
+static files in `public/server-data/`, and the server fetches each once per instance and keeps it
+(`src/lib/data-files.ts`, see docs/hosting.md "Function storage"). Running it yourself, they're read
+from `vibe-data/` as before. Nothing about vibes is stored per artwork in the database: a vibe is
+one row (its phrase, embedding and thumbs).

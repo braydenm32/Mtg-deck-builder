@@ -81,7 +81,7 @@ export async function lookFitter(db: Db, aesthetic: Aesthetic | null | undefined
   ]);
   const tagged = (ill: string | null | undefined) => !!ill && pictures.has(ill);
   // With a vibe: each artwork's fit from the artwork index (an artwork it doesn't know fits 0).
-  const index = vibe ? artIndex() : null;
+  const index = vibe ? await artIndex() : null;
   const scores = vibe && index ? vibeFits(vibe, index) : undefined;
   const vibeOf = (ill: string | null | undefined) => {
     const r = ill && index ? index.row.get(ill) : undefined;

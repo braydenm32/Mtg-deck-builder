@@ -1,6 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import zlib from "node:zlib";
+import { dataFile } from "@/lib/data-files";
 import { ClipTokenizer } from "./clip-tokenizer";
 import { readTensorPack, type Tensor } from "./tensor-pack";
 
@@ -19,20 +18,25 @@ const HEAD = WIDTH / HEADS;
 
 type Weights = { get: (name: string) => Tensor };
 
-let loaded: { tokenizer: ClipTokenizer; w: Weights } | undefined;
+type Model = { tokenizer: ClipTokenizer; w: Weights };
+let loading: Promise<Model> | undefined;
 
-function load(dir = path.join(process.cwd(), "vibe-data")) {
-  if (loaded) return loaded;
-  const tokenizer = new ClipTokenizer(zlib.gunzipSync(fs.readFileSync(path.join(dir, "clip-bpe.txt.gz"))).toString("utf8"));
-  const tensors = new Map<string, Tensor>();
-  for (const f of ["clip-text-emb.bin", "clip-text-net.bin"]) for (const [k, v] of readTensorPack(fs.readFileSync(path.join(dir, f))).tensors) tensors.set(k, v);
-  const get = (name: string) => {
-    const t = tensors.get(name);
-    if (!t) throw new Error(`CLIP weights miss ${name}`);
-    return t;
-  };
-  loaded = { tokenizer, w: { get } };
-  return loaded;
+/** The tokenizer and weights, read once (on Vercel fetched once per instance, src/lib/data-files.ts). */
+function load(): Promise<Model> {
+  loading ??= (async () => {
+    const [bpe, ...packs] = await Promise.all(["clip-bpe.txt.gz", "clip-text-emb.bin", "clip-text-net.bin"].map((f) => dataFile(`vibe-data/${f}`)));
+    const tokenizer = new ClipTokenizer(zlib.gunzipSync(bpe).toString("utf8"));
+    const tensors = new Map<string, Tensor>();
+    for (const p of packs) for (const [k, v] of readTensorPack(p).tensors) tensors.set(k, v);
+    const get = (name: string) => {
+      const t = tensors.get(name);
+      if (!t) throw new Error(`CLIP weights miss ${name}`);
+      return t;
+    };
+    return { tokenizer, w: { get } };
+  })();
+  loading.catch(() => (loading = undefined));
+  return loading;
 }
 
 const f32 = (t: Tensor) => {
@@ -94,8 +98,8 @@ function erf(x: number): number {
 const gelu = (x: number) => 0.5 * x * (1 + erf(x / Math.SQRT2));
 
 /** The text's CLIP embedding, length 1 (512 numbers). */
-export function embedText(text: string): Float32Array {
-  const { tokenizer, w } = load();
+export async function embedText(text: string): Promise<Float32Array> {
+  const { tokenizer, w } = await load();
   const ids = tokenizer.tokenize(text);
   const n = ids.length;
   const tok = w.get("token_embedding");
@@ -155,4 +159,4 @@ export function embedText(text: string): Float32Array {
 }
 
 /** Token IDs, for tests against the Python tokenizer. */
-export const tokenizeForTest = (text: string) => load().tokenizer.tokenize(text);
+export const tokenizeForTest = async (text: string) => (await load()).tokenizer.tokenize(text);

@@ -1,5 +1,7 @@
-import { createClient, type Client } from "@libsql/client";
-import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
+import type { Client } from "@libsql/client";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
+// The web entry only wraps the client it's given; the default one also loads the native engine.
+import { drizzle } from "drizzle-orm/libsql/web";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import fs from "node:fs";
 import path from "node:path";
@@ -74,6 +76,9 @@ export async function openDb(url = databaseUrl()): Promise<Db> {
   if (url.startsWith("file:") && !url.includes(":memory:")) {
     fs.mkdirSync(path.dirname(url.slice("file:".length)), { recursive: true });
   }
+  // A hosted database is reached over HTTPS, which the web build of the client does without the
+  // native SQLite engine; on Vercel that engine is left out of the functions (next.config.ts).
+  const { createClient } = url.startsWith("file:") ? await import("@libsql/client") : await import("@libsql/client/web");
   const client = simulateRemote(createClient({ url, authToken: authToken() }));
   if (url.startsWith("file:")) {
     // WAL lets the browser keep reading while a bulk sync writes.
