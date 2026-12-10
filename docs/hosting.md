@@ -29,7 +29,8 @@ Each device asks for the password once, then stays unlocked for a year. An app i
 ## Good to know
 
 - **Updates go live by themselves.** Every merge into `main` deploys in a minute or two.
-- **Card data refreshes itself.** When it's more than a week old, opening Today refreshes it in the background (new sets, prices). Today also has an *Update card data* button if it's ever more than two weeks old.
+- **Card data refreshes itself.** Once a day (23:00 UTC, about 9–10am in eastern Australia, an hour after Scryfall publishes) Vercel's scheduler calls `/api/cron/cards`, which reads Scryfall's set list and downloads the cards when a new set shows up (its first previews), on a set's release day, or when the data is a week old. Quiet days cost one small request and no database writes. Opening Today still refreshes week-old data too, and has an *Update card data* button if it's ever more than two weeks old. `CRON_SECRET` (see [notifications](notifications.md)) locks this call to the scheduler too.
+- **New artwork for vibes** is added by a GitHub Action every Saturday ([vibes](vibes.md#upkeep)); its commit deploys like any other.
 - **Changing the password:** Vercel › Settings › Environment Variables › edit `APP_PASSWORD`, then redeploy. Every device has to unlock again with the new one.
 - **Without a password or a database** the site stays locked and says which one is missing, rather than showing your collection to anyone.
 

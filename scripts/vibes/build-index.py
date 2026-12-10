@@ -3,17 +3,20 @@ Build vibe-data/art-vibes.bin: a CLIP picture embedding for every Commander-lega
 so the app can score artworks against a vibe ("sexy", "cozy", "creepy") without any picture work
 at run time. src/lib/vibes/art-index.ts reads it.
 
-  pip install open_clip_torch torch pillow numpy
+  pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+  pip install -r scripts/vibes/requirements.txt
   python -I scripts/vibes/build-index.py --model path/to/open_clip_model.safetensors --cache ~/vibe-cache
 
 Only artworks missing from the current index (or the cache) are downloaded and embedded, so after a
 new set it takes minutes; from nothing it is about 50,000 art crops (3.7 GB) and half an hour on a
-4-core laptop. The model must match the text encoder's (export-text-model.py): CLIP ViT-B/32,
-LAION-2B (laion/CLIP-ViT-B-32-laion2B-s34B-b79K on Hugging Face).
+4-core laptop. .github/workflows/vibe-index.yml runs it every week. The model must match the text
+encoder's (export-text-model.py): CLIP ViT-B/32, LAION-2B (laion/CLIP-ViT-B-32-laion2B-s34B-b79K
+on Hugging Face).
 
 File format ("VIB1", little-endian):
   magic, uint32 N artworks, uint32 D (512), uint32 M cards
-  N x 16 bytes   artwork (illustration) IDs, sorted
+  N x 16 bytes   artwork (illustration) IDs: the old index's order, new ones added at the end
+                 (so an update changes little of the file and git stores it cheaply)
   N x uint32     index of each artwork's card in the card list
   M x 16 bytes   card (oracle) IDs
   N x float32    scale of each embedding row
@@ -61,7 +64,7 @@ def list_arts(bulk):
 
 
 def read_index(path):
-    """The current index as {illustration ID: (int8 row, scale)}."""
+    """The current index as {illustration ID: (int8 row, scale)}, in file order."""
     if not os.path.exists(path):
         return {}
     buf = open(path, "rb").read()
@@ -140,8 +143,10 @@ def main():
                     np.savez(cache_file, ids=json.dumps(list(cached)), emb=np.stack(list(cached.values())))
         np.savez(cache_file, ids=json.dumps(list(cached)), emb=np.stack(list(cached.values())))
 
-    # Rows for every current artwork we have an embedding for, sorted by ID.
-    ids = sorted(ill for ill in arts if ill in have or ill in cached)
+    # The old index's rows first (in their order, minus any artwork Scryfall dropped), then new ones.
+    ids = [ill for ill in have if ill in arts] + sorted(ill for ill in arts if ill not in have and ill in cached)
+    added = sum(1 for ill in ids if ill not in have)
+    dropped = sum(1 for ill in have if ill not in arts)
     d = 512
     q = np.zeros((len(ids), d), np.int8)
     scales = np.zeros(len(ids), np.float32)
@@ -153,6 +158,9 @@ def main():
             scales[i] = s
         else:
             q[i], scales[i] = have[ill]
+    if not added and not dropped and len(have) == len(ids):
+        print("no change", flush=True)
+        return 0
     oracles = sorted({arts[ill][0] for ill in ids})
     oracle_at = {o: i for i, o in enumerate(oracles)}
     with open(OUT + ".part", "wb") as f:
@@ -164,6 +172,11 @@ def main():
         f.write(q.tobytes())
     os.replace(OUT + ".part", OUT)
     print("wrote", OUT, len(ids), "artworks,", len(oracles), "cards,", os.path.getsize(OUT), "bytes", flush=True)
+    print(f"added {added}, dropped {dropped}", flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write(f"Vibe artwork index: {added} new artworks, {dropped} dropped, {len(ids)} in all.\n")
 
 
 if __name__ == "__main__":

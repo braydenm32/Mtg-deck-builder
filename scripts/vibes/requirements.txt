@@ -1,0 +1,6 @@
+# For build-index.py (the vibe artwork index). Install torch first from the CPU-only index:
+#   pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+open_clip_torch==4.2.2
+numpy==2.5.5
+pillow==13.0.0
+safetensors==0.8.0
