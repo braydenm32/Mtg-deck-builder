@@ -35,15 +35,23 @@ CLIP (a model trained on pictures with their captions) puts pictures and text in
 
 ## Upkeep
 
-New sets bring artworks the index doesn't know; they fit no vibe until the index is rebuilt:
+New sets bring artworks the index doesn't know; they fit no vibe until they're added. That happens
+by itself: `.github/workflows/vibe-index.yml` runs every Saturday (02:00 UTC), and can be started by
+hand from GitHub › Actions › *Vibe artwork index* › *Run workflow* after a big release. It installs
+CLIP (CPU only), keeps the model weights in the Actions cache, runs the script below and commits
+`vibe-data/art-vibes.bin` to `main` only when artworks were added or dropped; that commit deploys.
 
-    pip install open_clip_torch torch pillow numpy
+By hand:
+
+    pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+    pip install -r scripts/vibes/requirements.txt
     # weights: https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K (open_clip_model.safetensors)
     python -I scripts/vibes/build-index.py --model path/to/open_clip_model.safetensors --cache ~/vibe-cache
 
 It downloads Scryfall's `unique_artwork` file, fetches only the art crops not in the current index,
-embeds them and rewrites `vibe-data/art-vibes.bin` (a few minutes after a set; about half an hour
-from nothing on 4 cores). Commit the new file.
+embeds them and adds them at the end of `vibe-data/art-vibes.bin` (old rows keep their place, so
+git stores each update cheaply). A few minutes after a set; about half an hour from nothing on 4
+cores. Prints "no change" and leaves the file alone when there's nothing new.
 
 The text model files only change with the model: `scripts/vibes/export-text-model.py`. The index
 and the text model must come from the same model.
