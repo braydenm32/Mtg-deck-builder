@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/scan-assets.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/scan-assets.mjs",
+    "prebuild": "node scripts/scan-assets.mjs && node scripts/server-data.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -22,6 +22,7 @@
     "scan:index": "tsx scripts/scanner/build-art-index.mts",
     "scan:cards": "tsx scripts/scanner/build-device-cards.mts",
     "bench:pages": "tsx scripts/bench-pages.mts",
+    "size:functions": "node scripts/function-sizes.mjs",
     "vapid-keys": "tsx scripts/vapid-keys.mts"
   },
   "dependencies": {

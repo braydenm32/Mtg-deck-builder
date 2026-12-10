@@ -1,5 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
+import { dataFile } from "@/lib/data-files";
 
 /*
  * Every Commander-legal artwork's CLIP picture embedding (vibe-data/art-vibes.bin, built offline by
@@ -87,20 +86,27 @@ export function readArtIndex(buf: Uint8Array): ArtIndex {
 }
 
 let cached: ArtIndex | null | undefined;
+let loading: Promise<ArtIndex | null> | undefined;
 
-/** The index, or null when vibe-data/art-vibes.bin isn't there (vibes then fit nothing). */
-export function artIndex(file = path.join(process.cwd(), "vibe-data", "art-vibes.bin")): ArtIndex | null {
-  if (cached !== undefined) return cached;
-  try {
-    cached = readArtIndex(fs.readFileSync(file));
-  } catch (e) {
-    console.error("[vibes] no artwork index:", e instanceof Error ? e.message : e);
-    cached = null;
-  }
-  return cached;
+/**
+ * The index, or null when vibe-data/art-vibes.bin can't be had (vibes then fit nothing). On Vercel
+ * it's fetched once per instance (src/lib/data-files.ts); a failed fetch is tried again next time.
+ */
+export function artIndex(): Promise<ArtIndex | null> {
+  if (cached !== undefined) return Promise.resolve(cached);
+  loading ??= dataFile("vibe-data/art-vibes.bin").then(
+    (b) => (cached = readArtIndex(b)),
+    (e) => {
+      console.error("[vibes] no artwork index:", e instanceof Error ? e.message : e);
+      loading = undefined;
+      return null;
+    },
+  );
+  return loading;
 }
 
 /** For tests: use this index instead of the file. */
 export function setArtIndexForTest(index: ArtIndex | null | undefined) {
   cached = index;
+  loading = undefined;
 }

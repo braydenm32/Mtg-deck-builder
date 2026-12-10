@@ -22,11 +22,11 @@ const SLANG: [RegExp, string][] = [[/\bthirst(y|[ -]?traps?)?\b/gi, "sexy, seduc
 export const expandPhrase = (phrase: string) => SLANG.reduce((p, [re, words]) => p.replace(re, words), phrase.trim());
 
 /** The phrase's embedding: the average of its wordings, length 1. */
-export function embedPhrase(phrase: string): Float32Array {
+export async function embedPhrase(phrase: string): Promise<Float32Array> {
   const text = expandPhrase(phrase);
   const sum = new Float32Array(512);
   for (const t of TEMPLATES) {
-    const e = embedText(t.replace("{}", text));
+    const e = await embedText(t.replace("{}", text));
     for (let i = 0; i < sum.length; i++) sum[i] += e[i];
   }
   let norm = 0;
@@ -41,7 +41,7 @@ export async function createVibe(db: Db, phrase: string, name?: string): Promise
   const p = phrase.trim();
   const [v] = await db
     .insert(vibes)
-    .values({ name: name?.trim() || p, phrase: p, embedding: encodeEmbedding(embedPhrase(p)), createdAt: now(), updatedAt: now() })
+    .values({ name: name?.trim() || p, phrase: p, embedding: encodeEmbedding(await embedPhrase(p)), createdAt: now(), updatedAt: now() })
     .returning();
   return v;
 }
@@ -54,7 +54,7 @@ export async function updateVibe(db: Db, id: number, change: { phrase?: string; 
   if (change.phrase !== undefined && change.phrase.trim() && change.phrase.trim() !== v.phrase) {
     const p = change.phrase.trim();
     // Rewording renames it too (the words are its name now), and decks using it show the new name.
-    Object.assign(set, { name: p, phrase: p, embedding: encodeEmbedding(embedPhrase(p)) });
+    Object.assign(set, { name: p, phrase: p, embedding: encodeEmbedding(await embedPhrase(p)) });
     for (const d of await decksWithVibe(db, id)) {
       const s = d.settings as BuildSettings;
       await db

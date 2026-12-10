@@ -51,3 +51,7 @@ __pycache__/
 
 # what the phone downloads to recognise cards itself (made by scripts/scan-assets.mjs)
 /public/scan-data/
+
+# big data files the server fetches instead of carrying them in Vercel functions (scripts/server-data.mjs)
+/public/server-data/
+/server-data.json

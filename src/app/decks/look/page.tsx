@@ -44,7 +44,7 @@ export default async function StartFromLook({ searchParams }: { searchParams: Pr
   const result = chosen ? await commandersForLook(db, look, { colors, limit }) : undefined;
   const startQuery = lookToParams(look).toString();
   const more = lookHref("/decks/look", look, { colors: cp, n: String(limit + STEP) });
-  const noIndex = !!look.vibe && !artIndex();
+  const noIndex = !!look.vibe && !(await artIndex());
   const label = aestheticLabel(look);
 
   return (

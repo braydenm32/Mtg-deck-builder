@@ -7,10 +7,12 @@ const PARAMS = { theme: ["commandery", "kitchen", "auto"] } as const;
  * Reachable without unlocking: the unlock page, and what a phone needs to install the app (the
  * service worker is plain code with no data in it, and must stay reachable for its update checks),
  * and a deck's read-only link (/s/<token>, src/lib/deck/share.ts), which shows only that deck's list.
- * The scheduler's calls (/api/cron/) check their own secret (CRON_SECRET) instead.
+ * The scheduler's calls (/api/cron/) check their own secret (CRON_SECRET) instead. /server-data/
+ * holds the big data files the server fetches for itself on Vercel (src/lib/data-files.ts): copies
+ * of files in the public GitHub repository (artwork index, CLIP model, scanner index), nothing of yours.
  */
 function isPublic(path: string): boolean {
-  return path === "/unlock" || path.startsWith("/s/") || path === "/manifest.webmanifest" || path === "/robots.txt" || path === "/sw.js" || path.startsWith("/icons/") || path.startsWith("/api/cron/");
+  return path === "/unlock" || path.startsWith("/s/") || path === "/manifest.webmanifest" || path === "/robots.txt" || path === "/sw.js" || path.startsWith("/icons/") || path.startsWith("/api/cron/") || path.startsWith("/server-data/");
 }
 
 const isPage = (path: string) => !path.startsWith("/api/") && !/\.[^/]+$/.test(path);
