@@ -5,15 +5,17 @@ import { newSets, releasedSince, scryfallSets } from "@/lib/cards/new-sets";
 import { cardDataState, needsRefresh, refreshCardData } from "@/lib/cards/refresh";
 
 export const dynamic = "force-dynamic";
-// A card download takes a minute or two against the hosted database.
+// One run of the card download (a hosted download may take several; see refreshCardData).
 export const maxDuration = 300;
 
 /**
  * GET /api/cron/cards: the daily card check, started by Vercel's scheduler (vercel.json), so new
  * sets arrive without opening the app. Downloads the card data when Scryfall lists a set whose
  * cards we don't have yet (its first previews), on a set's release day, or when the data is over a
- * week old; otherwise it only reads Scryfall's set list. Let through the lock like the price check
- * (see /api/cron/prices).
+ * week old; otherwise it only reads Scryfall's set list. vercel.json calls it three times a night
+ * (23:00, 01:00, 03:00 UTC; Hobby runs each within its hour), so a download that needs more than one
+ * run carries on and finishes the same night; the later calls cost one small request otherwise. Let
+ * through the lock like the price check (see /api/cron/prices).
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
