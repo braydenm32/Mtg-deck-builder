@@ -105,6 +105,10 @@ export default async function CommanderFinder({ searchParams }: { searchParams: 
             <div className="max-w-xl">
               <CommanderThemePicker colors={cp} />
             </div>
+            <Link href={cp ? `/decks/look?colors=${cp}` : "/decks/look"} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-foreground">
+              Or start from a look: a vibe, an artist, full art
+              <ChevronIcon />
+            </Link>
           </div>
           <ThemeChips title="Popular themes" id="popular-themes" themes={popularThemes(CHIPS)} href={themeHref} />
           <ThemeChips title="Creature types" id="creature-types" themes={popularTypes(CHIPS)} href={themeHref} />
