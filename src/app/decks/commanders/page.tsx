@@ -5,7 +5,7 @@ import { colourName } from "@/lib/cards/colours";
 import { CommanderThemePicker } from "@/components/CommanderThemePicker";
 import { colorsParam, parseColors } from "@/lib/cards/normalize";
 import { ChevronIcon, fmt } from "@/components/decks/bits";
-import { CommanderSuggestions } from "@/components/decks/CommanderSuggestions";
+import { CommanderSuggestionSection } from "@/components/decks/CommanderSuggestions";
 import { suggestCommanders } from "@/lib/deck/suggest";
 import { MAX_THEMES, THEMES, joinThemes, themeLabel, themeParts } from "@/lib/deck/themes";
 import { THEME_CATALOG, catalogTheme, popularThemes, popularTypes, resolveTheme, type ThemeEntry } from "@/lib/deck/theme-catalog";
@@ -118,39 +118,30 @@ export default async function CommanderFinder({ searchParams }: { searchParams: 
         </section>
       ) : (
         <div className="space-y-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
-          <section aria-labelledby="owned" className="space-y-3">
-            <h2 id="owned" className="flex items-baseline gap-2 text-lg font-semibold">
-              You own
-              {result.owned.length > 0 && <span className="text-sm font-normal text-muted tabular-nums">{fmt(result.owned.length)}</span>}
-            </h2>
-            {result.owned.length ? (
-              <CommanderSuggestions list={result.owned} theme={theme} />
-            ) : (
-              <p className="rounded-2xl border border-line bg-panel p-4 text-sm text-muted">
-                {theme ? `None of your commanders${colors !== undefined ? ` in ${colourName(colors)}` : ""} stand out for ${label} yet.` : `You don’t own a commander in ${label}.`} The popular ones are a place to start.
-              </p>
-            )}
-          </section>
+          <CommanderSuggestionSection
+            key={`owned|${theme ?? ""}|${cp ?? ""}`}
+            id="owned"
+            title="You own"
+            initial={result.owned}
+            more={result.more.owned}
+            list="owned"
+            theme={theme}
+            colors={cp}
+            empty={`${theme ? `None of your commanders${colors !== undefined ? ` in ${colourName(colors)}` : ""} stand out for ${label} yet.` : `You don’t own a commander in ${label}.`} The popular ones are a place to start.`}
+          />
 
-          <section aria-labelledby="popular" className="space-y-3">
-            <h2 id="popular" className="flex items-baseline gap-2 text-lg font-semibold">
-              Popular on EDHREC
-              {result.popular.length > 0 && <span className="text-sm font-normal text-muted tabular-nums">{fmt(result.popular.length)}</span>}
-            </h2>
-            {result.popular.length ? (
-              <>
-                <p className="text-sm text-muted">
-                  You’d need to buy or proxy the commander. Each says how many of your cards would fit{chosen.length > 1 ? ", and ones that suit every theme come first" : ""}.
-                </p>
-                <CommanderSuggestions list={result.popular} theme={theme} />
-              </>
-            ) : (
-              <p className="rounded-2xl border border-line bg-panel p-4 text-sm text-muted">
-                No EDHREC suggestions for {label} right now: EDHREC may be out of reach, or has none for this theme. Your own commanders are ranked by how many of
-                your cards fit.
-              </p>
-            )}
-          </section>
+          <CommanderSuggestionSection
+            key={`popular|${theme ?? ""}|${cp ?? ""}`}
+            id="popular"
+            title="Popular on EDHREC"
+            initial={result.popular}
+            more={result.more.popular}
+            list="popular"
+            theme={theme}
+            colors={cp}
+            intro={`You’d need to buy or proxy the commander. Each says how many of your cards would fit${chosen.length > 1 ? ", and ones that suit every theme come first" : ""}.`}
+            empty={`No EDHREC suggestions for ${label} right now: EDHREC may be out of reach, or has none for this theme. Your own commanders are ranked by how many of your cards fit.`}
+          />
         </div>
       )}
     </div>

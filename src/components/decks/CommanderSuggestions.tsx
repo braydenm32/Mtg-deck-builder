@@ -5,8 +5,95 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Badge, ColorPips, ManaCost } from "@/components/ui";
 import { Sheet } from "@/components/deck/Sheet";
-import { ChevronIcon, PRIMARY, SECONDARY } from "./bits";
-import type { CommanderSuggestion } from "@/lib/deck/suggest";
+import { ChevronIcon, PRIMARY, SECONDARY, fmt } from "./bits";
+import type { CommanderSuggestion, CommanderSuggestions as Suggestions } from "@/lib/deck/suggest";
+import { SUGGESTION_PAGE } from "@/lib/deck/suggest-limits";
+
+/**
+ * One of Find a commander's lists (You own, Popular on EDHREC) with its heading and count, and a
+ * More button under it that asks for the next page of that list and adds what's new to the end.
+ */
+export function CommanderSuggestionSection({
+  id,
+  title,
+  intro,
+  empty,
+  initial,
+  more: initialMore,
+  list,
+  theme,
+  colors,
+}: {
+  id: string;
+  title: string;
+  /** Shown above the list when it has commanders. */
+  intro?: string;
+  /** Shown instead of the list when it has none. */
+  empty: string;
+  initial: CommanderSuggestion[];
+  more: boolean;
+  list: "owned" | "popular";
+  theme?: string;
+  /** The colours filter as it is in the address ("BR", "C"). */
+  colors?: string;
+}) {
+  const [items, setItems] = useState(initial);
+  const [more, setMore] = useState(initialMore);
+  const [loading, setLoading] = useState(false);
+  /** What the last More found, read out; shown when it's the end of the list or went wrong. */
+  const [note, setNote] = useState<{ text: string; show: boolean }>({ text: "", show: false });
+
+  async function loadMore() {
+    setLoading(true);
+    setNote({ text: "", show: false });
+    const p = new URLSearchParams({ list, limit: String(items.length + SUGGESTION_PAGE) });
+    if (theme) p.set("theme", theme);
+    if (colors) p.set("colors", colors);
+    try {
+      const res = await fetch(`/api/commanders/suggest?${p}`);
+      if (!res.ok) throw new Error(String(res.status));
+      const body = (await res.json()) as Suggestions;
+      // Asking for a longer list can rank a few commanders differently: add only the new ones, at the end.
+      const shown = new Set(items.map((s) => s.oracleId));
+      const added = body[list].filter((s) => !shown.has(s.oracleId));
+      setItems([...items, ...added]);
+      setMore(added.length > 0 && body.more[list]);
+      const end = !added.length || !body.more[list];
+      setNote({ text: added.length ? `${fmt(added.length)} more commander${added.length === 1 ? "" : "s"}${end ? ". That’s all of them." : ""}` : "That’s all of them.", show: end });
+    } catch {
+      setNote({ text: "More commanders couldn’t be loaded. Try again.", show: true });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <h2 id={id} className="flex items-baseline gap-2 text-lg font-semibold">
+        {title}
+        {items.length > 0 && <span className="text-sm font-normal text-muted tabular-nums">{fmt(items.length)}</span>}
+      </h2>
+      {items.length ? (
+        <>
+          {intro && <p className="text-sm text-muted">{intro}</p>}
+          <CommanderSuggestions list={items} theme={theme} />
+        </>
+      ) : (
+        <p className="rounded-2xl border border-line bg-panel p-4 text-sm text-muted">{empty}</p>
+      )}
+      {more && (
+        <button type="button" className={`${SECONDARY} w-full gap-1`} onClick={loadMore} disabled={loading} aria-busy={loading}>
+          {loading ? "Finding more…" : "More"}
+          {!loading && <ChevronIcon className="rotate-90" />}
+          <span className="sr-only">{list === "owned" ? " commanders you own" : " popular commanders"}</span>
+        </button>
+      )}
+      <p aria-live="polite" className={note.show ? "text-sm text-muted" : "sr-only"}>
+        {note.text}
+      </p>
+    </section>
+  );
+}
 
 /**
  * Find a commander's rows. Tapping a commander shows its picture and rules text; the arrow at the
