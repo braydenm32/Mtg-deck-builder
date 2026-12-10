@@ -99,9 +99,11 @@ export function CommanderSuggestionSection({
  * Find a commander's rows. Tapping a commander shows its picture and rules text; the arrow at the
  * end of the row (or Start a deck in that sheet) starts a new deck with it and the theme.
  */
-export function CommanderSuggestions({ list, theme }: { list: CommanderSuggestion[]; theme?: string }) {
+export function CommanderSuggestions({ list, theme, startQuery }: { list: CommanderSuggestion[]; theme?: string; startQuery?: string }) {
   const [open, setOpen] = useState<CommanderSuggestion>();
-  const startHref = (s: CommanderSuggestion) => `/decks/new?commander=${encodeURIComponent(s.oracleId)}${theme ? `&theme=${encodeURIComponent(theme)}` : ""}`;
+  // `startQuery` carries more into New deck: Start from a look sends the look.
+  const startHref = (s: CommanderSuggestion) =>
+    `/decks/new?commander=${encodeURIComponent(s.oracleId)}${theme ? `&theme=${encodeURIComponent(theme)}` : ""}${startQuery ? `&${startQuery}` : ""}`;
   return (
     <>
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">

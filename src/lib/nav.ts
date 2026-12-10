@@ -174,6 +174,13 @@ export const PAGES: MenuPage[] = [
     keywords: ["theme", "suggest", "commander finder"],
   },
   {
+    route: "/decks/look",
+    label: "Start from a look",
+    area: "decks",
+    place: "more",
+    keywords: ["look", "vibe", "aesthetic", "art", "artwork", "full art", "artist", "style", "pretty", "gothic", "cozy", "cosmic", "commander by look", "new deck"],
+  },
+  {
     route: "/decks/import",
     label: "Import a decklist",
     area: "decks",

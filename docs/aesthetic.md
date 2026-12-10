@@ -68,7 +68,17 @@ see docs/vibes.md.
 - **Look** (deck › More): how many of the deck's cards are in the look, their pictures, then the rest
   split into "You own one in the look", "Comes in the look" (the printing to get, with its price) and
   "Not printed in this look". The look and the slider live here, with Rebuild with this look.
-- **New deck**: an optional "Add a look" under the theme.
+- **Start from a look** (Decks › More, and links on New deck and Find a commander; `/decks/look`): the
+  look leads instead of a theme (Brayden, 10 Dec 2026). Pick a vibe, what the art shows or a printing look
+  (and colours if you like) and see commanders whose own art is in the look: yours first, then others to
+  buy or proxy, each showing the printing in the look. Ranked by `commandersForLook`
+  (`src/lib/aesthetic/commanders.ts`): the commander's art fit counts most (8×; with a vibe, also how
+  strongly its art has it), then how many of your cards in its colours fit (log), then popularity.
+  A commander's arrow opens New deck with the look in the address (`look`, `tag`, `vibe`, `strict`:
+  `src/lib/aesthetic/params.ts`), set to Strongly prefer by default; the theme step is then optional.
+  Reads your copies once, the commanders from the in-memory card names, and for printing looks each
+  commander's `cards.looks` by ID (kept with the card names), never a whole table.
+- **New deck**: an optional "Add a look" under the theme (open, and called Look, when it came from Start from a look).
 - **Overview**: a badge beside the theme, and a Look line in Deck settings.
 - In a deck with a look, each card shows the picture of the copy the deck holds.
 
