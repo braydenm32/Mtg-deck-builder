@@ -135,6 +135,27 @@ describe("commanders for a look", () => {
     expect(r.owned).toEqual([]);
   });
 
+  it("with a theme as well, keeps only commanders that suit both", async () => {
+    const r = await commandersForLook(db, { looks: ["fullart"] }, { theme: "vampires" });
+    // Plain King plays Vampires but has no full-art printing; Red Lady is full art but no Vampire.
+    expect(r.owned.map((c) => c.name)).toEqual(["Vampire Queen"]);
+    expect(r.others.map((c) => c.name)).toEqual(["Night Lord"]);
+    expect(r.others[0]).toMatchObject({ fitting: 7, selfFit: 1 });
+    expect(r.others[0].reason).toBe("Its art fits (Full art) · plays the theme itself · 7 of your cards fit the theme, 4 in the look too");
+    expect(r.owned[0].reason).toContain("6 of your cards fit the theme, 4 in the look too");
+    // Another theme: only the full-art Human.
+    const humans = await commandersForLook(db, { looks: ["fullart"] }, { theme: "humans" });
+    expect(humans.owned).toEqual([]);
+    expect(humans.others.map((c) => c.name)).toEqual(["Red Lady"]);
+    // A mix: each commander suits one of its themes, and says how many of your cards fit each.
+    const mix = await commandersForLook(db, { looks: ["fullart"] }, { theme: "humans+vampires" });
+    expect(mix.others.map((c) => [c.name, c.covers])).toEqual([
+      ["Night Lord", 1],
+      ["Red Lady", 1],
+    ]);
+    expect(mix.others[0].reason).toContain("7 of your cards fit (0 Humans, 7 Vampires), 4 in the look too");
+  });
+
   it("returns nothing without a look", async () => {
     expect(await commandersForLook(db, { looks: [] })).toMatchObject({ owned: [], others: [], ownedInLook: 0 });
   });

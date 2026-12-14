@@ -78,6 +78,16 @@ see docs/vibes.md.
   `src/lib/aesthetic/params.ts`), set to Strongly prefer by default; the theme step is then optional.
   Reads your copies once, the commanders from the in-memory card names, and for printing looks each
   commander's `cards.looks` by ID (kept with the card names), never a whole table.
+- **Find a commander with a theme and a look** (Brayden, 14 Dec 2026: "theme AS WELL AS vibe"):
+  once a theme is picked, "Add a look" (under Mix in another) adds a vibe, art tags or printing looks;
+  on Start from a look, "Add a theme too" does the same from the other side. Both land on
+  `/decks/commanders?theme=…&look=…&vibe=…`, where both lists keep only commanders that suit the
+  theme (as Find a commander suggests them: yours that play it, EDHREC lists for it or have 10+ of your
+  cards for it; others that play it or EDHREC lists) and the look (as above). `commandersForLook(…, { theme })`
+  ranks them by theme score plus art fit (4×) plus your cards that fit both (log); a mix puts ones that
+  suit every theme first. More (`/api/commanders/suggest` with the look) and the arrow into New deck
+  carry the look; removing the last theme goes back to Start from a look. The theme needs each
+  commander's rules text, read by ID and kept with the card names, like `cards.looks`.
 - **New deck**: an optional "Add a look" under the theme (open, and called Look, when it came from Start from a look).
 - **Overview**: a badge beside the theme, and a Look line in Deck settings.
 - In a deck with a look, each card shows the picture of the copy the deck holds.

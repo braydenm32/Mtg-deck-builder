@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getDb } from "@/db/client";
+import { CommanderThemePicker } from "@/components/CommanderThemePicker";
 import { CommanderSuggestions } from "@/components/decks/CommanderSuggestions";
 import { LookFinder } from "@/components/decks/LookFinder";
 import { ChevronIcon, fmt } from "@/components/decks/bits";
@@ -20,6 +21,9 @@ export const dynamic = "force-dynamic";
  * suits it, ranked with how many of your cards in their colours are in the look. A commander's
  * arrow starts a new deck with the look already set (strongly preferred by default); a theme is
  * optional there. The ranking is commandersForLook() (src/lib/aesthetic/commanders.ts).
+ *
+ * Adding a theme here goes to Find a commander with the look and the theme together (Brayden,
+ * 2026-12-14), for commanders that suit both.
  */
 
 /** Commanders per list, and how many more "Show more" adds. */
@@ -64,6 +68,14 @@ export default async function StartFromLook({ searchParams }: { searchParams: Pr
           artists={mine.artists}
           folded={!!result}
         />
+        {chosen && (
+          <div className="space-y-2" role="group" aria-labelledby="look-theme">
+            <h2 id="look-theme" className="px-1 text-sm font-medium text-muted">
+              Add a theme too (optional)
+            </h2>
+            <CommanderThemePicker colors={cp} look={startQuery} />
+          </div>
+        )}
         {!chosen && (
           <Link href="/decks/commanders" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-foreground">
             Or find a commander by theme
