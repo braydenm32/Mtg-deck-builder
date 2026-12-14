@@ -23,6 +23,7 @@ export function CommanderSuggestionSection({
   list,
   theme,
   colors,
+  look,
 }: {
   id: string;
   title: string;
@@ -36,6 +37,8 @@ export function CommanderSuggestionSection({
   theme?: string;
   /** The colours filter as it is in the address ("BR", "C"). */
   colors?: string;
+  /** A look as well, as address parameters (look=fullart&vibe=12): for More, and carried into New deck. */
+  look?: string;
 }) {
   const [items, setItems] = useState(initial);
   const [more, setMore] = useState(initialMore);
@@ -49,6 +52,7 @@ export function CommanderSuggestionSection({
     const p = new URLSearchParams({ list, limit: String(items.length + SUGGESTION_PAGE) });
     if (theme) p.set("theme", theme);
     if (colors) p.set("colors", colors);
+    for (const [k, v] of new URLSearchParams(look)) p.append(k, v);
     try {
       const res = await fetch(`/api/commanders/suggest?${p}`);
       if (!res.ok) throw new Error(String(res.status));
@@ -76,7 +80,7 @@ export function CommanderSuggestionSection({
       {items.length ? (
         <>
           {intro && <p className="text-sm text-muted">{intro}</p>}
-          <CommanderSuggestions list={items} theme={theme} />
+          <CommanderSuggestions list={items} theme={theme} startQuery={look || undefined} />
         </>
       ) : (
         <p className="rounded-2xl border border-line bg-panel p-4 text-sm text-muted">{empty}</p>

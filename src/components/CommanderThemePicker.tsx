@@ -15,8 +15,11 @@ import { joinThemes, themeParts } from "@/lib/deck/themes";
  *
  * With themes already chosen (`value`, e.g. "tokens+angels"), it adds the one you pick to them, up
  * to three, for commanders that suit the mix.
+ *
+ * With a look (`look`, its address parameters: look=fullart&vibe=12), the theme goes with it, for
+ * commanders that suit both; Start from a look adds a theme this way.
  */
-export function CommanderThemePicker({ value, label, colors }: { value?: string; label?: string; colors?: string }) {
+export function CommanderThemePicker({ value, label, colors, look }: { value?: string; label?: string; colors?: string; look?: string }) {
   const chosen = useMemo(() => themeParts(value), [value]);
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -38,7 +41,7 @@ export function CommanderThemePicker({ value, label, colors }: { value?: string;
     setText(chosen.length ? "" : shown);
     const next = joinThemes([...chosen, slug]) ?? slug;
     if (next === value) return;
-    start(() => router.push(`/decks/commanders?theme=${encodeURIComponent(next)}${colors ? `&colors=${encodeURIComponent(colors)}` : ""}`));
+    start(() => router.push(`/decks/commanders?theme=${encodeURIComponent(next)}${colors ? `&colors=${encodeURIComponent(colors)}` : ""}${look ? `&${look}` : ""}`));
   };
 
   return (
@@ -98,6 +101,9 @@ export function CommanderThemePicker({ value, label, colors }: { value?: string;
       </div>
       {colors && <input type="hidden" name="colors" value={colors} />}
       {value && <input type="hidden" name="with" value={value} />}
+      {[...new URLSearchParams(look)].map(([k, v], i) => (
+        <input key={`${k}${i}`} type="hidden" name={k} value={v} />
+      ))}
       {options.length > 0 && (
         // Taps on the list don't take focus from the field, so the keyboard stays up.
         <ul id={listId} role="listbox" aria-label="Themes" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel" onPointerDown={(e) => e.preventDefault()}>

@@ -52,6 +52,37 @@ const COLUMNS = {
 };
 type CardRow = Pick<typeof cards.$inferSelect, keyof typeof COLUMNS>;
 
+/** What a card needs for the theme checks: its rules and names. */
+export type ThemeCardRow = { name: string; normName: string; normFrontName?: string | null; typeLine: string; oracleText: string; keywords?: string[] };
+
+/** EDHREC's page for a theme, as far as suggestions go. */
+type TagPage = { commanders: { name: string; numDecks: number }[]; cards: { name: string; synergy: number }[] } | undefined;
+
+/**
+ * Theme checks for each of a mix's themes (one entry per theme, in order): whether a card fits it,
+ * how strongly a commander plays it itself, and its decks on EDHREC for it. A card fits from its
+ * rules text, or when EDHREC plays it far more in the theme than elsewhere (for themes the rules
+ * text can't spot, like Combo or Politics; staples every deck plays, like Sol Ring, have low synergy).
+ */
+export function themeMatcher(themes: string[], tags: TagPage[]) {
+  const edhrecCards = themes.map((_, i) => new Set((tags[i]?.cards ?? []).filter((c) => c.synergy >= 0.25).map((c) => normName(c.name))));
+  const edhrecDecks = themes.map((_, i) => new Map((tags[i]?.commanders ?? []).map((c) => [normName(c.name), c.numDecks])));
+  const cardOf = (c: ThemeCardRow) => ({ name: c.name, typeLine: c.typeLine, oracleText: c.oracleText, keywords: c.keywords });
+  return {
+    /** Whether a card fits each theme. */
+    fits: (c: ThemeCardRow) => themes.map((t, i) => Math.max(themeScore(cardOf(c), t), edhrecCards[i].has(c.normName) ? 0.6 : 0) >= 0.5),
+    /** How strongly a commander plays each theme itself, 0..1. */
+    self: (c: ThemeCardRow) => themes.map((t) => themeScore(cardOf(c), t)),
+    /** The commander's decks on EDHREC for each theme. */
+    decks: (c: ThemeCardRow) => edhrecDecks.map((m) => m.get(c.normName) ?? (c.normFrontName ? m.get(c.normFrontName) : undefined) ?? 0),
+  };
+}
+
+/** EDHREC's page for each theme (cached a week), or nothing for one it can't give. */
+export function themeTags(db: Db, themes: string[]): Promise<TagPage[]> {
+  return Promise.all(themes.map((t) => (edhrecEnabled() && /^[a-z0-9-]+$/.test(t) ? themeData(db, t).catch(() => undefined) : Promise.resolve(undefined))));
+}
+
 /** The most commanders More looks through in the card data, most played first. */
 const DEEP_POOL_MAX = 1500;
 
@@ -95,7 +126,7 @@ export async function suggestCommanders(db: Db, theme: string | undefined, opts:
   const mix = themes.length > 1;
   const inColors = (c: Pick<CardRow, "colorIdentity">) => colors === undefined || c.colorIdentity === colors;
   // EDHREC (cached a week) is asked at the same time as the database, not after it.
-  const tagsPromise = Promise.all(themes.map((t) => (edhrecEnabled() && /^[a-z0-9-]+$/.test(t) ? themeData(db, t).catch(() => undefined) : Promise.resolve(undefined))));
+  const tagsPromise = themeTags(db, themes);
   // Your cards in one query: a subquery rather than every owned id sent as a parameter.
   const owns = await db
     .select({ ...COLUMNS, legalCommander: cards.legalCommander })
@@ -104,25 +135,18 @@ export async function suggestCommanders(db: Db, theme: string | undefined, opts:
   const ownedIds = owns.map((c) => c.oracleId);
   const ownedCards: CardRow[] = owns.filter((c) => c.legalCommander === "legal");
   const tags = await tagsPromise;
-  // Cards EDHREC plays far more in the theme than elsewhere fit it too, for themes the rules text
-  // can't spot (Combo, Politics). Staples every deck plays (Sol Ring, Command Tower) have low synergy.
-  const edhrecCards = tags.map((tag) => new Set((tag?.cards ?? []).filter((c) => c.synergy >= 0.25).map((c) => normName(c.name))));
-  const cardOf = (c: CardRow) => ({ name: c.name, typeLine: c.typeLine, oracleText: c.oracleText, keywords: c.keywords });
-  /** How well a card fits each theme. */
-  const fitsOf = (c: CardRow) => themes.map((t, i) => Math.max(themeScore(cardOf(c), t), edhrecCards[i].has(c.normName) ? 0.6 : 0));
+  const match = themeMatcher(themes, tags);
   const fittingCards = ownedCards
     .filter((c) => !isBasicLand(c.name))
-    .map((c) => ({ c, fits: themes.length ? fitsOf(c).map((f) => f >= 0.5) : [] }))
+    .map((c) => ({ c, fits: themes.length ? match.fits(c) : [] }))
     .filter((x) => !themes.length || x.fits.some(Boolean));
-
-  const edhrecDecks = tags.map((tag) => new Map((tag?.commanders ?? []).map((c) => [normName(c.name), c.numDecks])));
 
   const describe = (c: CardRow, owned: boolean): CommanderSuggestion => {
     const usable = fittingCards.filter((x) => x.c.oracleId !== c.oracleId && identityWithin(x.c.colorIdentity, c.colorIdentity));
     const fitting = usable.length;
     const fitBy = themes.map((_, i) => usable.filter((x) => x.fits[i]).length);
-    const selfBy = themes.map((t) => themeScore(cardOf(c), t));
-    const decksBy = edhrecDecks.map((m) => m.get(c.normName) ?? m.get(c.normFrontName) ?? 0);
+    const selfBy = match.self(c);
+    const decksBy = match.decks(c);
     const selfFit = Math.max(0, ...selfBy);
     const decks = decksBy.reduce((a, b) => a + b, 0);
     const covers = themes.filter((_, i) => selfBy[i] >= 0.5 || decksBy[i] > 0 || fitBy[i] >= 5).length;
