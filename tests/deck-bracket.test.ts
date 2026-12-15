@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comboTurn, estimateBracket, isExtraTurn, isMassLandDenial } from "@/lib/deck/bracket";
+import { BRACKETS, comboTurn, estimateBracket, FAST_MANA_GAME_CHANGERS, isExtraTurn, isFastManaGameChanger, isMassLandDenial } from "@/lib/deck/bracket";
 import { findCombos, isTwoCardCombo, KNOWN_TWO_CARD_COMBOS, nearCombos } from "@/lib/deck/combos";
 import { card, deck } from "./deck-fixtures";
 
@@ -58,20 +58,60 @@ describe("estimateBracket", () => {
   it("a clean deck is Bracket 2, and could be 1", () => {
     const r = estimateBracket(kenrith(["Sol Ring", "Cultivate", "Swords to Plowshares", "Wrath of God"]));
     expect(r.bracket).toBe(2);
-    expect(r.name).toBe("Core");
+    expect(r.name).toBe("Battlecruiser");
     expect(r.couldBeExhibition).toBe(true);
     expect(r.reasons).toEqual([]);
     expect(r.summary).toMatch(/Bracket 1/);
   });
 
-  it("Sol Ring is not a Game Changer; 1 to 3 Game Changers is Bracket 3; 4+ is Bracket 4", () => {
+  it("uses the bracket names of the December 2026 update", () => {
+    expect(Object.values(BRACKETS).map((b) => b.name)).toEqual(["Exhibition", "Battlecruiser", "Clash", "High-Power", "Unlimited"]);
+  });
+
+  it("Sol Ring is not a Game Changer; 1 to 3 Game Changers is Bracket 3; 4 to 6 is Bracket 4; 7+ is Bracket 5", () => {
     expect(estimateBracket(kenrith(["Sol Ring"])).bracket).toBe(2);
     const three = estimateBracket(kenrith(["Rhystic Study", "Demonic Tutor", "Smothering Tithe"]));
     expect(three.bracket).toBe(3);
     expect(three.gameChangers).toHaveLength(3);
+    expect(three.summary).toMatch(/^Bracket 3 \(Clash\)/);
     const four = estimateBracket(kenrith(["Rhystic Study", "Demonic Tutor", "Smothering Tithe", "Cyclonic Rift"]));
     expect(four.bracket).toBe(4);
     expect(four.reasons[0]).toMatchObject({ code: "game-changers", floor: 4 });
+    expect(four.summary).toMatch(/^At least Bracket 4 \(High-Power\)/);
+    const six = ["Rhystic Study", "Demonic Tutor", "Smothering Tithe", "Cyclonic Rift", "Vampiric Tutor", "Necropotence"];
+    expect(estimateBracket(kenrith(six)).bracket).toBe(4);
+    const seven = estimateBracket(kenrith([...six, "Teferi's Protection"]));
+    expect(seven.bracket).toBe(5);
+    expect(seven.reasons[0]).toMatchObject({ code: "game-changers", floor: 5 });
+    expect(seven.summary).toMatch(/^Bracket 5 \(Unlimited\)/);
+  });
+
+  it("follows the December 14, 2026 Game Changer list from the card data", () => {
+    // Added: Griselbrand and Sylvan Primordial (unbanned), Entomb, Demonic Consultation, Tainted Pact, Mana Drain, Mox Opal...
+    for (const n of ["Griselbrand", "Sylvan Primordial", "Entomb", "Demonic Consultation", "Tainted Pact", "Mana Drain", "Mox Opal", "Mox Amber", "Gemstone Caverns"]) {
+      expect(card(n).gameChanger, n).toBe(true);
+    }
+    // Removed: Biorhythm, Consecrated Sphinx.
+    expect(card("Biorhythm").gameChanger).toBe(false);
+    expect(card("Consecrated Sphinx").gameChanger).toBe(false);
+    expect(card("Griselbrand").legalCommander).toBe("legal");
+    expect(card("Sylvan Primordial").legalCommander).toBe("legal");
+  });
+
+  it("fast-mana Game Changers: none in Bracket 3, up to 3 in Bracket 4", () => {
+    expect(FAST_MANA_GAME_CHANGERS.size).toBe(12);
+    expect(isFastManaGameChanger(card("Mox Opal"))).toBe(true);
+    expect(isFastManaGameChanger(card("Rhystic Study"))).toBe(false);
+    // Not a Game Changer (any more), so not a fast-mana one either.
+    expect(isFastManaGameChanger({ name: "Mox Opal", gameChanger: false })).toBe(false);
+    const one = estimateBracket(kenrith(["Mox Opal"]));
+    expect(one.bracket).toBe(4);
+    expect(one.reasons[0]).toMatchObject({ code: "fast-mana", floor: 4, cards: ["Mox Opal"] });
+    expect(one.reasons[0].message).toMatch(/Bracket 3 allows none/);
+    expect(estimateBracket(kenrith(["Mox Opal", "Mox Diamond", "Chrome Mox"])).bracket).toBe(4);
+    const four = estimateBracket(kenrith(["Mox Opal", "Mox Diamond", "Chrome Mox", "Mana Vault"]));
+    expect(four.bracket).toBe(5);
+    expect(four.reasons.find((r) => r.code === "fast-mana")).toMatchObject({ floor: 5 });
   });
 
   it("counts Game Changers in the command zone", () => {
@@ -79,32 +119,34 @@ describe("estimateBracket", () => {
     expect(r.gameChangers).toEqual([]);
   });
 
-  it("mass land denial is Bracket 4", () => {
+  it("mass land denial is Bracket 5", () => {
     const r = estimateBracket(kenrith(["Armageddon"]));
-    expect(r.bracket).toBe(4);
+    expect(r.bracket).toBe(5);
     expect(r.massLandDenial).toEqual(["Armageddon"]);
   });
 
-  it("a couple of extra turns rule out Bracket 1 only; three or more look like chaining", () => {
+  it("one extra-turn card is fine in any bracket; two or more is Bracket 4", () => {
+    const one = estimateBracket(kenrith(["Time Warp"]));
+    expect(one.bracket).toBe(2);
+    expect(one.couldBeExhibition).toBe(true);
+    expect(one.extraTurns).toEqual(["Time Warp"]);
     const two = estimateBracket(kenrith(["Time Warp", "Temporal Manipulation"]));
-    expect(two.bracket).toBe(2);
-    expect(two.couldBeExhibition).toBe(false);
-    const three = estimateBracket(kenrith(["Time Warp", "Temporal Manipulation", "Nexus of Fate"]));
-    expect(three.bracket).toBe(4);
-    expect(three.reasons[0].code).toBe("extra-turns-chain");
+    expect(two.bracket).toBe(4);
+    expect(two.reasons[0]).toMatchObject({ code: "extra-turns", floor: 4 });
   });
 
-  it("early two-card combos are Bracket 4, late ones Bracket 3", () => {
+  it("two-card combos are Bracket 4, early or late", () => {
     const early = estimateBracket(kenrith(["Thassa's Oracle", "Demonic Consultation"]));
     expect(early.bracket).toBe(4);
-    expect(early.combos[0]).toMatchObject({ early: true, earliestTurn: 3, twoCard: true });
+    expect(early.combos[0]).toMatchObject({ early: true, earliestTurn: 3, twoCard: true, floor: 4 });
     // Thassa's Oracle is a Game Changer too, so check the combo reason directly.
-    expect(early.reasons.some((r) => r.code === "combo-early")).toBe(true);
+    expect(early.reasons.some((r) => r.code === "two-card-combo")).toBe(true);
 
     const late = estimateBracket(kenrith(["Exquisite Blood", "Sanguine Bond"]));
-    expect(late.bracket).toBe(3);
-    expect(late.reasons[0]).toMatchObject({ code: "combo-late", floor: 3 });
-    expect(late.summary).toMatch(/Bracket 3/);
+    expect(late.bracket).toBe(4);
+    expect(late.combos[0]).toMatchObject({ early: false, earliestTurn: 6, floor: 4 });
+    expect(late.reasons[0]).toMatchObject({ code: "two-card-combo", floor: 4 });
+    expect(late.reasons[0].message).toMatch(/Exquisite Blood \+ Sanguine Bond \(by turn 6\)\. Brackets 1 to 3 allow none\./);
   });
 
   it("takes combos from another source", () => {
@@ -130,15 +172,16 @@ describe("estimateBracket", () => {
   it("uses Spellbook's mana needed and bracket tags", () => {
     const d = kenrith(["Sol Ring", "Arcane Signet"]);
     const base = { cards: ["Sol Ring", "Arcane Signet"], result: "Win the game" };
-    // A kicker or activation that needs 9 mana on the final turn makes it a late combo.
-    expect(estimateBracket(d, { combos: [{ ...base, manaValueNeeded: 9 }] }).combos[0]).toMatchObject({ earliestTurn: 9, early: false, floor: 3 });
+    // A kicker or activation that needs 9 mana on the final turn makes it a late combo, still Bracket 4.
+    expect(estimateBracket(d, { combos: [{ ...base, manaValueNeeded: 9 }] }).combos[0]).toMatchObject({ earliestTurn: 9, early: false, floor: 4 });
     // Spellbook's "Core" tag means it's fine in Bracket 2, however early.
     const core = estimateBracket(d, { combos: [{ ...base, bracketTag: "C" as const }] });
     expect(core.bracket).toBe(2);
     expect(core.couldBeExhibition).toBe(false);
     expect(core.summary).toMatch(/slow or clunky enough that Commander Spellbook allows it in Bracket 2/);
     expect(estimateBracket(d, { combos: [{ ...base, bracketTag: "R" as const }] }).bracket).toBe(4);
-    expect(estimateBracket(d, { combos: [{ ...base, bracketTag: "S" as const }] }).bracket).toBe(3);
+    // Spicy used to mean "fine in Bracket 3 late game"; Bracket 3 allows no two-card combos now.
+    expect(estimateBracket(d, { combos: [{ ...base, bracketTag: "S" as const }] }).bracket).toBe(4);
   });
 
   it("ignores the maybeboard", () => {

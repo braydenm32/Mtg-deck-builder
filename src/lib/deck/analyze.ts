@@ -3,7 +3,7 @@
  * written in plain language. Advice priority: 1 = must fix (illegal, or above the bracket you want),
  * 2 = should fix (missing lands, ramp, colour sources), 3 = worth a look.
  *
- * The target bracket defaults to 3 ("Upgraded"): Brayden's pods play precons and homemade decks that
+ * The target bracket defaults to 3 ("Clash", called "Upgraded" before December 2026): Brayden's pods play precons and homemade decks that
  * aren't super competitive. Pass the deck's own target, or null for no bracket advice.
  */
 import { estimateBracket, BRACKETS, type Bracket, type BracketEstimate } from "./bracket";

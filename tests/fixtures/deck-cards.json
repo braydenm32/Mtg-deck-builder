@@ -735,7 +735,7 @@
    "commander": "legal"
   },
   "edhrec_rank": 9179,
-  "game_changer": true,
+  "game_changer": false,
   "prices": {
    "usd": "34.95",
    "usd_foil": null,
@@ -1195,6 +1195,47 @@
  },
  {
   "object": "card",
+  "id": "f340cbf7-5bbe-45b9-a4bf-d1caa500ff93",
+  "oracle_id": "ec3d4466-547c-4e02-b1b5-a156ec4637e9",
+  "name": "Chrome Mox",
+  "lang": "en",
+  "layout": "normal",
+  "set": "2xm",
+  "set_name": "Double Masters",
+  "collector_number": "240",
+  "rarity": "mythic",
+  "mana_cost": "{0}",
+  "cmc": 0,
+  "type_line": "Artifact",
+  "oracle_text": "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Imprint"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 157,
+  "game_changer": true,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "164.44",
+   "usd_foil": "225.68",
+   "usd_etched": null,
+   "eur": "107.99",
+   "eur_foil": "182.16",
+   "tix": "3.69"
+  }
+ },
+ {
+  "object": "card",
   "id": "9a1ee042-6713-4e9e-9901-9b94d99d33f1",
   "oracle_id": "542eae01-058d-4959-92a8-49d6b1e33ecd",
   "name": "Clara Oswald",
@@ -1295,7 +1336,7 @@
    "commander": "legal"
   },
   "edhrec_rank": 660,
-  "game_changer": true,
+  "game_changer": false,
   "prices": {
    "usd": "33.16",
    "usd_foil": "33.11",
@@ -1628,7 +1669,7 @@
    "commander": "legal"
   },
   "edhrec_rank": 930,
-  "game_changer": false,
+  "game_changer": true,
   "prices": {
    "usd": null,
    "usd_foil": null,
@@ -2080,6 +2121,42 @@
    "eur": "27.65",
    "eur_foil": "33.68",
    "tix": "13.33"
+  }
+ },
+ {
+  "object": "card",
+  "id": "3caa9c55-5e3b-436b-84a9-b7ccebf63799",
+  "oracle_id": "299fc083-0834-4064-8344-f895aff68867",
+  "name": "Entomb",
+  "lang": "en",
+  "layout": "normal",
+  "set": "dmr",
+  "set_name": "Dominaria Remastered",
+  "collector_number": "82",
+  "rarity": "rare",
+  "mana_cost": "{B}",
+  "cmc": 1,
+  "type_line": "Instant",
+  "oracle_text": "Search your library for a card, put that card into your graveyard, then shuffle.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 320,
+  "game_changer": true,
+  "prices": {
+   "usd": "19.13",
+   "usd_foil": "18.54",
+   "usd_etched": null,
+   "eur": "15.72",
+   "eur_foil": "15.78",
+   "tix": "2.82"
   }
  },
  {
@@ -3068,6 +3145,46 @@
  },
  {
   "object": "card",
+  "id": "7f273641-c5f3-48bc-b89e-3cff52d26a0b",
+  "oracle_id": "c0adbddc-b070-4c5f-afe0-0474c72a9251",
+  "name": "Gemstone Caverns",
+  "lang": "en",
+  "layout": "normal",
+  "set": "tsr",
+  "set_name": "Time Spiral Remastered",
+  "collector_number": "280",
+  "rarity": "mythic",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Legendary Land",
+  "oracle_text": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 178,
+  "game_changer": true,
+  "produced_mana": [
+   "B",
+   "C",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "62.94",
+   "usd_foil": "116.10",
+   "usd_etched": null,
+   "eur": "41.96",
+   "eur_foil": "99.51",
+   "tix": "4.83"
+  }
+ },
+ {
+  "object": "card",
   "id": "c3f9b454-97e9-4c77-b37a-e974221ae385",
   "oracle_id": "fae37e28-e137-4177-b973-fa8b4dd8f409",
   "name": "Generous Gift",
@@ -3280,6 +3397,44 @@
    "eur": "377.29",
    "eur_foil": "3441.72",
    "tix": "18.56"
+  }
+ },
+ {
+  "object": "card",
+  "id": "4069e510-f3f3-4668-9f13-3546fa9bc7c3",
+  "oracle_id": "f759d112-76db-4091-a22b-b9f19ab6fa5f",
+  "name": "Griselbrand",
+  "lang": "en",
+  "layout": "normal",
+  "set": "inr",
+  "set_name": "Innistrad Remastered",
+  "collector_number": "115",
+  "rarity": "mythic",
+  "mana_cost": "{4}{B}{B}{B}{B}",
+  "cmc": 8,
+  "type_line": "Legendary Creature — Demon",
+  "oracle_text": "Flying, lifelink\nPay 7 life: Draw seven cards.",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Flying",
+   "Lifelink"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "game_changer": true,
+  "prices": {
+   "usd": "8.37",
+   "usd_foil": "8.68",
+   "usd_etched": null,
+   "eur": "6.55",
+   "eur_foil": "7.82",
+   "tix": "0.71"
   }
  },
  {
@@ -4621,7 +4776,7 @@
    "commander": "legal"
   },
   "edhrec_rank": 120,
-  "game_changer": false,
+  "game_changer": true,
   "produced_mana": [
    "C"
   ],
@@ -4886,6 +5041,125 @@
    "eur": null,
    "eur_foil": null,
    "tix": null
+  }
+ },
+ {
+  "object": "card",
+  "id": "66024e69-ad60-4c9a-a0ca-da138d33ad80",
+  "oracle_id": "7a43bd27-fdd8-41f0-9bc4-92568f3408f1",
+  "name": "Mox Amber",
+  "lang": "en",
+  "layout": "normal",
+  "set": "dom",
+  "set_name": "Dominaria",
+  "collector_number": "224",
+  "rarity": "mythic",
+  "mana_cost": "{0}",
+  "cmc": 0,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "{T}: Add one mana of any color among legendary creatures and planeswalkers you control.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 198,
+  "game_changer": true,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "87.40",
+   "usd_foil": "189.85",
+   "usd_etched": null,
+   "eur": "65.73",
+   "eur_foil": "134.63",
+   "tix": "5.76"
+  }
+ },
+ {
+  "object": "card",
+  "id": "bf9fecfd-d122-422f-bd0a-5bf69b434dfe",
+  "oracle_id": "f3c5978a-70fa-431f-933b-b954bd0db0ea",
+  "name": "Mox Diamond",
+  "lang": "en",
+  "layout": "normal",
+  "set": "tpr",
+  "set_name": "Tempest Remastered",
+  "collector_number": "228",
+  "rarity": "mythic",
+  "mana_cost": "{0}",
+  "cmc": 0,
+  "type_line": "Artifact",
+  "oracle_text": "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add one mana of any color.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 250,
+  "game_changer": true,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": null,
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": null,
+   "eur_foil": null,
+   "tix": "11.45"
+  }
+ },
+ {
+  "object": "card",
+  "id": "56001a36-126b-4c08-af98-a6cc4d84210e",
+  "oracle_id": "de2440de-e948-4811-903c-0bbe376ff64d",
+  "name": "Mox Opal",
+  "lang": "en",
+  "layout": "normal",
+  "set": "2xm",
+  "set_name": "Double Masters",
+  "collector_number": "275",
+  "rarity": "mythic",
+  "mana_cost": "{0}",
+  "cmc": 0,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [
+   "Metalcraft"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 246,
+  "game_changer": true,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "202.59",
+   "usd_foil": "272.48",
+   "usd_etched": null,
+   "eur": "163.17",
+   "eur_foil": "237.24",
+   "tix": "12.00"
   }
  },
  {
@@ -7174,6 +7448,43 @@
  },
  {
   "object": "card",
+  "id": "0483c869-38dc-4b0b-82f3-dd08a1ab985f",
+  "oracle_id": "52b88034-bf0f-4d29-b776-40ce421f1107",
+  "name": "Sylvan Primordial",
+  "lang": "en",
+  "layout": "normal",
+  "set": "gtc",
+  "set_name": "Gatecrash",
+  "collector_number": "136",
+  "rarity": "rare",
+  "mana_cost": "{5}{G}{G}",
+  "cmc": 7,
+  "type_line": "Creature — Avatar",
+  "oracle_text": "Reach\nWhen this creature enters, for each opponent, destroy target noncreature permanent that player controls. Search your library for up to X Forest cards, where X is the number of permanents destroyed this way, put those cards onto the battlefield tapped, then shuffle.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [
+   "Reach"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "game_changer": true,
+  "prices": {
+   "usd": "4.28",
+   "usd_foil": "23.61",
+   "usd_etched": null,
+   "eur": "1.75",
+   "eur_foil": "13.89",
+   "tix": "0.02"
+  }
+ },
+ {
+  "object": "card",
   "id": "c513f51b-a0db-4c08-8acc-1e91060b93b7",
   "oracle_id": "1a85ba2b-ae10-4917-954a-7709b75a9740",
   "name": "Tainted Pact",
@@ -7198,7 +7509,7 @@
    "commander": "legal"
   },
   "edhrec_rank": 906,
-  "game_changer": false,
+  "game_changer": true,
   "prices": {
    "usd": "41.78",
    "usd_foil": "509.99",

@@ -16,7 +16,7 @@ import { identityWithin, normName } from "@/lib/cards/normalize";
 import { NON_DECK_LAYOUTS } from "@/lib/cards/rows";
 import { commanderSlug, edhrecCached, edhrecEnabled, parseCommanderPage, parseTagPage, type EdhrecCard } from "@/lib/edhrec/client";
 import { deckCombos } from "@/lib/spellbook/client";
-import { GAME_CHANGER_LIMIT, isExtraTurn, isMassLandDenial } from "./bracket";
+import { FAST_MANA_LIMIT, GAME_CHANGER_LIMIT, isExtraTurn, isFastManaGameChanger, isMassLandDenial, MASS_LAND_DENIAL_FROM } from "./bracket";
 import type { Combo } from "./combos";
 import { deckEntries } from "./entries";
 import { targetBracketOf } from "./status";
@@ -159,16 +159,20 @@ export async function synergySuggestions(db: Db, deckId: number, opts: { limit?:
     otherRows.push(...(await db.select(COLUMNS).from(cards).where(and(inArray(cards.normName, chunk), eq(cards.legalCommander, "legal")))));
   }
 
-  // The deck's bracket rules: Game Changers past the limit, mass land denial and extra turns below Bracket 4.
+  // The deck's bracket rules: Game Changers (and fast-mana ones) past the limit, extra turns below
+  // Bracket 4, mass land denial below Bracket 5.
   const bracket = targetBracketOf(v.deck.settings);
-  const gameChangers = [...v.commanders, ...v.cards.filter((c) => c.board === "main")].filter((c) => c.gameChanger).length;
-  const gcRoom = Math.max(0, GAME_CHANGER_LIMIT[bracket] - gameChangers);
+  const playing = [...v.commanders, ...v.cards.filter((c) => c.board === "main")];
+  const gcRoom = Math.max(0, GAME_CHANGER_LIMIT[bracket] - playing.filter((c) => c.gameChanger).length);
+  const fastRoom = Math.max(0, FAST_MANA_LIMIT[bracket] - playing.filter(isFastManaGameChanger).length);
   const allowed = (r: Row) => {
     const card = asInput(r);
     if (inDeck.has(r.oracleId) || isBasicLand(card) || !identityWithin(r.colorIdentity, identity)) return false;
     if ((r.layout && NON_DECK_LAYOUTS.includes(r.layout)) || /^(Token|Card|Emblem)\b/.test(r.typeLine)) return false;
     if (r.gameChanger && gcRoom <= 0) return false;
-    if (bracket < 4 && (isMassLandDenial(card) || isExtraTurn(card))) return false;
+    if (isFastManaGameChanger(r) && fastRoom <= 0) return false;
+    if (bracket < MASS_LAND_DENIAL_FROM && isMassLandDenial(card)) return false;
+    if (bracket < 4 && isExtraTurn(card)) return false;
     return true;
   };
   const { byCard } = await placements(db, { excludeDeckId: deckId });
@@ -189,10 +193,18 @@ export async function synergySuggestions(db: Db, deckId: number, opts: { limit?:
     .map(rate)
     .filter(fits)
     .sort(byScore);
-  // At most the Game Changers the bracket still has room for, in each list.
+  // At most the Game Changers (and fast-mana ones) the bracket still has room for, in each list.
   const capGc = <T extends { r: Row }>(xs: T[]) => {
     let room = gcRoom;
-    return xs.filter((x) => !x.r.gameChanger || room-- > 0);
+    let fast = fastRoom;
+    return xs.filter((x) => {
+      if (!x.r.gameChanger) return true;
+      const isFast = isFastManaGameChanger(x.r);
+      if (room <= 0 || (isFast && fast <= 0)) return false;
+      room--;
+      if (isFast) fast--;
+      return true;
+    });
   };
 
   // What each could replace: the deck's cut candidates, weakest first, one per suggestion.

@@ -93,9 +93,9 @@ describe("buildDeck", () => {
     expect(r.contested.map((c) => [c.name, c.usedIn])).toEqual([["Busy Card", ["Atraxa"]]]);
   });
 
-  it("stays inside the target bracket: Game Changer limit, no mass land denial, no extra-turn chains", () => {
+  it("stays inside the target bracket: Game Changer limits, no mass land denial, one extra turn at most", () => {
     const strong = { edhrecRank: 1, theme: 1, edhrec: { synergy: 0.5, inclusion: 0.6 } };
-    const gcs = Array.from({ length: 6 }, () => card({ ...strong, gameChanger: true }));
+    const gcs = Array.from({ length: 8 }, () => card({ ...strong, gameChanger: true }));
     const armageddon = card({ ...strong, name: "Armageddon Test", oracleText: "Destroy all lands." });
     const turns = Array.from({ length: 4 }, () => card({ ...strong, oracleText: "Take an extra turn after this one." }));
     const filler = Array.from({ length: 90 }, () => card());
@@ -105,7 +105,7 @@ describe("buildDeck", () => {
     const b3 = buildDeck({ commander, pool, targetBracket: 3, suggestUnowned: false });
     expect(gcs.filter((c) => names(b3).has(c.name))).toHaveLength(3);
     expect(names(b3).has("Armageddon Test")).toBe(false);
-    expect(turns.filter((c) => names(b3).has(c.name))).toHaveLength(2);
+    expect(turns.filter((c) => names(b3).has(c.name))).toHaveLength(1);
     expect(b3.counts.total).toBe(99);
     expect(b3.warnings.some((w) => w.includes("to stay in Bracket 3"))).toBe(true);
 
@@ -116,13 +116,29 @@ describe("buildDeck", () => {
     const b2 = buildDeck({ commander, pool, targetBracket: 2, suggestUnowned: false });
     expect(gcs.some((c) => names(b2).has(c.name))).toBe(false);
 
+    // Bracket 4: up to 6 Game Changers and any extra turns, still no mass land denial. Bracket 5: anything.
     const b4 = buildDeck({ commander, pool, targetBracket: 4, suggestUnowned: false });
-    expect(gcs.every((c) => names(b4).has(c.name))).toBe(true);
-    expect(names(b4).has("Armageddon Test")).toBe(true);
+    expect(gcs.filter((c) => names(b4).has(c.name))).toHaveLength(6);
+    expect(turns.every((c) => names(b4).has(c.name))).toBe(true);
+    expect(names(b4).has("Armageddon Test")).toBe(false);
+    const b5 = buildDeck({ commander, pool, targetBracket: 5, suggestUnowned: false });
+    expect(gcs.every((c) => names(b5).has(c.name))).toBe(true);
+    expect(names(b5).has("Armageddon Test")).toBe(true);
 
     // Locked cards stay even when they break the target.
     const locked = buildDeck({ commander, pool, targetBracket: 2, suggestUnowned: false, locked: [{ oracleId: gcs[0].oracleId, quantity: 1, acquire: null }] });
     expect(names(locked).has(gcs[0].name)).toBe(true);
+  });
+
+  it("keeps fast-mana Game Changers out of Bracket 3 and to 3 in Bracket 4", () => {
+    const strong = { edhrecRank: 1, theme: 1, edhrec: { synergy: 0.5, inclusion: 0.6 } };
+    const fast = ["Mox Opal", "Mox Diamond", "Chrome Mox", "Mana Vault"].map((name) => card({ ...strong, name, gameChanger: true }));
+    const filler = Array.from({ length: 99 }, () => card());
+    const names = (r: ReturnType<typeof buildDeck>) => new Set(r.cards.map((c) => c.name));
+    const b3 = buildDeck({ commander, pool: [...fast, ...filler], targetBracket: 3, suggestUnowned: false });
+    expect(fast.some((c) => names(b3).has(c.name))).toBe(false);
+    const b4 = buildDeck({ commander, pool: [...fast, ...filler], targetBracket: 4, suggestUnowned: false });
+    expect(fast.filter((c) => names(b4).has(c.name))).toHaveLength(3);
   });
 
   it("scores EDHREC synergy above raw popularity", () => {

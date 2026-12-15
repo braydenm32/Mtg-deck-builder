@@ -58,6 +58,8 @@ export const DECK_FIXTURE_NAMES = [
   // Plain creatures and theme cards
   "Viscera Seer", "Grizzly Bears", "Llanowar Visionary", "Blood Artist", "Zulaport Cutthroat", "Doubling Season",
   "Hardened Scales", "Craterhoof Behemoth", "Avenger of Zendikar", "Fable of the Mirror-Breaker", "Jötun Grunt",
+  // Game Changer changes of December 14, 2026 (unbanned, added, fast mana)
+  "Griselbrand", "Sylvan Primordial", "Entomb", "Mox Opal", "Mox Diamond", "Chrome Mox", "Mox Amber", "Gemstone Caverns",
   // Found by scripts/check-precons.mts
   "Stormtide Leviathan", "From the Ashes", "Scourglass", "Magus of the Moon",
 ];

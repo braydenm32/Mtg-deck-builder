@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { deckCards, decks } from "@/db/schema";
-import { GAME_CHANGER_LIMIT, isExtraTurn, isMassLandDenial } from "./bracket";
+import { FAST_MANA_LIMIT, GAME_CHANGER_LIMIT, isExtraTurn, isFastManaGameChanger, isMassLandDenial, MASS_LAND_DENIAL_FROM } from "./bracket";
 import { scoreCandidate, type Candidate } from "./build";
 import { targetBracketOf, type BuildSettings } from "./status";
 import { addDeckCard, candidatePool, commandersOf, deckEdhrec, removeDeckCard, restoreDeckCard } from "./store";
@@ -25,9 +25,14 @@ const primary = (c: Pick<Candidate, "roles">) => c.roles.find((r) => r !== "land
  * Pick swaps: free copies you own that score clearly higher than the deck's weakest cards, matched
  * job for job (ramp for ramp, removal for removal) where it can, so the deck's shape stays the same.
  * Lands are left alone (the mana base is its own question), and so is anything over the deck's
- * bracket: Game Changers past the limit, mass land denial and extra turns below Bracket 4.
+ * bracket: Game Changers (and fast-mana ones) past the limit, extra turns below Bracket 4 and mass land
+ * denial below Bracket 5.
  */
-export function pickSwaps(rows: DeckRow[], pool: Candidate[], opts: { hasEdhrec: boolean; bracket: 1 | 2 | 3 | 4 | 5; gameChangers: number; limit?: number }): Swap[] {
+export function pickSwaps(
+  rows: DeckRow[],
+  pool: Candidate[],
+  opts: { hasEdhrec: boolean; bracket: 1 | 2 | 3 | 4 | 5; gameChangers: number; fastMana?: number; limit?: number },
+): Swap[] {
   const byId = new Map(pool.map((c) => [c.oracleId, c]));
   const inDeck = new Set(rows.map((r) => r.oracleId));
   const isLand = (c: Candidate) => /\bLand\b/.test(c.typeLine.split(" // ")[0]);
@@ -39,9 +44,10 @@ export function pickSwaps(rows: DeckRow[], pool: Candidate[], opts: { hasEdhrec:
     .map((x) => ({ ...x, s: score(x.c), role: primary(x.c) }))
     .sort((a, b) => a.s - b.s);
   let gcRoom = Math.max(0, GAME_CHANGER_LIMIT[opts.bracket] - opts.gameChangers);
+  let fastRoom = Math.max(0, FAST_MANA_LIMIT[opts.bracket] - (opts.fastMana ?? 0));
   const ins = pool
     .filter((c) => c.available > 0 && !inDeck.has(c.oracleId) && !isLand(c))
-    .filter((c) => opts.bracket >= 4 || (!isMassLandDenial(c) && !isExtraTurn(c)))
+    .filter((c) => (opts.bracket >= MASS_LAND_DENIAL_FROM || !isMassLandDenial(c)) && (opts.bracket >= 4 || !isExtraTurn(c)))
     .map((c) => ({ c, s: score(c), role: primary(c) }))
     .sort((a, b) => b.s - a.s);
   const used = new Set<number>();
@@ -49,11 +55,13 @@ export function pickSwaps(rows: DeckRow[], pool: Candidate[], opts: { hasEdhrec:
   for (const x of ins) {
     if (swaps.length >= (opts.limit ?? 12)) break;
     if (x.c.gameChanger && gcRoom <= 0) continue;
+    if (isFastManaGameChanger(x.c) && fastRoom <= 0) continue;
     // Same job first; a card with no listed job can replace any other plain card.
     const out = outs.find((o) => !used.has(o.r.id) && o.role === x.role) ?? (x.role === "other" ? undefined : outs.find((o) => !used.has(o.r.id) && o.role === "other"));
     if (!out || x.s < out.s + 0.5) continue;
     used.add(out.r.id);
     if (x.c.gameChanger) gcRoom--;
+    if (isFastManaGameChanger(x.c)) fastRoom--;
     swaps.push({
       in: { oracleId: x.c.oracleId, name: x.c.name, reason: reasonOf(x.c) },
       out: { id: out.r.id, oracleId: out.r.oracleId, name: out.r.name },
@@ -95,11 +103,13 @@ export async function collectionSwaps(db: Db, deckId: number): Promise<Swap[] | 
   });
   const names = new Map(pool.map((c) => [c.oracleId, c.name]));
   const gc = new Set(pool.filter((c) => c.gameChanger).map((c) => c.oracleId));
+  const fast = new Set(pool.filter(isFastManaGameChanger).map((c) => c.oracleId));
   const gameChangers = rows.filter((r) => gc.has(r.oracleId)).length + cmdrs.filter((c) => c.gameChanger).length;
+  const fastMana = rows.filter((r) => fast.has(r.oracleId)).length;
   return pickSwaps(
     rows.map((r) => ({ ...r, name: names.get(r.oracleId) ?? "" })),
     pool,
-    { hasEdhrec: !!edh?.cards.length, bracket: targetBracketOf(deck.settings as BuildSettings), gameChangers },
+    { hasEdhrec: !!edh?.cards.length, bracket: targetBracketOf(deck.settings as BuildSettings), gameChangers, fastMana },
   );
 }
 

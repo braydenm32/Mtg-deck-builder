@@ -98,13 +98,13 @@ describe("client", () => {
     const { combos } = await deckCombos(t.db, entries, { fetchImpl: fakeFetch().impl });
     const b = estimateBracket(entries, { combos });
     expect(b.bracket).toBe(4);
-    // Thassa's Oracle + Consultation is Ruthless: early, Bracket 4.
-    expect(b.reasons.find((r) => r.code === "combo-early")!.cards.sort()).toEqual(["Demonic Consultation", "Thassa's Oracle"]);
-    // Scepter + Reversal is early by our timing, but Spellbook rates it Spicy (Bracket 3).
-    expect(b.combos.find((c) => c.id === "4821-5261")).toMatchObject({ early: true, floor: 3 });
-    expect(b.reasons.find((r) => r.code === "combo-late")!.message).toMatch(/Isochron Scepter \(Commander Spellbook rates it Bracket 3\)/);
-    // Niv-Mizzet (6) + Curiosity is a late combo.
-    expect(b.combos.find((c) => c.id === "1089-2353")).toMatchObject({ early: false, earliestTurn: 6, floor: 3 });
+    // Since December 2026 Brackets 1 to 3 allow no two-card combos, early or late, so all three are Bracket 4:
+    // Thassa's Oracle + Consultation (Ruthless), Scepter + Reversal (Spicy) and Niv-Mizzet (6) + Curiosity (late).
+    const reason = b.reasons.find((r) => r.code === "two-card-combo")!;
+    expect(reason.floor).toBe(4);
+    expect(reason.cards).toEqual(expect.arrayContaining(["Demonic Consultation", "Thassa's Oracle", "Isochron Scepter", "Dramatic Reversal"]));
+    expect(b.combos.find((c) => c.id === "4821-5261")).toMatchObject({ early: true, floor: 4 });
+    expect(b.combos.find((c) => c.id === "1089-2353")).toMatchObject({ early: false, earliestTurn: 6, floor: 4 });
   });
 
   it("retries once after a hiccup", async () => {
