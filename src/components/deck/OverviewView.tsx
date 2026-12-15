@@ -287,7 +287,7 @@ function BracketPanel({ a, target, v, salty }: { a: Analysis; target: number; v:
               </span>
               <span className="min-w-0">
                 {r.message}
-                {r.cards.length > 0 && r.code !== "combo-early" && r.code !== "combo-late" && <span className="text-muted"> ({r.cards.join(", ")})</span>}
+                {r.cards.length > 0 && r.code !== "two-card-combo" && <span className="text-muted"> ({r.cards.join(", ")})</span>}
               </span>
             </li>
           ))}
@@ -380,7 +380,8 @@ function Combos({ a }: { a: Analysis }) {
           label="In the deck"
           items={a.combos.map((c) => ({
             combo: c,
-            badge: isFound(c) && c.twoCard ? (c.early ? { tone: "danger" as const, text: `Two-card combo by turn ${c.earliestTurn}` } : { tone: "warn" as const, text: "Two-card combo" }) : undefined,
+            // Brackets 1 to 3 allow no two-card combos (danger); Spellbook calls some slow enough for Bracket 2 (warn).
+            badge: isFound(c) && c.twoCard ? { tone: c.floor === 4 ? ("danger" as const) : ("warn" as const), text: c.early ? `Two-card combo by turn ${c.earliestTurn}` : "Two-card combo" } : undefined,
           }))}
         />
       )}

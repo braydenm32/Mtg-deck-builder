@@ -10,7 +10,7 @@ describe("analyzeDeck", () => {
     expect(a.advice[0]).toMatchObject({ priority: 1, kind: "legality" });
     const bracket = a.advice.find((x) => x.kind === "bracket")!;
     expect(bracket.priority).toBe(1);
-    expect(bracket.message).toMatch(/Bracket 4.*above your target of 2/);
+    expect(bracket.message).toMatch(/Bracket 5 \(Unlimited\).*above your target of 2 \(Battlecruiser\)/);
     expect(bracket.cards).toContain("Armageddon");
     const priorities = a.advice.map((x) => x.priority);
     expect([...priorities].sort()).toEqual(priorities);
@@ -18,8 +18,10 @@ describe("analyzeDeck", () => {
 
   it("aims for Bracket 3 unless told otherwise", () => {
     const d = deck(["Kenrith, the Returned King"], ["Armageddon"], { basics: ["Plains", "Island", "Swamp", "Mountain", "Forest"] });
-    expect(analyzeDeck(d).advice.find((x) => x.kind === "bracket")?.message).toMatch(/above your target of 3 \(Upgraded\)/);
-    expect(analyzeDeck(d, { targetBracket: 4 }).advice.some((x) => x.kind === "bracket")).toBe(false);
+    expect(analyzeDeck(d).advice.find((x) => x.kind === "bracket")?.message).toMatch(/above your target of 3 \(Clash\)/);
+    // Mass land denial is only for Bracket 5 since December 2026.
+    expect(analyzeDeck(d, { targetBracket: 4 }).advice.some((x) => x.kind === "bracket")).toBe(true);
+    expect(analyzeDeck(d, { targetBracket: 5 }).advice.some((x) => x.kind === "bracket")).toBe(false);
     expect(analyzeDeck(d, { targetBracket: null }).advice.some((x) => x.kind === "bracket")).toBe(false);
     const clean = deck(["Kenrith, the Returned King"], ["Sol Ring"], { basics: ["Plains", "Island", "Swamp", "Mountain", "Forest"] });
     expect(analyzeDeck(clean).advice.some((x) => x.kind === "bracket")).toBe(false);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { safeEqual } from "@/lib/auth";
 import { newSets, releasedSince, scryfallSets } from "@/lib/cards/new-sets";
+import { checkFormatLists } from "@/lib/cards/format-lists";
 import { cardDataState, needsRefresh, refreshCardData } from "@/lib/cards/refresh";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,10 @@ export const maxDuration = 300;
  * (23:00, 01:00, 03:00 UTC; Hobby runs each within its hour), so a download that needs more than one
  * run carries on and finishes the same night; the later calls cost one small request otherwise. Let
  * through the lock like the price check (see /api/cron/prices).
+ *
+ * It also checks the Commander banned list and Game Changers every day (src/lib/cards/format-lists.ts),
+ * a few small requests, so a change Wizards announces shows up the next morning rather than with the
+ * weekly download.
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
@@ -25,13 +30,18 @@ export async function GET(req: Request) {
   const state = await cardDataState(db);
   if (!state.lastSync) return NextResponse.json({ skipped: "No card data yet: the first download starts from Today." });
   const lastSync = state.lastSync;
+  const lists = await checkFormatLists(db).catch((e) => {
+    console.error("[cards] banned list and Game Changer check failed:", e);
+    return { error: String(e instanceof Error ? e.message : e) };
+  });
+  const formatLists = "changed" in lists ? { formatLists: lists.changed.map((c) => c.name) } : {};
   const sets = await scryfallSets()
     .then(async (list) => ({ added: await newSets(db, list), released: releasedSince(list, lastSync) }))
     .catch((e) => {
       console.error("[cards] set check failed:", e);
       return { added: [], released: [] };
     });
-  if (!sets.added.length && !sets.released.length && !needsRefresh(state)) return NextResponse.json({ skipped: "Up to date." });
+  if (!sets.added.length && !sets.released.length && !needsRefresh(state)) return NextResponse.json({ skipped: "Up to date.", ...formatLists });
   const result = await refreshCardData(db);
-  return NextResponse.json({ newSets: sets.added.map((s) => s.name), released: sets.released.map((s) => s.name), ...result });
+  return NextResponse.json({ newSets: sets.added.map((s) => s.name), released: sets.released.map((s) => s.name), ...formatLists, ...result });
 }

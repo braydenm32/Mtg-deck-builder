@@ -139,7 +139,7 @@ describe("Rule 0 card", () => {
     expect(r.lines[0]).toEqual({ label: "Commander", value: "Korvold, Fae-Cursed King" });
     expect(r.lines.find((l) => l.label === "Game Changers")?.value).toBe("None");
     expect(r.text.split("\n")[0]).toBe("Rule 0: Korvold");
-    expect(r.text).toContain("Bracket: 2 (Core)");
+    expect(r.text).toContain("Bracket: 2 (Battlecruiser)");
     // Your own "Wincon" tag shows what the deck wins with.
     const [row] = await db.select().from(cards).where(eq(cards.oracleId, BOLT.oracle_id!));
     const tagged = { ...v, cards: v.cards.map((c) => (c.oracleId === row.oracleId ? { ...c, tags: ["Wincon"] } : c)) };

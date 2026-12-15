@@ -7,8 +7,9 @@
  * 2. Owned cards first. Fill the role targets (ramp, card draw, removal, wipes) from your
  *    collection, then the rest of the nonland slots with your best-scoring cards, then lands.
  * 3. Only when your collection can't fill a slot or a role does it suggest a card to buy or proxy.
- * 4. With a target bracket, it stays inside that bracket's card rules: the Game Changer limit, no mass
- *    land denial at Bracket 3 or lower, and no chain of extra turns (at most 2, none at Bracket 1).
+ * 4. With a target bracket, it stays inside that bracket's card rules (see bracket.ts): the Game Changer
+ *    limits (fast-mana ones too), no mass land denial below Bracket 5, and at most one extra-turn card
+ *    below Bracket 4.
  *    Cards you lock are kept even when they break the target; the deck page then warns.
  * 5. Separately, it lists upgrades (strong cards you don't own) and contested cards (cards you
  *    own that this deck wants but another deck is using).
@@ -18,7 +19,7 @@
  */
 
 import { FITS, type Strength } from "@/lib/aesthetic/settings";
-import { GAME_CHANGER_LIMIT, isExtraTurn, isMassLandDenial, type Bracket } from "./bracket";
+import { EXTRA_TURN_LIMIT, FAST_MANA_LIMIT, GAME_CHANGER_LIMIT, isExtraTurn, isFastManaGameChanger, isMassLandDenial, MASS_LAND_DENIAL_FROM, type Bracket } from "./bracket";
 
 export type Role = "land" | "ramp" | "draw" | "removal" | "wipe" | "tutor" | "counter" | "protection" | "recursion";
 
@@ -85,9 +86,6 @@ export function lookFitOf(c: Pick<Candidate, "look" | "owned">): number {
   if (!c.look) return 0;
   return c.owned > 0 ? c.look.have : c.look.any;
 }
-
-/** Extra-turn cards allowed per bracket. The rules say "a few, never chained"; 3 or more counts as chaining. */
-export const EXTRA_TURN_LIMIT: Record<Bracket, number> = { 1: 0, 2: 2, 3: 2, 4: Infinity, 5: Infinity };
 
 export type BuiltCard = {
   oracleId: string;
@@ -211,19 +209,19 @@ export function buildDeck(input: BuildInput): BuildResult {
 
   // Bracket rules: what the target allows, and how much of it the deck already uses.
   const tb = input.targetBracket;
-  const limits = tb ? { gc: GAME_CHANGER_LIMIT[tb], extra: EXTRA_TURN_LIMIT[tb], mld: tb >= 4 } : undefined;
-  const flags = new Map<string, { gc: boolean; extra: boolean; mld: boolean }>();
+  const limits = tb ? { gc: GAME_CHANGER_LIMIT[tb], fast: FAST_MANA_LIMIT[tb], extra: EXTRA_TURN_LIMIT[tb], mld: tb >= MASS_LAND_DENIAL_FROM } : undefined;
+  const flags = new Map<string, { gc: boolean; fast: boolean; extra: boolean; mld: boolean }>();
   const flagsOf = (c: Candidate) => {
     let f = flags.get(c.oracleId);
-    if (!f) flags.set(c.oracleId, (f = { gc: !!c.gameChanger, extra: isExtraTurn(c), mld: isMassLandDenial(c) }));
+    if (!f) flags.set(c.oracleId, (f = { gc: !!c.gameChanger, fast: isFastManaGameChanger(c), extra: isExtraTurn(c), mld: isMassLandDenial(c) }));
     return f;
   };
-  const used = { gc: input.commander.gameChangers ?? 0, extra: 0 };
+  const used = { gc: input.commander.gameChangers ?? 0, fast: 0, extra: 0 };
   const skipped = new Set<string>();
   const allowed = (c: Candidate) => {
     if (!limits) return true;
     const f = flagsOf(c);
-    const ok = (!f.mld || limits.mld) && (!f.gc || used.gc < limits.gc) && (!f.extra || used.extra < limits.extra);
+    const ok = (!f.mld || limits.mld) && (!f.gc || used.gc < limits.gc) && (!f.fast || used.fast < limits.fast) && (!f.extra || used.extra < limits.extra);
     if (!ok) skipped.add(c.name);
     return ok;
   };
@@ -234,6 +232,7 @@ export function buildDeck(input: BuildInput): BuildResult {
     if (limits) {
       const f = flagsOf(c);
       if (f.gc) used.gc += 1;
+      if (f.fast) used.fast += 1;
       if (f.extra) used.extra += 1;
     }
     const role = primaryRole(c);
