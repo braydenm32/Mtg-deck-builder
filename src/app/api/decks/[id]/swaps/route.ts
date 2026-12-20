@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { applySwap, collectionSwaps, undoSwap } from "@/lib/deck/swaps";
+import { errorResponse, NotFoundError } from "@/lib/errors";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,11 @@ const body = z.union([
   z.object({ undo: z.object({ removed: removedRow, inOracleId: z.string().min(1) }) }),
 ]);
 
-/** POST { outId, inOracleId } makes a swap -> { removed }; POST { undo: { removed, inOracleId } } takes it back. */
+/**
+ * POST { outId, inOracleId } makes a swap -> { removed, added } (the device's outbox sends it, and undoes
+ * it from that answer); POST { undo: { removed, inOracleId } } takes it back (pages from before the outbox).
+ * 404 when the card to take out isn't in the deck; a fault on the server is a 500, which the outbox retries.
+ */
 export async function POST(req: Request, { params }: Params) {
   const id = await deckId(params);
   const parsed = body.safeParse(await req.json().catch(() => null));
@@ -34,6 +39,11 @@ export async function POST(req: Request, { params }: Params) {
     await undoSwap(db, id, parsed.data.undo.removed as never, parsed.data.undo.inOracleId);
     return NextResponse.json({ ok: true });
   }
-  const removed = await applySwap(db, id, parsed.data.outId, parsed.data.inOracleId).catch(() => undefined);
-  return removed ? NextResponse.json({ removed }) : NextResponse.json({ error: "That card isn't in the deck any more" }, { status: 409 });
+  try {
+    const done = await applySwap(db, id, parsed.data.outId, parsed.data.inOracleId);
+    if (!done) throw new NotFoundError("That card isn't in the deck any more");
+    return NextResponse.json(done);
+  } catch (err) {
+    return errorResponse(err);
+  }
 }

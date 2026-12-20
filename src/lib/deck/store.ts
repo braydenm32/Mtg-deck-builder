@@ -418,7 +418,8 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
     addedBy: "builder",
     score: c.score,
     synergy: synergyOf.get(c.oracleId) ?? null,
-    reason: c.replaces ? `${c.reason}${c.reason ? " · " : ""}Would replace ${c.replaces}` : c.reason,
+    // Which card it would replace is worked out on the page, job for job (src/lib/deck/upgrade-pairs.ts).
+    reason: c.reason,
   }));
 
   // One batch (a single round trip, all or nothing) rather than a transaction of one trip per statement.

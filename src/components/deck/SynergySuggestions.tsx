@@ -45,7 +45,7 @@ export function SynergySuggestions({ deckId, pv }: { deckId: number; pv: PriceVi
         <h2 id="fits-h" className="text-lg font-semibold">
           Cards that would fit
         </h2>
-        <p className="text-sm text-muted">Picked for the deck’s mechanics, inside its target bracket. Adding one locks it in.</p>
+        <p className="text-sm text-muted">Picked for the deck’s mechanics, inside its target bracket. Swap puts one in for the card it could replace; Add locks it in on top.</p>
       </div>
       {state === "looking" && (
         <div className="space-y-2" aria-label="Looking for cards">
@@ -161,7 +161,7 @@ function Row({ s, deckId, pv, onAdded }: { s: SynergySuggestion; deckId: number;
           </span>
         )}
       </span>
-      <DeckAddButtons deckId={deckId} oracleId={s.oracleId} name={s.name} onAdded={(board) => board === "main" && onAdded(s.oracleId)} />
+      <DeckAddButtons deckId={deckId} oracleId={s.oracleId} name={s.name} onAdded={(board) => board === "main" && onAdded(s.oracleId)} swapFor={s.replaces?.row} />
     </li>
   );
 }

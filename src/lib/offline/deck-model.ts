@@ -162,7 +162,7 @@ export function applyDeckEdits(
   // The cards you cut, which rebuilds leave out (the deck's settings, as the server keeps them).
   let settings = base.deck.settings;
   const gone = new Map<number, DeviceRow>();
-  for (const e of edits) {
+  for (const e of edits.flatMap(halves)) {
     if (e.deckId !== base.deck.id) continue;
     if (e.kind === "remove") {
       // Undoing an add: the row may still be the one the device drew for it (its id is the add's key).
@@ -222,6 +222,19 @@ export function applyDeckEdits(
     }
   }
   return { ...base, deck: settings === base.deck.settings ? base.deck : { ...base.deck, settings }, cards: rows, ...totals(base, rows) };
+}
+
+/**
+ * A swap as the server makes it (applySwap in src/lib/deck/swaps.ts): the old row removed (and cut),
+ * then the new card added. The add keeps the swap's key, so the row drawn for it can be undone.
+ */
+function halves(e: DeckEdit): DeckEdit[] {
+  if (e.kind !== "swap") return [e];
+  const base = { key: e.key, at: e.at, deckId: e.deckId };
+  return [
+    { ...base, kind: "remove", rowId: e.outRowId, card: e.out },
+    { ...base, kind: "add", oracleId: e.oracleId, name: e.name, board: "main" },
+  ];
 }
 
 /** Progress and cost to finish, as deckView() adds them up. */

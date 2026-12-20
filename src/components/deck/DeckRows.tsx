@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { DeckRow } from "@/app/decks/[id]/data";
 import type { PriceView } from "@/lib/money";
 import { cardRoles } from "@/lib/deck/roles";
+import { withoutReplace, type UpgradePair } from "@/lib/deck/upgrade-pairs";
 import { PendingRow } from "../offline/PendingRow";
 import { Badge, ManaCost, money } from "../ui";
 import { DeckAddButtons, DeckRowActions, type RowPicture } from "./DeckRowActions";
@@ -56,7 +57,8 @@ function FreeAt({ c }: { c: DeckRow }) {
  * `prices` shows each card's cheapest price; `thumbs` adds a small card image (the Upgrades tab);
  * `art` adds the card's own picture (the exact printing the deck shows) on the left, which opens large;
  * `chip={false}` leaves out the state when the section heading already says it; `columns` lays long
- * lists out in two columns on a wide laptop.
+ * lists out in two columns on a wide laptop. `pairs` (Upgrades) names the deck card each suggestion
+ * would replace, with a one-tap Swap.
  */
 export function DeckRows({
   deckId,
@@ -66,6 +68,7 @@ export function DeckRows({
   art = false,
   chip = true,
   columns = false,
+  pairs,
 }: {
   deckId: number;
   rows: DeckRow[];
@@ -74,6 +77,7 @@ export function DeckRows({
   art?: boolean;
   chip?: boolean;
   columns?: boolean;
+  pairs?: ReadonlyMap<number, UpgradePair>;
 }) {
   const deckTags = [...new Set(rows.flatMap((r) => r.tags ?? []))].sort((a, b) => a.localeCompare(b));
   return (
@@ -83,7 +87,10 @@ export function DeckRows({
       {rows.map((c) => {
         const price = prices && c.priceUsd != null ? money(c.priceUsd, prices) : null;
         const suggestion = c.board === "upgrade" || c.board === "wanted";
-        const why = c.reason && !c.basic && c.reason !== "Basic land" ? c.reason : null;
+        const pair = suggestion ? pairs?.get(c.id) : undefined;
+        // An older rebuild wrote "Would replace …" into a suggestion's reason; the pair says it now.
+        const reason = suggestion ? withoutReplace(c.reason ?? "") : c.reason;
+        const why = reason && !c.basic && reason !== "Basic land" ? reason : null;
         // A deck row opens its sheet when tapped; a suggestion links to the card page when you own it.
         const sheet = !c.basic && !suggestion;
         const link = suggestion && c.owned > 0;
@@ -126,8 +133,13 @@ export function DeckRows({
                   )}
                 </span>
               )}
-              {/* On Upgrades the reason gets its own lines, so "Would replace …" at its end stays visible. */}
-              {why && thumbs && <span className="mt-0.5 line-clamp-2 text-xs text-muted">{why}</span>}
+              {/* On Upgrades the reason gets its own line, and the card it would replace the next. */}
+              {why && thumbs && <span className={`mt-0.5 text-xs text-muted ${pair ? "line-clamp-1" : "line-clamp-2"}`}>{why}</span>}
+              {pair && (
+                <span className="mt-0.5 line-clamp-2 text-xs text-muted">
+                  Would replace <span className="text-foreground">{pair.out.name}</span> · {pair.why}
+                </span>
+              )}
             </span>
             {/* With a thumbnail the cost is on the card, so a phone leaves it out to give the name room. */}
             <span className={`shrink-0 ${thumbs ? "hidden min-[600px]:inline" : ""}`}>
@@ -166,7 +178,7 @@ export function DeckRows({
               ) : (
                 <>
                   {text}
-                  {suggestion ? <DeckAddButtons deckId={deckId} oracleId={c.oracleId} name={c.name} /> : <span className="w-1" />}
+                  {suggestion ? <DeckAddButtons deckId={deckId} oracleId={c.oracleId} name={c.name} swapFor={pair?.out} /> : <span className="w-1" />}
                 </>
               )}
             </li>
