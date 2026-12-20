@@ -4,7 +4,7 @@ import { money } from "@/components/ui";
 import type { PriceView } from "@/lib/money";
 import { BuyMissing } from "./BuyMissing";
 import { DeckToast } from "./DeckRowActions";
-import { DeckRows, RowGroup } from "./DeckRows";
+import { DeckRows, RowGroup, type RowNote } from "./DeckRows";
 import { OPEN_LABEL, OPEN_ORDER, type OpenState } from "./slots";
 
 const HELP: Record<OpenState, string> = {
@@ -25,9 +25,10 @@ function buyLines(rows: LoadedDeck["cards"]) {
 /**
  * The deck's Missing tab: the open slots in the 100, owned first. Free copies you
  * have, then shared cards, then cards in your other decks, then what you'd buy or proxy, with the
- * cost to finish (R13) when prices are on.
+ * cost to finish (R13) when prices are on. `reprints` marks a card to buy with a new printing due or
+ * just out (src/lib/collection/reprints.ts), as the want list does; the device draws the tab without.
  */
-export function MissingView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
+export function MissingView({ v, pv, reprints }: { v: LoadedDeck; pv: PriceView; reprints?: ReadonlyMap<string, RowNote> }) {
   // The commander's own copy first, then the 99.
   const open = [...v.commanderSlots, ...v.cards.filter((c) => c.board === "main")].filter((c) => c.state !== "placed");
   const wanted = v.cards.filter((c) => c.board === "wanted").length;
@@ -97,6 +98,7 @@ export function MissingView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
               prices={state === "not-owned" ? pv : undefined}
               chip={state !== "free" && state !== "shared"}
               columns
+              notes={state === "not-owned" ? reprints : undefined}
             />
           </RowGroup>
         );
