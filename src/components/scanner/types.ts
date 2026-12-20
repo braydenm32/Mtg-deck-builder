@@ -28,6 +28,12 @@ export interface ScanSettings {
   mode?: "add" | "owned";
   /** With cards you own: "look" (look each one up), "move" (to `location`) or "deck:<id>" (pull it into that deck). */
   owned?: string;
+  /**
+   * Ask which printing it is when a card has a promo or The List copy that looks the same apart from a
+   * small stamp or mark (nothing the camera reads tells them apart). Off (the default): the regular
+   * printing is added, as it always was, so scanning doesn't stop for about one modern card in ten.
+   */
+  askTwins?: boolean;
   /** Show "Scan a binder page" (several cards from one photo; components/scanner/PageScan.tsx). Off until tested on real binders. */
   pages?: boolean;
 }

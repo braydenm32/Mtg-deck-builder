@@ -733,8 +733,11 @@ export function Scanner({
           say(`Card ${ctx.pile ?? ""} needs a check. Carry on, and check it when you're done.`.replace("Card  ", "A card "), "danger");
         } else if (!settingsOpen) setReviewOpen(true);
       };
+      // A card whose promo or List copy looks the same: the regular printing (picked first) goes in,
+      // unless Scan settings say to ask. Any other doubt about the printing always asks.
+      const lookAlike = scan.status === "uncertain" && (scan.ask === "list" || scan.ask === "promo") && !settings.askTwins;
       // "matched" already implies the card's language is known (scan.lang).
-      if (settings.autoAdd && scan.status === "matched" && best && choice?.sure && scan.lang) {
+      if (settings.autoAdd && (scan.status === "matched" || lookAlike) && best && choice?.sure && scan.lang) {
         // A rising pair when a deck or the want list is waiting for it (a lookup in a map: no wait).
         if (settings.sound) sound(cueFor(cuesRef.current, best.oracleId, target.kind === "deck" ? target.deckId : undefined) ? "wanted" : "added");
         const which = ctx.pile ? `card ${ctx.pile}, ` : "";
@@ -756,7 +759,7 @@ export function Scanner({
       }
       await queue();
     },
-    [addEntry, job, judgeFoil, say, settings.autoAdd, settings.finish, settings.sound, settings.tower, settingsOpen, target, undoable],
+    [addEntry, job, judgeFoil, say, settings.askTwins, settings.autoAdd, settings.finish, settings.sound, settings.tower, settingsOpen, target, undoable],
   );
 
   const runScan = useCallback(
@@ -1727,6 +1730,18 @@ export function Scanner({
             <span className="text-sm">
               <span className="block font-medium">{job ? "Go ahead with sure matches" : "Add sure matches straight away"}</span>
               <span className="block text-muted">{job ? "Each one says what it did, with Undo." : "Each one says it saved, with Undo."} Unsure ones always ask.</span>
+            </span>
+          </label>
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
+              checked={!!settings.askTwins}
+              onChange={(e) => setSettings((s) => ({ ...s, askTwins: e.target.checked }))}
+            />
+            <span className="text-sm">
+              <span className="block font-medium">Ask about promo and List copies</span>
+              <span className="block text-muted">Some cards have a promo or List copy that looks the same apart from a small stamp. Off, the regular printing goes in.</span>
             </span>
           </label>
           <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3">
