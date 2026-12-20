@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { wants } from "@/db/schema";
 
@@ -142,4 +142,27 @@ export async function removeWant(db: Db, oracleId: string) {
     .where(eq(wants.oracleId, oracleId))
     .returning();
   return row;
+}
+
+/**
+ * Want one copy each of several cards (a set's missing cards). Cards already on the list stay as
+ * they are. Returns the cards it added, for Undo (removeWants).
+ */
+export async function addWants(db: Db, oracleIds: string[], now = new Date()): Promise<string[]> {
+  const ids = [...new Set(oracleIds)];
+  const added: string[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const rows = await db
+      .insert(wants)
+      .values(ids.slice(i, i + 200).map((oracleId) => ({ oracleId, quantity: 1, addedAt: now.toISOString() })))
+      .onConflictDoNothing()
+      .returning({ oracleId: wants.oracleId });
+    added.push(...rows.map((r) => r.oracleId));
+  }
+  return added;
+}
+
+/** Take several cards off the want list (Undo of addWants). */
+export async function removeWants(db: Db, oracleIds: string[]) {
+  for (let i = 0; i < oracleIds.length; i += 400) await db.delete(wants).where(inArray(wants.oracleId, oracleIds.slice(i, i + 400)));
 }

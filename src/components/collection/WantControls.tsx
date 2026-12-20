@@ -143,3 +143,26 @@ export function WantRemove({
     </button>
   );
 }
+
+/** Want each of these cards (a set's cards you don't own), with Undo. */
+export function WantAll({ oracleIds, label }: { oracleIds: string[]; label: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function want() {
+    setBusy(true);
+    const res = await post("POST", { oracleIds });
+    setBusy(false);
+    if (!res?.ok) return showDeckToast({ message: "That didn’t save. Adding needs a connection.", error: true });
+    const { added } = (await res.json()) as { added: string[] };
+    showDeckToast({
+      message: added.length === 0 ? "They’re all on your want list already." : `Added ${added.length === 1 ? "1 card" : `${added.length} cards`} to your want list`,
+      undo: added.length ? async () => (await post("DELETE", { oracleIds: added })) ?? false : undefined,
+    });
+    router.refresh();
+  }
+  return (
+    <button type="button" className="inline-flex min-h-11 items-center text-sm font-medium text-accent disabled:opacity-50" disabled={busy} onClick={() => void want()}>
+      {busy ? "Adding…" : label}
+    </button>
+  );
+}
