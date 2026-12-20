@@ -33,8 +33,9 @@ export function OutboxRunner() {
       startRedraw(() => router.refresh());
       const sw = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
       if (!sw) return;
-      // The deck's saved pages, and the device's copy of the deck (src/lib/offline/deck-snapshot.ts).
-      sw.postMessage({ type: "stale", paths: ["/", "/decks", ...decks.flatMap((id) => [`/decks/${id}`, `/decks/${id}/*`, `/api/decks/${id}/snapshot`])] });
+      // The deck's saved pages, and the device's copy of the deck (src/lib/offline/deck-snapshot.ts);
+      // "/decks/games": the all-decks game log, for a game sent from the outbox.
+      sw.postMessage({ type: "stale", paths: ["/", "/decks", "/decks/games", ...decks.flatMap((id) => [`/decks/${id}`, `/decks/${id}/*`, `/api/decks/${id}/snapshot`])] });
       window.clearTimeout(resave);
       resave = window.setTimeout(() => navigator.serviceWorker.controller?.postMessage({ type: "warm" }), RESAVE_MS);
     };
