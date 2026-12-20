@@ -10,6 +10,7 @@ import { colorString, identityWithin, normName } from "@/lib/cards/normalize";
 import { NON_DECK_LAYOUTS } from "@/lib/cards/rows";
 import { commanderData, edhrecEnabled, type EdhrecCard } from "@/lib/edhrec/client";
 import { buildDeck, isBasicLand, type BuildResult, type Candidate, type Role } from "./build";
+import { fillAnyNumber } from "./any-number";
 import { parseDecklist } from "./decklist";
 import { deckEntries } from "./entries";
 import { prefetchDeckCombos } from "@/lib/spellbook/client";
@@ -369,6 +370,8 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
     const lands = landsFor(result, pool);
     if (Math.abs(lands - result.counts.lands) > 1) result = build(lands);
   }
+  // A theme card a deck can run any number of (Relentless Rats) gets all your free copies.
+  result = fillAnyNumber(result, pool);
 
   const synergyOf = new Map(pool.map((c) => [c.oracleId, c.edhrec?.synergy ?? null]));
   const deckOracleId = (id: string) => (id.startsWith("basic:") ? (basicIds.get(id.slice(6)) ?? id) : id);
