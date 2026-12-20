@@ -72,11 +72,15 @@ async function currentRows(db: Db, deckId: number): Promise<SnapshotRow[]> {
 
 /**
  * Keep the deck's current version if it changed since the last one. Pass `rows` when the caller
- * already has them (the deck page does); otherwise they're read. Returns the version's id.
+ * already has them (the deck page does); otherwise they're read. Returns the version's id, or
+ * undefined when the main deck is empty and nothing was kept.
  */
 export async function recordVersion(db: Db, deckId: number, reason: Reason = "changes", opts: { rows?: readonly RowLike[]; now?: Date } = {}): Promise<number | undefined> {
   const now = opts.now ?? new Date();
   const rows = opts.rows ? snapshotRows(opts.rows) : await currentRows(db, deckId);
+  // An empty main deck (a new deck before its first build) is nothing to go back to. Before a
+  // restore it's still kept, so the restore can be undone.
+  if (reason !== "before-restore" && !rows.some((r) => r.board === "main")) return undefined;
   const hash = rowsHash(rows);
   const [latest, previous] = await db
     .select({ id: deckSnapshots.id, at: deckSnapshots.at, reason: deckSnapshots.reason, hash: deckSnapshots.hash })
