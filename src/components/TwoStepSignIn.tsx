@@ -68,7 +68,7 @@ export function TwoStepSignIn({ on, wrongTries = 0, authSecret = true }: { on: b
       {wrongTries > 0 && (
         <p className="text-sm">
           {wrongTries.toLocaleString("en-AU")} wrong password {wrongTries === 1 ? "try" : "tries"} this week.
-          {!on && <span className="text-muted"> If that wasn&rsquo;t you, turn two-step sign-in on, so a guessed password isn&rsquo;t enough.</span>}
+          {!on && <span className="text-muted"> If that wasn&rsquo;t you, turn two-step sign-in on.</span>}
         </p>
       )}
       {on ? (

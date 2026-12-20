@@ -2,7 +2,7 @@ import Image from "next/image";
 import { after } from "next/server";
 import Link from "next/link";
 import { getDb } from "@/db/client";
-import { backupAge, backupDue, lastBackup } from "@/lib/backup";
+import { backupDays, backupDue, lastBackup } from "@/lib/backup";
 import { CardDataDownload } from "@/components/CardDataDownload";
 import { cardDataState, needsRefresh, refreshCardData, type CardDataState } from "@/lib/cards/refresh";
 import { DeckToast } from "@/components/deck/DeckRowActions";
@@ -187,8 +187,8 @@ export default async function Today() {
         key="backup"
         chip="↓"
         tone="plain"
-        title={backup ? `Last backup was ${backupAge(backup.at, now)}` : "No backup yet"}
-        detail="This app is the only copy of your collection and decks"
+        title={backup ? `No backup for ${backupDays(backup.at, now)} days` : "No backup yet"}
+        detail="Keep a copy somewhere safe"
         action={{ label: "Back up", href: "/settings#data" }}
       />,
     );
