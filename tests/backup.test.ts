@@ -122,6 +122,21 @@ describe("backup and restore", () => {
     expect((await b.db.select().from(cards).where(sql`${cards.custom} = 1`)).map((c) => c.name)).toEqual(["My Card"]);
   });
 
+  it("brings back a deck's read-only link only if it's still on here", async () => {
+    const { deck } = await fillEverything(a.db);
+    await a.db.update(schema.decks).set({ shareToken: "aaaaaaaaaaaaaaaaaaaaaa" }).where(sql`id = ${deck.id}`);
+    const parsed = parseBackup(JSON.stringify(await makeBackup(a.db)));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const token = async () => (await a.db.select({ t: schema.decks.shareToken }).from(schema.decks).where(sql`id = ${deck.id}`))[0]?.t;
+    // Still shared: the link keeps working.
+    expect((await restoreBackup(a.db, parsed.backup, { online: false })).ok).toBe(true);
+    expect(await token()).toBe("aaaaaaaaaaaaaaaaaaaaaa");
+    // Turned off since the backup: it stays off.
+    await a.db.update(schema.decks).set({ shareToken: null }).where(sql`id = ${deck.id}`);
+    expect((await restoreBackup(a.db, parsed.backup, { online: false })).ok).toBe(true);
+    expect(await token()).toBeNull();
+  });
+
   it("brings back deck history, vibes and the value history, replacing what's there", async () => {
     const { deck } = await fillEverything(a.db);
     const parsed = parseBackup(JSON.stringify(await makeBackup(a.db)));
