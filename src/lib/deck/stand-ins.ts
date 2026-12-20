@@ -65,7 +65,10 @@ export function pickStandIns<M extends StandInCard, C extends StandInCard>(missi
         (kind(c) === kind(m) ? 0.5 : 0) -
         0.25 * Math.abs((c.cmc ?? 0) - (m.cmc ?? 0)) -
         (c.edhrecRank ? Math.log10(c.edhrecRank) / 10 : 0.5);
-      const why = shared.length ? label(shared[0]) : ROLE_LABELS[(sameJob ? mJobs[0] : mJobs.find((j) => cJobs.includes(j)))!].toLowerCase();
+      // The job in the app's own words when there is one; the tagger's names ("removal-permanent",
+      // "tutor-card") read as jargon, so a tag names the reason only for a card with no counted job.
+      const job = sameJob ? mJobs[0] : mJobs.find((j) => cJobs.includes(j));
+      const why = job ? ROLE_LABELS[job].toLowerCase() : label(shared[0]);
       scored.push({ m, c, score, why });
     }
   }

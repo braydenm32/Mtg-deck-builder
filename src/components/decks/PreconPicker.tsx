@@ -77,7 +77,7 @@ export function PreconPicker({ places }: { places: Place[] }) {
       {best && (
         <p className="text-sm text-muted">
           Of the newest precons,{" "}
-          <button type="button" className="inline-flex min-h-11 items-center font-medium text-accent" onClick={() => setPick(best.precon)}>
+          <button type="button" className="-my-3 inline-flex min-h-11 items-center font-medium text-accent" onClick={() => setPick(best.precon)}>
             {best.precon.name}
           </button>{" "}
           adds the most to your collection: {best.added} cards you don’t have.

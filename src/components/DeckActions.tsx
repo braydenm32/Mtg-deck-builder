@@ -216,7 +216,7 @@ export function DeckActions({
             {rebuilt && (
               <>
                 {" "}
-                <Link href={`/decks/${deckId}/history`} className="inline-flex min-h-11 items-center font-medium text-accent">
+                <Link href={`/decks/${deckId}/history`} className="-my-3 inline-flex min-h-11 items-center font-medium text-accent">
                   See changes
                 </Link>
               </>

@@ -26,6 +26,9 @@ const PREFIX = "precon-cards:";
 const BASE = "https://mtgjson.com/api/v5";
 
 /** A precon's card names (the commander's too), once each. */
+/** A Collector's Edition has its precon's cards (foil and in other frames): "KlingonFuryCollectorSEdition_TRC" → "KlingonFury_TRC". */
+export const sameCardsAs = (fileName: string) => fileName.replace(/CollectorSEdition(?=_)/, "");
+
 export function preconNames(d: Pick<MtgjsonDeck, "commander" | "mainBoard">): string[] {
   return [...new Set([...(d.commander ?? []), ...d.mainBoard].map((c) => c.name))];
 }
@@ -51,7 +54,9 @@ export async function keepPreconCards(db: Db, fileName: string, fetcher: Fetcher
  * which of their cards you own, and which your decks have open slots for.
  */
 export async function preconsOwned(db: Db, list: readonly PreconSummary[], opts: { fetcher?: Fetcher; fetchMissing?: boolean } = {}): Promise<Record<string, PreconOwned>> {
-  const newest = list.filter((p) => /^[A-Za-z0-9_]+$/.test(p.fileName)).slice(0, NEWEST);
+  // Each card list once: a Collector's Edition is worked out as its precon and shares its numbers.
+  const files = [...new Set(list.map((p) => sameCardsAs(p.fileName)))];
+  const newest = files.filter((f) => /^[A-Za-z0-9_]+$/.test(f)).slice(0, NEWEST).map((fileName) => ({ fileName }));
   if (!newest.length) return {};
   const kept = await readMetas(db, newest.map((p) => PREFIX + p.fileName));
   const missing = newest.filter((p) => !kept.has(PREFIX + p.fileName)).slice(0, FETCH_PER_VISIT);
@@ -90,5 +95,6 @@ export async function preconsOwned(db: Db, list: readonly PreconSummary[], opts:
       (n) => lacking.has(idOf(n) ?? ""),
     );
   }
+  for (const p of list) if (!out[p.fileName] && out[sameCardsAs(p.fileName)]) out[p.fileName] = out[sameCardsAs(p.fileName)];
   return out;
 }

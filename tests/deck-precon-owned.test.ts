@@ -46,4 +46,12 @@ describe("what a precon adds to your collection", () => {
     expect(addsMost(LIST, owned)).toEqual({ precon: LIST[0], added: 2 });
     expect(addsMost(LIST.slice(1), owned)).toBeUndefined();
   });
+
+  it("gives a Collector's Edition its precon's numbers, without fetching its list again", async () => {
+    const collector: PreconSummary = { fileName: "GraveyardCollectorSEdition_C99", name: "Graveyard Collector's Edition", code: "C99", releaseDate: "2099-01-01" };
+    const asked: string[] = [];
+    const owned = await preconsOwned(db, [collector, ...LIST], { fetcher: async (url) => (asked.push(url), fetcher(url)) });
+    expect(owned.GraveyardCollectorSEdition_C99).toEqual(owned.Graveyard_C99);
+    expect(asked).toEqual([]);
+  });
 });

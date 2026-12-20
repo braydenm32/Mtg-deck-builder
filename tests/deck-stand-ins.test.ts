@@ -20,7 +20,8 @@ describe("stand-ins for missing cards", () => {
     const rift = c("Cyclonic Rift", ["mass-bounce", "bounce"]);
     const picked = pickStandIns([rift], [c("Lightning Bolt", ["removal"]), c("Evacuation", ["mass-bounce", "bounce"]), c("Aetherize", ["mass-bounce"])], SIZES);
     // Both bounce every creature, as an overloaded Rift does; Aetherize is closer in cost. Bolt only shares "removal".
-    expect(names(picked)).toEqual([["Cyclonic Rift", "Aetherize", "mass bounce"]]);
+    // The reason is the job in the app's words, not the tagger's ("mass-bounce").
+    expect(names(picked)).toEqual([["Cyclonic Rift", "Aetherize", "board wipes"]]);
   });
 
   it("falls back to the app's own reading of the job when there are no tags", () => {
@@ -47,6 +48,9 @@ describe("stand-ins for missing cards", () => {
     const picked = pickStandIns([seer], [c("Grizzly Bears"), c("Blood Artist", ["synergy-sacrifice"])], SIZES);
     // No narrow tag in common (synergy-sacrifice isn't sacrifice-outlet), no job: nothing.
     expect(picked.size).toBe(0);
+    // A narrow tag in common names the reason when neither card does a counted job.
+    const tagged = pickStandIns([seer], [c("Blood Artist", ["sacrifice-outlet"])], SIZES);
+    expect(names(tagged)).toEqual([["Viscera Seer", "Blood Artist", "sacrifice outlet"]]);
     const withJob = pickStandIns([c("Demonic Tutor", null, ["tutor"])], [c("Grizzly Bears"), c("Diabolic Intent")], new Map());
     expect(names(withJob)).toEqual([["Demonic Tutor", "Diabolic Intent", "tutors"]]);
   });
