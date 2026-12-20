@@ -112,7 +112,7 @@ export const RESUME_KEY = "sync:resume";
 /** Oracle cards whose representative printing is digital, noted while loading oracle_cards (see `syncCards`). */
 const DIGITAL_KEY = "sync:digital";
 
-export type SyncStage = BulkType | "finish" | "art_tags";
+export type SyncStage = BulkType | "finish" | "art_tags" | "oracle_tags";
 export type Checkpoint = {
   stage: SyncStage;
   /** Which Scryfall file the rows came from: a resumed load must read the same one. */

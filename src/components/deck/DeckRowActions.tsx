@@ -313,6 +313,7 @@ export function DeckRowActions({ deckId, row: server, picture, children }: { dec
         {editing && (
           <RolesAndTags
             name={row.name}
+            oracleId={row.oracleId}
             roles={row.roles}
             custom={row.customRoles}
             tags={row.tags}
@@ -549,6 +550,7 @@ const CHOOSABLE = ROLES.filter((r) => r !== "land");
  */
 function RolesAndTags({
   name,
+  oracleId,
   roles: initialRoles,
   custom,
   tags: initialTags,
@@ -557,6 +559,7 @@ function RolesAndTags({
   onSave,
 }: {
   name: string;
+  oracleId: string;
   roles: string[];
   custom: boolean;
   tags: string[];
@@ -570,6 +573,19 @@ function RolesAndTags({
   const [tags, setTags] = useState<string[]>(initialTags);
   const [draft, setDraft] = useState("");
   const pick = deckTags.filter((t) => !tags.includes(t)).slice(0, 12);
+  // A second opinion: the jobs Scryfall's tagger gives the card (asked when the sheet opens; nothing offline).
+  const [tagger, setTagger] = useState<string[]>();
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/cards/${encodeURIComponent(oracleId)}/tags`)
+      .then((r) => (r.ok ? r.json() : undefined))
+      .then((b: { roles: string[] | null } | undefined) => live && b?.roles && setTagger(b.roles.filter((r) => (CHOOSABLE as readonly string[]).includes(r))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [oracleId]);
+  const taggerDiffers = !!tagger?.length && JSON.stringify([...tagger].sort()) !== JSON.stringify([...roles].sort());
   const chip = (on: boolean) =>
     `inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm ${on ? "border-accent bg-accent/15 text-foreground" : "border-line text-muted hover:text-foreground"}`;
 
@@ -626,6 +642,21 @@ function RolesAndTags({
             />
             Work it out from the card text{custom ? "" : " (as now)"}
           </label>
+          {taggerDiffers && (
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+              <span>Scryfall’s tagger counts it as {tagger!.map((r) => ROLE_LABELS[r as Role] ?? r).join(", ")}.</span>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center font-medium text-accent"
+                onClick={() => {
+                  setRoles(new Set(tagger));
+                  setAuto(false);
+                }}
+              >
+                Use that
+              </button>
+            </p>
+          )}
         </fieldset>
         <fieldset className="space-y-2">
           <legend className="text-sm font-semibold">Your tags</legend>

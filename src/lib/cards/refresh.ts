@@ -9,6 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { meta } from "@/db/schema";
 import { artTagsLoaded, syncArtTags } from "@/lib/aesthetic/art-tags";
+import { oracleTagsLoaded, syncOracleTags } from "./oracle-tags";
 import { fireAlerts } from "@/lib/prices/alerts";
 import { checkpointStatement, clearCheckpoint, lastSync, PRINTING_DATA_VERSION, readCheckpoint, syncCards, VERSION_KEY, type RunControl, type SyncStage } from "./sync";
 import { readMeta } from "@/lib/meta";
@@ -18,6 +19,8 @@ const LOCK = "sync:running";
 const ERROR = "sync:error";
 /** When the art tag download last failed: it's tried again a day later, not on every page. */
 const TAGS_FAILED = "art-tags:failed";
+/** The same for the oracle tag download (what each card does). */
+const OTAGS_FAILED = "oracle-tags:failed";
 /**
  * A running download beats every few thousand rows (seconds apart). No beat for this long means its
  * server run was cut off: the lock is free again, and the next run carries on from the checkpoint.
@@ -54,17 +57,20 @@ export type CardDataState = {
 const metaValue = readMeta;
 
 export async function cardDataState(db: Db): Promise<CardDataState> {
-  const [last, running, error, version, tags, tagsFailed, resume] = await Promise.all([
+  const [last, running, error, version, tags, tagsFailed, otags, otagsFailed, resume] = await Promise.all([
     lastSync(db),
     metaValue(db, LOCK),
     metaValue(db, ERROR),
     metaValue(db, VERSION_KEY),
     artTagsLoaded(db),
     metaValue(db, TAGS_FAILED),
+    oracleTagsLoaded(db),
+    metaValue(db, OTAGS_FAILED),
     readCheckpoint(db),
   ]);
   const live = running && Date.now() - Date.parse(running) < LOCK_STALE_MS ? running : undefined;
-  const tagsDue = !tags && !(tagsFailed && Date.now() - Date.parse(tagsFailed) < 86_400_000);
+  const recent = (failed: string | undefined) => !!failed && Date.now() - Date.parse(failed) < 86_400_000;
+  const tagsDue = (!tags && !recent(tagsFailed)) || (!otags && !recent(otagsFailed));
   return {
     lastSync: last,
     runningSince: live,
@@ -142,14 +148,33 @@ export async function refreshCardData(db: Db, opts: { force?: boolean; budgetMs?
         await checkpointStatement(db, { stage: "art_tags", updatedAt: "", rows: 0 });
         return await paused();
       }
-      const tags = await syncArtTags(db, { maxAgeHours: opts.force ? undefined : 20, progress: log, control });
-      if (tags === "paused") return await paused();
-      await db.delete(meta).where(eq(meta.key, TAGS_FAILED));
+      // A run that stopped in the oracle tags carries on there: the art tags are done.
+      if ((await readCheckpoint(db))?.stage !== "oracle_tags") {
+        const tags = await syncArtTags(db, { maxAgeHours: opts.force ? undefined : 20, progress: log, control });
+        if (tags === "paused") return await paused();
+        await db.delete(meta).where(eq(meta.key, TAGS_FAILED));
+      }
     } catch (e) {
       console.error("[cards] art tags failed:", e);
       const at = new Date().toISOString();
       await db.insert(meta).values({ key: TAGS_FAILED, value: at }).onConflictDoUpdate({ target: meta.key, set: { value: at } });
       if ((await readCheckpoint(db))?.stage === "art_tags") await clearCheckpoint(db);
+    }
+    // What each card does (Scryfall's oracle tags), for otag: searches and a second opinion on roles.
+    // Optional in the same way: a failure is logged and tried again tomorrow.
+    try {
+      if (Date.now() > control.deadline! - TAGS_NEED_MS) {
+        if ((await readCheckpoint(db))?.stage !== "oracle_tags") await checkpointStatement(db, { stage: "oracle_tags", updatedAt: "", rows: 0 });
+        return await paused();
+      }
+      const otags = await syncOracleTags(db, { maxAgeHours: opts.force ? undefined : 20, progress: log, control });
+      if (otags === "paused") return await paused();
+      await db.delete(meta).where(eq(meta.key, OTAGS_FAILED));
+    } catch (e) {
+      console.error("[cards] oracle tags failed:", e);
+      const at = new Date().toISOString();
+      await db.insert(meta).values({ key: OTAGS_FAILED, value: at }).onConflictDoUpdate({ target: meta.key, set: { value: at } });
+      if ((await readCheckpoint(db))?.stage === "oracle_tags") await clearCheckpoint(db);
     }
     // New prices for every printing: price alerts may go off.
     await fireAlerts(db);

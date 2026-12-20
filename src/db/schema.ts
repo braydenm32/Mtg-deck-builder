@@ -49,6 +49,13 @@ export const cards = sqliteTable(
      * printings. Worked out from `printings.looks` after each card download.
      */
     looks: text("looks", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    /**
+     * Scryfall's oracle tags on this card itself (Tagger's "mass-bounce", "removal-exile"...), from the
+     * oracle_tags download (src/lib/cards/oracle-tags.ts); card downloads leave it alone. Null until then.
+     */
+    otags: text("otags", { mode: "json" }).$type<string[] | null>(),
+    /** The deck jobs Tagger's tags give the card (ramp, draw, removal...), a second opinion beside the app's own. */
+    taggerRoles: text("tagger_roles", { mode: "json" }).$type<string[] | null>(),
     updatedAt: text("updated_at").notNull(),
   },
   (t) => [
@@ -352,6 +359,43 @@ export const artTags = sqliteTable("art_tags", {
   updatedAt: text("updated_at").notNull(),
 });
 
+/**
+ * Scryfall's oracle tags (Tagger's "function" tags: removal, ramp, mass-bounce, sacrifice-outlet...),
+ * from its oracle_tags download (src/lib/cards/oracle-tags.ts), for `otag:` searches and as a second
+ * opinion on a card's job. One row per tag; `cards` holds the oracle IDs of the tag and every tag
+ * under it (removal covers spot-removal, mass-bounce...), so a search reads one row.
+ */
+export const oracleTags = sqliteTable("oracle_tags", {
+  slug: text("slug").primaryKey(),
+  label: text("label").notNull(),
+  /** Oracle IDs of the cards with this tag or a narrower one, as a JSON list (searched with json_each). */
+  cards: text("cards", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  /** How many cards, for the picker and for telling a fine tag (mass-bounce) from a broad one. */
+  size: integer("size").notNull().default(0),
+});
+
+/** EDHREC's typical deck for a commander, from its page (src/lib/deck/typical.ts). */
+export type TypicalDeck = {
+  /** Decks the page is built from. */
+  decks: number;
+  lands?: number;
+  basics?: number;
+  nonbasics?: number;
+  /** Average count of each card type: creature, instant, sorcery, artifact, enchantment, planeswalker, battle. */
+  types: Record<string, number>;
+  /** Spells by mana value (0..7, 7 meaning 7 or more), as EDHREC's curve has them. */
+  curve: number[];
+  /** Decks at each bracket, by EDHREC's own bracket numbers ("1".."5"). */
+  brackets: Record<string, number>;
+};
+
+/** What a commander page's summary column holds. */
+export type EdhrecPageSummary = {
+  /** The 100 cards its decks play most (basic lands left out), most played first. */
+  top: string[];
+  typical: TypicalDeck;
+};
+
 /** Cached EDHREC JSON pages (commander, commander + theme, theme/tag), refreshed after a week. */
 export const edhrecCache = sqliteTable("edhrec_cache", {
   key: text("key").primaryKey(), // e.g. "commanders/korvold-fae-cursed-king/aristocrats"
@@ -359,6 +403,12 @@ export const edhrecCache = sqliteTable("edhrec_cache", {
   fetchedAt: text("fetched_at").notNull(),
   /** HTTP status of the last fetch; 404 is cached too so we don't keep asking. */
   status: integer("status").notNull().default(200),
+  /**
+   * A commander page's few numbers, small enough to read many at once (src/lib/deck/typical.ts): the
+   * 100 cards its decks play most and the typical deck's lands, types, curve and brackets. Written
+   * with the page; null for other pages and for pages cached before it existed (filled on first read).
+   */
+  summary: text("summary", { mode: "json" }).$type<EdhrecPageSummary>(),
 });
 
 export const decks = sqliteTable("decks", {

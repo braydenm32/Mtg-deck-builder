@@ -88,6 +88,7 @@ export const NOT_IN_BACKUP: Record<string, string> = {
   price_seen: "When each printing's price was last checked: bookkeeping the next price check rebuilds.",
   meta: "Bookkeeping (download progress, caches, sign-in counters); the settings in it are in the backup as settings.",
   art_tags: "Scryfall's art tags, downloaded again.",
+  oracle_tags: "Scryfall's oracle tags (what each card does), downloaded again.",
   edhrec_cache: "Copies of EDHREC pages, fetched again when needed.",
   request_keys: "Which changes from your devices have already been saved, so one sent twice isn't done twice: kept 30 days, and meaningless in another database.",
 };

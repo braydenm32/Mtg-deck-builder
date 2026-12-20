@@ -17,7 +17,8 @@ type Hit = { oracleId: string; name: string; typeLine: string };
  * are free (from the device's owned index), and cards you own come first. On a keyboard, Enter adds
  * the top hit and the arrow keys move through them. The add goes through the device's outbox, so it
  * shows at once and waits on the device when offline; the toast's Undo takes it out again, before or
- * after it's sent.
+ * after it's sent. `otag:removal` (any of Scryfall's oracle tags) lists cards doing that job in the
+ * deck's colours, yours first; that one needs a connection.
  */
 export function DeckAddCard({ deckId, identity }: { deckId: number; identity: string }) {
   const listId = useId();
@@ -41,6 +42,18 @@ export function DeckAddCard({ deckId, identity }: { deckId: number; identity: st
 
   useEffect(() => {
     setActive(0);
+    // otag:removal - Scryfall's tags for what a card does, yours first. Needs a connection.
+    const tag = /^\s*otag:(\S+)/i.exec(q)?.[1];
+    if (tag) {
+      const t = setTimeout(async () => {
+        const res = await fetch(`/api/cards/otag?tag=${encodeURIComponent(tag)}&identity=${identity || "C"}`).catch(() => undefined);
+        if (!res?.ok) return setMsg(res ? "That search didn’t work. Try again." : "Searching by tag needs a connection.");
+        const body = (await res.json()) as { tag: { label: string } | null; cards: Hit[] };
+        setFound(body.cards);
+        setMsg(!body.tag ? `No tag called “${tag}”. Try otag:removal, otag:ramp or otag:draw.` : body.cards.length ? undefined : `No cards tagged ${body.tag.label} fit this deck’s colours.`);
+      }, 250);
+      return () => clearTimeout(t);
+    }
     if (q.trim().length < 2) return setFound([]);
     if (index) return setFound(searchCardIndex(index, q, { identity: identity.toUpperCase().replace(/[^WUBRG]/g, "") }));
     const t = setTimeout(async () => {
@@ -52,7 +65,8 @@ export function DeckAddCard({ deckId, identity }: { deckId: number; identity: st
   }, [q, identity, index]);
 
   const own = (oracleId: string) => hitOwned(owned?.cards.get(oracleId), deckId);
-  const hits = orderHits(found, q, own);
+  // A tag search comes back in its own order (yours first, then the most played).
+  const hits = /^\s*otag:/i.test(q) ? found : orderHits(found, q, own);
 
   function add(h: Hit) {
     const key = queueDeckEdit({ kind: "add", deckId, oracleId: h.oracleId, name: h.name, board: "main" });
