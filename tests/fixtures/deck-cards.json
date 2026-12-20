@@ -8741,5 +8741,720 @@
    "eur_foil": null,
    "tix": "0.07"
   }
+ },
+ {
+  "object": "card",
+  "id": "136f1e4e-ca24-45cb-a39c-4dd159bb1488",
+  "oracle_id": "0baabe39-72ae-47bd-a095-cbf7eb8a6361",
+  "name": "Ancient Ziggurat",
+  "lang": "en",
+  "layout": "normal",
+  "set": "ecc",
+  "set_name": "Lorwyn Eclipsed Commander",
+  "collector_number": "144",
+  "rarity": "uncommon",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add one mana of any color. Spend this mana only to cast a creature spell.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 2405,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "0.35",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "1.12",
+   "eur_foil": null,
+   "tix": "0.07"
+  }
+ },
+ {
+  "object": "card",
+  "id": "35f55af0-5a46-4900-b3d0-ca796b710e07",
+  "oracle_id": "cf438848-da86-4db6-b3b8-4dd8570be3b8",
+  "name": "Archaeological Dig",
+  "lang": "en",
+  "layout": "normal",
+  "set": "inv",
+  "set_name": "Invasion",
+  "collector_number": "320",
+  "rarity": "uncommon",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Add one mana of any color.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 17589,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "C",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "0.44",
+   "usd_foil": "20.90",
+   "usd_etched": null,
+   "eur": "0.45",
+   "eur_foil": "12.44",
+   "tix": "0.04"
+  }
+ },
+ {
+  "object": "card",
+  "id": "ca814c7c-9908-4727-b556-3f85bfd653ca",
+  "oracle_id": "33de01e9-ce5a-42d4-afcb-343cd54a6d80",
+  "name": "Caves of Koilos",
+  "lang": "en",
+  "layout": "normal",
+  "set": "frc",
+  "set_name": "Reality Fracture Commander",
+  "collector_number": "66",
+  "rarity": "rare",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
+  "colors": [],
+  "color_identity": [
+   "B",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 122,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "C",
+   "W"
+  ],
+  "prices": {
+   "usd": "0.38",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "0.51",
+   "eur_foil": null,
+   "tix": "0.03"
+  }
+ },
+ {
+  "object": "card",
+  "id": "78ee2013-29dc-4879-9d59-1b492996d297",
+  "oracle_id": "01160cb5-6d83-4317-9522-74083b3a83bb",
+  "name": "Eldrazi Confluence",
+  "lang": "en",
+  "layout": "normal",
+  "set": "m3c",
+  "set_name": "Modern Horizons 3 Commander",
+  "collector_number": "32",
+  "rarity": "rare",
+  "mana_cost": "{2}{C}{C}",
+  "cmc": 4,
+  "type_line": "Instant",
+  "oracle_text": "Choose three. You may choose the same mode more than once.\n• Target creature gets +3/-3 until end of turn.\n• Exile target nonland permanent, then return it to the battlefield tapped under its owner's control.\n• Create a 1/1 colorless Eldrazi Scion creature token with \"Sacrifice this token: Add {C}.\"",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 2593,
+  "game_changer": false,
+  "produced_mana": [
+   "C"
+  ],
+  "prices": {
+   "usd": "15.21",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "15.32",
+   "eur_foil": "0.02",
+   "tix": "23.49"
+  }
+ },
+ {
+  "object": "card",
+  "id": "08b9a296-3b76-4f8f-9d71-7c9af92bb3b4",
+  "oracle_id": "3f3b2c10-21f8-4e13-be83-4ef3fa36e123",
+  "name": "Elvish Mystic",
+  "lang": "en",
+  "layout": "normal",
+  "set": "hoc",
+  "set_name": "The Hobbit Eternal",
+  "collector_number": "205",
+  "rarity": "common",
+  "mana_cost": "{G}",
+  "cmc": 1,
+  "type_line": "Creature — Elf Druid",
+  "oracle_text": "{T}: Add {G}.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 105,
+  "game_changer": false,
+  "produced_mana": [
+   "G"
+  ],
+  "prices": {
+   "usd": "4.99",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "7.21",
+   "eur_foil": null,
+   "tix": "0.01"
+  }
+ },
+ {
+  "object": "card",
+  "id": "5ddf44fe-9e4e-42a6-a6f8-11ada3ce8a94",
+  "oracle_id": "d683024d-8fe7-4509-851b-7655fadc1de7",
+  "name": "Emerald Medallion",
+  "lang": "en",
+  "layout": "normal",
+  "set": "mh3",
+  "set_name": "Modern Horizons 3",
+  "collector_number": "291",
+  "rarity": "rare",
+  "mana_cost": "{2}",
+  "cmc": 2,
+  "type_line": "Artifact",
+  "oracle_text": "Green spells you cast cost {1} less to cast.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 583,
+  "game_changer": false,
+  "prices": {
+   "usd": "5.56",
+   "usd_foil": "6.15",
+   "usd_etched": null,
+   "eur": "3.34",
+   "eur_foil": "4.34",
+   "tix": "0.02"
+  }
+ },
+ {
+  "object": "card",
+  "id": "8fbd1ae0-3d4c-492a-a1ea-85a95fa3d7b6",
+  "oracle_id": "73864fcc-1bde-4bc0-831e-2b93e546e417",
+  "name": "Godless Shrine",
+  "lang": "en",
+  "layout": "normal",
+  "set": "trk",
+  "set_name": "Star Trek",
+  "collector_number": "285",
+  "rarity": "rare",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land — Plains Swamp",
+  "oracle_text": "({T}: Add {W} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+  "colors": [],
+  "color_identity": [
+   "B",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 58,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "W"
+  ],
+  "prices": {
+   "usd": "6.80",
+   "usd_foil": "7.40",
+   "usd_etched": null,
+   "eur": "7.26",
+   "eur_foil": "7.58",
+   "tix": "0.01"
+  }
+ },
+ {
+  "object": "card",
+  "id": "200c8e3d-c53b-40c7-a29a-fccc1281bfc6",
+  "oracle_id": "35e2f82e-7ca3-4a92-9134-b7999eef5337",
+  "name": "Mana Sculpt",
+  "lang": "en",
+  "layout": "normal",
+  "set": "sos",
+  "set_name": "Secrets of Strixhaven",
+  "collector_number": "57",
+  "rarity": "rare",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3,
+  "type_line": "Instant",
+  "oracle_text": "Counter target spell. If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the beginning of your next main phase.",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 2866,
+  "game_changer": false,
+  "produced_mana": [
+   "C"
+  ],
+  "prices": {
+   "usd": "0.93",
+   "usd_foil": "1.12",
+   "usd_etched": null,
+   "eur": "0.87",
+   "eur_foil": "1.07",
+   "tix": "0.02"
+  }
+ },
+ {
+  "object": "card",
+  "id": "88231c0d-0cc8-44ec-bf95-81d1710ac141",
+  "oracle_id": "09dd85aa-47bc-4713-a9b9-8b52ff2285ed",
+  "name": "Misty Rainforest",
+  "lang": "en",
+  "layout": "normal",
+  "set": "mh2",
+  "set_name": "Modern Horizons 2",
+  "collector_number": "250",
+  "rarity": "rare",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 41,
+  "game_changer": false,
+  "prices": {
+   "usd": "35.73",
+   "usd_foil": "43.50",
+   "usd_etched": null,
+   "eur": "27.64",
+   "eur_foil": "36.05",
+   "tix": "1.90"
+  }
+ },
+ {
+  "object": "card",
+  "id": "390c40ba-2464-44ae-8d67-93c72ab3c425",
+  "oracle_id": "bdb3ca68-ec1f-4e16-81cc-d23f8f52c728",
+  "name": "Naturalize",
+  "lang": "en",
+  "layout": "normal",
+  "set": "m19",
+  "set_name": "Core Set 2019",
+  "collector_number": "190",
+  "rarity": "common",
+  "mana_cost": "{1}{G}",
+  "cmc": 2,
+  "type_line": "Instant",
+  "oracle_text": "Destroy target artifact or enchantment.",
+  "colors": [
+   "G"
+  ],
+  "color_identity": [
+   "G"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 2502,
+  "game_changer": false,
+  "prices": {
+   "usd": "0.16",
+   "usd_foil": "0.40",
+   "usd_etched": null,
+   "eur": "0.06",
+   "eur_foil": "0.59",
+   "tix": "0.03"
+  }
+ },
+ {
+  "object": "card",
+  "id": "a7f1d5a6-bdf2-4b12-b11e-70f58b59dd80",
+  "oracle_id": "0370afa0-07d3-4787-8a5b-10272cb3a486",
+  "name": "Oketra's Monument",
+  "lang": "en",
+  "layout": "normal",
+  "set": "dmc",
+  "set_name": "Dominaria United Commander",
+  "collector_number": "188",
+  "rarity": "uncommon",
+  "mana_cost": "{3}",
+  "cmc": 3,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "White creature spells you cast cost {1} less to cast.\nWhenever you cast a creature spell, create a 1/1 white Warrior creature token with vigilance.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 1080,
+  "game_changer": false,
+  "prices": {
+   "usd": "3.60",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "3.20",
+   "eur_foil": null,
+   "tix": "1.30"
+  }
+ },
+ {
+  "object": "card",
+  "id": "f7ed919b-95ff-40fe-8f53-5d462c5d0205",
+  "oracle_id": "b66deeb5-7371-4f06-b10e-d65165bc07b2",
+  "name": "Painted Bluffs",
+  "lang": "en",
+  "layout": "normal",
+  "set": "otc",
+  "set_name": "Outlaws of Thunder Junction Commander",
+  "collector_number": "309",
+  "rarity": "common",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land — Desert",
+  "oracle_text": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 7276,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "C",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "0.19",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "0.21",
+   "eur_foil": null,
+   "tix": "0.04"
+  }
+ },
+ {
+  "object": "card",
+  "id": "2905f6ac-d054-454b-8e1a-9c32db13a581",
+  "oracle_id": "c88e3aff-c539-4e8b-8ee1-a43b3d0962b4",
+  "name": "Quicksilver Elemental",
+  "lang": "en",
+  "layout": "normal",
+  "set": "mrd",
+  "set_name": "Mirrodin",
+  "collector_number": "47",
+  "rarity": "rare",
+  "mana_cost": "{3}{U}{U}",
+  "cmc": 5,
+  "type_line": "Creature — Elemental",
+  "oracle_text": "{U}: This creature gains all activated abilities of target creature until end of turn. (If any of the abilities use that creature's name, use this creature's name instead.)\nYou may spend blue mana as though it were mana of any color to pay the activation costs of this creature's abilities.",
+  "colors": [
+   "U"
+  ],
+  "color_identity": [
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 7570,
+  "game_changer": false,
+  "prices": {
+   "usd": "21.05",
+   "usd_foil": "91.85",
+   "usd_etched": null,
+   "eur": "7.25",
+   "eur_foil": "40.88",
+   "tix": "0.02"
+  }
+ },
+ {
+  "object": "card",
+  "id": "c7ef4b15-efab-4255-ac2d-7794f253aa52",
+  "oracle_id": "7eadffcb-1e15-44c1-b1db-78c71b8ec1ce",
+  "name": "Rupture Spire",
+  "lang": "en",
+  "layout": "normal",
+  "set": "cmr",
+  "set_name": "Commander Legends",
+  "collector_number": "355",
+  "rarity": "common",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, sacrifice it unless you pay {1}.\n{T}: Add one mana of any color.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 6366,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "0.17",
+   "usd_foil": "0.10",
+   "usd_etched": null,
+   "eur": "0.05",
+   "eur_foil": "0.13",
+   "tix": "0.04"
+  }
+ },
+ {
+  "object": "card",
+  "id": "b4b47b80-69ed-44b0-afa0-ca90206dc16d",
+  "oracle_id": "d37f858e-03c8-4594-9b92-cd03699a1591",
+  "name": "Scoured Barrens",
+  "lang": "en",
+  "layout": "normal",
+  "set": "tdm",
+  "set_name": "Tarkir: Dragonstorm",
+  "collector_number": "267",
+  "rarity": "common",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}.",
+  "colors": [],
+  "color_identity": [
+   "B",
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 775,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "W"
+  ],
+  "prices": {
+   "usd": "0.20",
+   "usd_foil": "0.25",
+   "usd_etched": null,
+   "eur": "0.07",
+   "eur_foil": "0.17",
+   "tix": "0.03"
+  }
+ },
+ {
+  "object": "card",
+  "id": "91cef7ce-aa9f-4659-ac24-394c5ab9f77c",
+  "oracle_id": "e7286688-ffbe-4d25-ad55-27990f005368",
+  "name": "Sliver Hive",
+  "lang": "en",
+  "layout": "normal",
+  "set": "m15",
+  "set_name": "Magic 2015",
+  "collector_number": "247",
+  "rarity": "rare",
+  "mana_cost": "",
+  "cmc": 0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Sliver spell.\n{5}, {T}: Create a 1/1 colorless Sliver creature token. Activate only if you control a Sliver.",
+  "colors": [],
+  "color_identity": [],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 5053,
+  "game_changer": false,
+  "produced_mana": [
+   "B",
+   "C",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "prices": {
+   "usd": "11.37",
+   "usd_foil": "26.04",
+   "usd_etched": null,
+   "eur": "12.60",
+   "eur_foil": "18.32",
+   "tix": "0.02"
+  }
+ },
+ {
+  "object": "card",
+  "id": "d96266b3-a7cb-40ce-a328-ac13719fe5f0",
+  "oracle_id": "f3fad295-1af2-4ecc-8546-b121ad6be27b",
+  "name": "Soul Warden",
+  "lang": "en",
+  "layout": "normal",
+  "set": "mm3",
+  "set_name": "Modern Masters 2017",
+  "collector_number": "24",
+  "rarity": "common",
+  "mana_cost": "{W}",
+  "cmc": 1,
+  "type_line": "Creature — Human Cleric",
+  "oracle_text": "Whenever another creature enters, you gain 1 life.",
+  "colors": [
+   "W"
+  ],
+  "color_identity": [
+   "W"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 445,
+  "game_changer": false,
+  "prices": {
+   "usd": "5.95",
+   "usd_foil": "6.51",
+   "usd_etched": null,
+   "eur": "3.06",
+   "eur_foil": "3.78",
+   "tix": "0.03"
+  }
+ },
+ {
+  "object": "card",
+  "id": "7aff07f9-9528-4149-9af0-f4e3c66c9dc5",
+  "oracle_id": "feb244f8-bcb1-44cf-9940-2719221a7309",
+  "name": "Vampire Nighthawk",
+  "lang": "en",
+  "layout": "normal",
+  "set": "fdn",
+  "set_name": "Foundations",
+  "collector_number": "757",
+  "rarity": "uncommon",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3,
+  "type_line": "Creature — Vampire Shaman",
+  "oracle_text": "Flying\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)",
+  "colors": [
+   "B"
+  ],
+  "color_identity": [
+   "B"
+  ],
+  "keywords": [
+   "Deathtouch",
+   "Flying",
+   "Lifelink"
+  ],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 1772,
+  "game_changer": false,
+  "prices": {
+   "usd": "0.19",
+   "usd_foil": null,
+   "usd_etched": null,
+   "eur": "0.50",
+   "eur_foil": null,
+   "tix": null
+  }
+ },
+ {
+  "object": "card",
+  "id": "ecc1027a-8c07-44a0-bdde-fa2844cff694",
+  "oracle_id": "0452be2a-e97a-4269-a9e3-b616265ecb2e",
+  "name": "Vivi Ornitier",
+  "lang": "en",
+  "layout": "normal",
+  "set": "fin",
+  "set_name": "Final Fantasy",
+  "collector_number": "248",
+  "rarity": "mythic",
+  "mana_cost": "{1}{U}{R}",
+  "cmc": 3,
+  "type_line": "Legendary Creature — Wizard",
+  "oracle_text": "{0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.\nWhenever you cast a noncreature spell, put a +1/+1 counter on Vivi Ornitier and it deals 1 damage to each opponent.",
+  "colors": [
+   "R",
+   "U"
+  ],
+  "color_identity": [
+   "R",
+   "U"
+  ],
+  "keywords": [],
+  "legalities": {
+   "commander": "legal"
+  },
+  "edhrec_rank": 1034,
+  "game_changer": false,
+  "produced_mana": [
+   "R",
+   "U"
+  ],
+  "prices": {
+   "usd": "44.01",
+   "usd_foil": "45.68",
+   "usd_etched": null,
+   "eur": "35.41",
+   "eur_foil": "45.14",
+   "tix": "0.95"
+  }
  }
 ]

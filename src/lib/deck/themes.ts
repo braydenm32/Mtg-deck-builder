@@ -31,7 +31,7 @@ export const THEMES: ThemeDef[] = [
     slug: "sacrifice",
     label: "Sacrifice",
     strong: [T("sacrifice (?:a|another) (?:creature|permanent|artifact)[^.]*:"), T("whenever you sacrifice")],
-    weak: [T("sacrifice (?:a|another|two)"), T("dies")],
+    weak: [T("sacrifice (?:a|another|two)"), T("whenever [^.]*\\bdies\\b")],
   },
   {
     slug: "tokens",
@@ -48,21 +48,28 @@ export const THEMES: ThemeDef[] = [
   {
     slug: "plus-1-plus-1-counters",
     label: "+1/+1 Counters",
-    strong: [T("\\+1/\\+1 counters? on"), T("proliferate")],
-    weak: [T("counters?"), T("modular|graft|evolve|adapt|outlast|bolster|mentor")],
+    strong: [T("\\+1/\\+1 counters? (?:(?:would be |are )?put )?on"), T("proliferate")],
+    // "+1/+1 counter", not any counter: Counterspell and charge or time counters aren't the theme.
+    weak: [
+      T("\\+1/\\+1 counters?"),
+      // Counter doublers (Doubling Season): "one or more counters", "twice that many counters".
+      T("\\b(?:one or more|twice that many|that many|an additional) counters?\\b"),
+      T("\\b(?:modular|graft|evolve|adapt|outlast|bolster|mentor|support|training|backup)\\b"),
+    ],
   },
   {
     slug: "artifacts",
     label: "Artifacts",
     strong: [T("whenever (?:an|another|one or more) artifacts?"), T("for each artifact you control"), T("artifact spells? (?:you cast )?cost"), T("affinity for artifacts|improvise|metalcraft")],
-    weak: [T("artifact")],
+    // Artifacts you have or make, not "destroy target artifact" (Naturalize).
+    weak: [T("\\bartifacts? you control\\b|\\bartifact (?:creature )?(?:spells?|tokens?|cards?)\\b|\\bsacrifice an artifact\\b|\\bcreate [^.]*\\b(?:treasure|clue|food|blood|map|powerstone|gold|junk|incubator)\\b")],
     types: [T("\\bArtifact\\b")],
   },
   {
     slug: "enchantress",
     label: "Enchantress",
     strong: [T("whenever you cast an enchantment"), T("whenever (?:an|another) enchantment"), T("for each enchantment you control"), T("constellation")],
-    weak: [T("enchantment")],
+    weak: [T("\\benchantments? you control\\b|\\b(?:enchantment|aura) (?:spells?|cards?)\\b|\\bfor each (?:aura|enchantment)\\b")],
     types: [T("\\bEnchantment\\b")],
   },
   {
@@ -75,20 +82,22 @@ export const THEMES: ThemeDef[] = [
   {
     slug: "lifegain",
     label: "Lifegain",
-    strong: [T("whenever you gain life"), T("lifelink"), T("you gain \\d+ life")],
-    weak: [T("gain life|life total")],
+    // Lifelink alone is a creature that happens to gain life, not a payoff.
+    strong: [T("whenever you gain life"), T("you gain \\d+ life"), T("for each 1 life you gained|if you gained life")],
+    weak: [T("lifelink"), T("gain life|gains? (?:\\d+|x|that much) life|life total")],
   },
   {
     slug: "reanimator",
     label: "Reanimator",
     strong: [T("return target creature card from (?:your|a) graveyard to the battlefield"), T("put target creature card from a graveyard onto the battlefield"), T("from your graveyard to the battlefield")],
-    weak: [T("mill|discard|graveyard")],
+    // Filling the graveyard and creature cards in it, not graveyard hate ("exile target card from a graveyard").
+    weak: [T("\\bmills?\\b|\\bsurveil\\b|\\bdiscard (?:a|two|three|x|that many|any number of) cards?\\b|\\bcreature cards? (?:in|from) (?:your|a|their) graveyard|\\binto your graveyard\\b")],
   },
   {
     slug: "graveyard",
     label: "Graveyard",
     strong: [T("from your graveyard"), T("flashback|unearth|escape|dredge|delve|embalm|eternalize|disturb")],
-    weak: [T("mill|graveyard")],
+    weak: [T("\\bmills?\\b|\\bsurveil\\b|\\bcards? (?:in|from) your graveyard\\b|\\binto your graveyard\\b")],
   },
   {
     slug: "landfall",
@@ -100,7 +109,10 @@ export const THEMES: ThemeDef[] = [
     slug: "lands-matter",
     label: "Lands Matter",
     strong: [T("landfall"), T("play an additional land"), T("lands? cards? from your graveyard"), T("you may play lands from")],
-    weak: [T("land")],
+    // Lands you have, play or fetch, not "nonland permanent" (Anguished Unmaking), "Island" or "this land enters".
+    weak: [
+      T("\\blands? you control\\b|\\bland cards? (?:from|in) your (?:graveyard|hand)\\b|(?<!this )\\blands? (?:enters?|you play)\\b|\\bsacrifice a land\\b|\\bplay (?:a|an additional|two additional) lands?\\b|\\bsearch your library for [^.]*\\blands?\\b|\\bput [^.]*\\blands? onto the battlefield\\b"),
+    ],
   },
   {
     slug: "voltron",
@@ -155,13 +167,13 @@ export const THEMES: ThemeDef[] = [
     slug: "stax",
     label: "Stax",
     strong: [T("(?:players|opponents) can't"), T("spells? (?:your opponents cast )?cost \\{\\d\\} more"), T("don't untap during")],
-    weak: [T("can't")],
+    weak: [T("\\bcan't (?:cast|untap|search|draw|activate|attack you|play)\\b"), T("\\b(?:costs?|cost) \\{\\d\\} more\\b")],
   },
   {
     slug: "group-hug",
     label: "Group Hug",
     strong: [T("each player draws"), T("each player may put a land")],
-    weak: [T("each player")],
+    weak: [T("\\beach player (?:draws|may|gains|adds|creates|puts? a land|searches)\\b")],
   },
   {
     slug: "extra-combats",
@@ -173,7 +185,8 @@ export const THEMES: ThemeDef[] = [
     slug: "big-mana",
     label: "Big Mana",
     strong: [T("double the amount of mana|adds? (?:an )?additional"), T("add \\{[wubrgc]\\} for each")],
-    weak: [T("add \\{")],
+    // Mana in bulk, not any mana source (that's every mana rock).
+    weak: [T("add (?:\\{[wubrgc]\\}){2,}|add (?:two|three|four|x) mana|untap (?:all|target|up to \\w+) lands?")],
   },
 ];
 

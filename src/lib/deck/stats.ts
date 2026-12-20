@@ -50,6 +50,8 @@ export type LandAdvice = {
   recommended: number;
   /** The recommendation is the land count you set for this deck, not the curve's. */
   own?: boolean;
+  /** EDHREC's typical land count for the commander, when known (the builder keeps it with the deck); it pulls `recommended` halfway towards it. */
+  typical?: number;
   /** Positive: add this many lands. Negative: room to cut. Within ±1 counts as fine. */
   delta: number;
   cheapRampAndDraw: number;
@@ -186,8 +188,14 @@ export function recommendedLands(averageManaValue: number, cheapRampAndDraw: num
   return Math.min(42, Math.max(31, Math.round(raw)));
 }
 
-/** `targets`: the deck's own role targets (Deck settings), each in place of the usual template's. */
-export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolean; multiplayer?: boolean; targets?: Partial<Record<Role | "lands", number>> } = {}): DeckStats {
+/**
+ * `targets`: the deck's own role targets (Deck settings), each in place of the usual template's.
+ * `typicalLands`: EDHREC's typical land count for the commander, kept with the deck by its last build.
+ */
+export function deckStats(
+  entries: readonly DeckEntry[],
+  opts: { prices?: boolean; multiplayer?: boolean; targets?: Partial<Record<Role | "lands", number>>; typicalLands?: number } = {},
+): DeckStats {
   const commanders = entries.filter((e) => e.board === "commander");
   const main = entries.filter((e) => (e.board ?? "main") === "main");
   const deck = [...commanders, ...main];
@@ -270,20 +278,26 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
 
   // Land advice.
   const effectiveLands = lands + mdfcLands / 2;
-  // A land count you set for the deck wins over the curve's (the builder uses it too).
+  // A land count you set for the deck wins over the curve's (the builder uses it too). Otherwise, with
+  // EDHREC's typical count for the commander, halfway between it and the formula, as the builder does
+  // (lands.ts planLands): Karsten's formula alone runs high for decks with a lot of ramp.
   const ownLands = opts.targets?.lands;
-  const recommended = ownLands ?? recommendedLands(averageManaValue, cheapRampAndDraw);
+  const curveLands = recommendedLands(averageManaValue, cheapRampAndDraw);
+  const typical = ownLands === undefined && opts.typicalLands && opts.typicalLands >= 20 && opts.typicalLands <= 50 ? opts.typicalLands : undefined;
+  const recommended = ownLands ?? (typical ? Math.round((curveLands + typical) / 2) : curveLands);
   const delta = round(recommended - effectiveLands, 1);
   const mdfcNote = mdfcLands ? ` (plus ${mdfcLands} spell${mdfcLands === 1 ? "" : "s"} with a land back)` : "";
-  const summary = ownLands !== undefined
-    ? lands === ownLands
-      ? `${lands} lands${mdfcNote}, as you aim for.`
-      : `${lands} lands${mdfcNote}; you aim for ${ownLands}.`
-    : Math.abs(delta) <= 1
-      ? `${lands} lands${mdfcNote} looks right for this curve.`
-      : delta > 0
-        ? `${lands} lands${mdfcNote} is light for an average mana value of ${round(averageManaValue, 2)}. About ${recommended} is typical; consider adding ${Math.round(delta)}.`
-        : `${lands} lands${mdfcNote} is more than this curve needs. About ${recommended} is typical; you could cut ${Math.round(-delta)}.`;
+  const typicalNote = typical ? ` Typical decks for this commander on EDHREC run ${typical}.` : "";
+  const summary =
+    ownLands !== undefined
+      ? lands === ownLands
+        ? `${lands} lands${mdfcNote}, as you aim for.`
+        : `${lands} lands${mdfcNote}; you aim for ${ownLands}.`
+      : (Math.abs(delta) <= 1
+          ? `${lands} lands${mdfcNote} looks right for this curve.`
+          : delta > 0
+            ? `${lands} lands${mdfcNote} is light for an average mana value of ${round(averageManaValue, 2)}. About ${recommended} is typical; consider adding ${Math.round(delta)}.`
+            : `${lands} lands${mdfcNote} is more than this curve needs. About ${recommended} is typical; you could cut ${Math.round(-delta)}.`) + typicalNote;
 
   let price: DeckStats["price"];
   if (opts.prices) {
@@ -311,7 +325,18 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
     types,
     colors,
     colorlessSources: landSources.C,
-    landAdvice: { lands, mdfcLands, effectiveLands, recommended, ...(ownLands !== undefined ? { own: true } : {}), delta, cheapRampAndDraw, averageManaValue: round(averageManaValue), summary },
+    landAdvice: {
+      lands,
+      mdfcLands,
+      effectiveLands,
+      recommended,
+      ...(ownLands !== undefined ? { own: true } : {}),
+      ...(typical ? { typical } : {}),
+      delta,
+      cheapRampAndDraw,
+      averageManaValue: round(averageManaValue),
+      summary,
+    },
     roles,
     checklist,
     gameChangers: [...new Set(deck.filter((e) => e.card.gameChanger).map((e) => e.card.name))],

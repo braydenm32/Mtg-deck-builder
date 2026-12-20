@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { edhrecCache } from "@/db/schema";
 import { refreshInBackground } from "@/lib/background";
 import { USER_AGENT } from "@/lib/scryfall/client";
+import type { Bracket } from "@/lib/deck/bracket";
 
 /**
  * EDHREC's public JSON pages (json.edhrec.com). There is no official API and EDHREC's terms
@@ -116,6 +117,12 @@ export type EdhrecCard = {
   synergy: number;
   /** 0..1: share of the commander's (or theme's) decks that play it. */
   inclusion: number;
+  /**
+   * How many times likelier the commander's decks are to play it than other decks of its colours (1 =
+   * no more likely). EDHREC's main number since 1 October 2026, in place of synergy, which leaned
+   * towards cards popular everywhere. Absent on older cached pages.
+   */
+  lift?: number;
   numDecks: number;
   /** EDHREC list it came from: "topcards", "creatures", "lands", "highsynergycards"... */
   list: string;
@@ -129,11 +136,18 @@ export type EdhrecCommanderPage = {
   salt: number | null;
   themes: EdhrecTheme[];
   cards: EdhrecCard[];
+  /** Lands in the average deck on this page, when EDHREC gives it. */
+  lands?: number;
+  /** EDHREC's popular combos for this commander that are just two named cards, as card names. */
+  twoCardCombos?: string[][];
+  /** The bracket page this came from ("upgraded" for Bracket 3), when it isn't the all-brackets page. */
+  bracketPage?: string;
 };
 
-type RawCardview = { id?: string; name: string; synergy?: number; num_decks?: number; potential_decks?: number; inclusion?: number };
+type RawCardview = { id?: string; name: string; synergy?: number; lift?: number; num_decks?: number; potential_decks?: number; inclusion?: number };
 type RawPage = {
-  panels?: { taglinks?: { slug: string; value: string; count: number }[] };
+  land?: number;
+  panels?: { taglinks?: { slug: string; value: string; count: number }[]; combocounts?: { value?: string }[] };
   container?: { json_dict?: { card?: { num_decks?: number; salt?: number }; cardlists?: { tag?: string; header?: string; cardviews: RawCardview[] }[] } };
 };
 
@@ -150,6 +164,7 @@ export function parseCommanderPage(raw: unknown): EdhrecCommanderPage | undefine
         scryfallId: cv.id,
         name: cv.name,
         synergy: cv.synergy ?? 0,
+        ...(typeof cv.lift === "number" && Number.isFinite(cv.lift) ? { lift: cv.lift } : {}),
         inclusion: potential > 0 ? (cv.num_decks ?? 0) / potential : (cv.inclusion ?? 0) / 100,
         numDecks: cv.num_decks ?? 0,
         list: list.tag ?? list.header ?? "",
@@ -161,6 +176,10 @@ export function parseCommanderPage(raw: unknown): EdhrecCommanderPage | undefine
     salt: typeof dict.card?.salt === "number" ? dict.card.salt : null,
     themes: (page?.panels?.taglinks ?? []).map((t) => ({ slug: t.slug, label: t.value, count: t.count })),
     cards: [...byName.values()],
+    ...(typeof page?.land === "number" && page.land > 0 ? { lands: page.land } : {}),
+    twoCardCombos: (page?.panels?.combocounts ?? [])
+      .map((c) => (c.value ?? "").split(" + ").map((n) => n.trim()))
+      .filter((names) => names.length === 2 && names.every(Boolean)),
   };
 }
 
@@ -189,11 +208,50 @@ export function parseTagPage(raw: unknown): EdhrecTagPage | undefined {
   return { commanders, cards };
 }
 
-/** Commander page, optionally narrowed to a theme. */
-export async function commanderData(db: Db, commander: string, opts: { partner?: string; theme?: string | null } = {}) {
+/**
+ * EDHREC's commander pages built from one bracket's decks only, by the app's target bracket. EDHREC
+ * still uses its pre-December 2026 names: Bracket 3 (Clash) matches "upgraded"; the new Bracket 4
+ * (High-Power) is closest to "optimized"; Bracket 5 (Unlimited) spans "optimized" and "cedh", so it
+ * uses the all-brackets page.
+ */
+export const BRACKET_PAGE: Record<Bracket, string | undefined> = { 1: "exhibition", 2: "core", 3: "upgraded", 4: "optimized", 5: undefined };
+/** A bracket page built from fewer decks than this is too thin to trust; the all-brackets page is used. */
+export const MIN_BRACKET_DECKS = 150;
+
+/** The page path for a commander, theme and bracket page: EDHREC wants the bracket before the theme. */
+export function commanderPath(slug: string, theme?: string | null, bracketPage?: string): string {
+  return ["commanders", slug, bracketPage, theme].filter(Boolean).join("/");
+}
+
+/**
+ * Commander page, optionally narrowed to a theme and to the decks of one bracket. The bracket page is
+ * only used when it's already cached (a missing one is fetched after the response, for next time), so
+ * nothing waits on it; otherwise, or when it has too few decks, the all-brackets page.
+ */
+export async function commanderData(db: Db, commander: string, opts: { partner?: string; theme?: string | null; bracket?: Bracket } = {}) {
   const slug = commanderSlug(commander, opts.partner);
-  const path = opts.theme ? `commanders/${slug}/${opts.theme}` : `commanders/${slug}`;
-  return parseCommanderPage(await edhrecPage(db, path));
+  const tier = opts.bracket ? BRACKET_PAGE[opts.bracket] : undefined;
+  const [byBracket, all] = await Promise.all([
+    tier ? edhrecCached(db, commanderPath(slug, opts.theme, tier)).then(parseCommanderPage) : undefined,
+    edhrecPage(db, commanderPath(slug, opts.theme)),
+  ]);
+  if (byBracket && byBracket.numDecks >= MIN_BRACKET_DECKS && byBracket.cards.length) return { ...byBracket, bracketPage: tier };
+  return parseCommanderPage(all);
+}
+
+/**
+ * Ask for a commander's bracket page after the response (when it isn't cached or is a week old), so
+ * a build soon after finds it cached. Nothing waits on it. False where nothing can run after a response.
+ */
+export function warmBracketPage(db: Db, commander: string, bracket: Bracket, opts: { partner?: string; theme?: string | null; fetchImpl?: typeof politeFetch } = {}): boolean {
+  const tier = BRACKET_PAGE[bracket];
+  if (!tier || !edhrecEnabled()) return false;
+  const path = commanderPath(commanderSlug(commander, opts.partner), opts.theme, tier);
+  return refreshInBackground(`edhrec:${path}`, async () => {
+    const [cached] = await db.select().from(edhrecCache).where(eq(edhrecCache.key, path));
+    if (cached && Date.now() - Date.parse(cached.fetchedAt) < TTL_MS) return;
+    await fetchPage(db, path, { fetchImpl: opts.fetchImpl }, cached);
+  });
 }
 
 export async function themeData(db: Db, theme: string) {

@@ -27,6 +27,8 @@ export function finishAnalysis(v: Pick<LoadedDeck, "deck" | "commanders" | "card
     combos: inputs.combos,
     // The deck's own role targets (Deck settings), which the builder uses too.
     targets: (v.deck.settings as BuildSettings | null)?.targets,
+    // EDHREC's typical land count, kept with the deck by its last build.
+    typicalLands: (v.deck.settings as BuildSettings | null)?.lastBuild?.typicalLands,
   });
   return {
     advice: [...advice].sort((a, b) => a.priority - b.priority),
