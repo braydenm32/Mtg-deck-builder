@@ -341,13 +341,14 @@ function ComboRows({ items, label }: { items: ComboItem[]; label: string }) {
     );
     // The whole combo is the tap target, so a phone thumb doesn't have to find the card names.
     return (
-      <li key={`${c.id ?? c.cards.join()}-${i}`} className={`text-sm ${add ? "flex items-center gap-2" : ""}`}>
+      // With Add and Maybe, a phone puts the buttons on a line of their own under the combo.
+      <li key={`${c.id ?? c.cards.join()}-${i}`} className={`text-sm ${add ? "flex flex-wrap items-center gap-x-2 pb-1.5 min-[600px]:flex-nowrap min-[600px]:pb-0" : ""}`}>
         {c.url ? (
-          <a className={`-mx-2 block min-h-11 rounded-lg px-2 py-2.5 hover:bg-background ${add ? "min-w-0 flex-1" : ""}`} href={c.url} target="_blank" rel="noreferrer">
+          <a className={`-mx-2 block min-h-11 rounded-lg px-2 py-2.5 hover:bg-background ${add ? "min-w-0 flex-1 basis-full min-[600px]:basis-auto" : ""}`} href={c.url} target="_blank" rel="noreferrer">
             {body}
           </a>
         ) : (
-          <p className={`py-2.5 ${add ? "min-w-0 flex-1" : ""}`}>{body}</p>
+          <p className={`py-2.5 ${add ? "min-w-0 flex-1 basis-full min-[600px]:basis-auto" : ""}`}>{body}</p>
         )}
         {add && <DeckAddButtons deckId={add.deckId} oracleId={add.oracleId} name={add.name} />}
       </li>
@@ -407,7 +408,7 @@ function Combos({ a, v }: { a: Analysis; v: LoadedDeck }) {
             combo: n.combo,
             prefix: (
               <>
-                Add <span className="font-medium text-foreground">{n.missing}</span>:{" "}
+                {n.oracleId ? "Needs" : "Add"} <span className="font-medium text-foreground">{n.missing}</span>:{" "}
               </>
             ),
             badge: n.owned ? { tone: "ok" as const, text: "In your collection" } : undefined,
