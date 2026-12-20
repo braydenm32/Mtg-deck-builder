@@ -3,22 +3,41 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { paletteEntries, paletteScore } from "@/lib/nav";
+import { cardIndex } from "@/lib/offline/card-index";
+import { ownedIndex } from "@/lib/offline/owned";
+import { cardHint, deviceCards } from "@/lib/palette";
 import type { QuickResult } from "@/lib/search";
 import { Icon } from "./icons";
 
-type Item = { key: string; group: string; label: string; hint: string; href: string };
+/** `wide`: the hint is the answer (a card's copies and boxes), so it may take more of the row than the name. */
+type Item = { key: string; group: string; label: string; hint: string; href: string; wide?: boolean };
 
 const ENTRIES = paletteEntries();
 
+/** What the palette says about where its card answers came from, when not from the server. */
+type Source = "server" | "device" | "none";
+
 /**
- * ⌘K: pages and actions from the menu config, plus your decks and owned cards from /api/search,
- * plus "Search the collection for …", which runs the Collection page's full search (rules text
- * and type line too). Arrow keys move, Enter opens, Esc closes.
+ * Offline, or when the server doesn't answer: the cards you own that match, from what this device keeps
+ * (no decks, and no boxes). "none" when the device has neither list yet.
+ */
+async function fromDevice(query: string): Promise<{ result: QuickResult; source: Source }> {
+  const [list, owned] = await Promise.all([cardIndex(), ownedIndex()]);
+  if (!list || !owned) return { result: { decks: [], cards: [] }, source: "none" };
+  return { result: { decks: [], cards: deviceCards(list, owned.cards, query) }, source: "device" };
+}
+
+/**
+ * ⌘K: pages and actions from the menu config, plus your decks and owned cards from /api/search (each
+ * card with how many you own, how many are free and which box they're in), plus "Search the collection
+ * for …", which runs the Collection page's full search (rules text and type line too). Offline, the
+ * cards come from the device's own copies. Arrow keys move, Enter opens, Esc closes.
  */
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [remote, setRemote] = useState<QuickResult>({ decks: [], cards: [] });
+  const [source, setSource] = useState<Source>("server");
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<Element | null>(null);
@@ -38,14 +57,30 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const query = q.trim();
     if (query.length < 2) {
       setRemote({ decks: [], cards: [] });
+      setSource("server");
       return;
     }
     const ctl = new AbortController();
+    const show = (a: { result: QuickResult; source: Source }) => {
+      if (ctl.signal.aborted) return;
+      setRemote(a.result);
+      setSource(a.source);
+    };
     const t = setTimeout(() => {
+      if (navigator.onLine === false) {
+        void fromDevice(query).then(show);
+        return;
+      }
       fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: ctl.signal })
-        .then((r) => (r.ok ? r.json() : { decks: [], cards: [] }))
-        .then((data: QuickResult) => setRemote(data))
-        .catch(() => {});
+        .then((r) => {
+          // The service worker answers 503 when the server can't be reached.
+          if (!r.ok) throw new Error(String(r.status));
+          return r.json();
+        })
+        .then((data: QuickResult) => show({ result: data, source: "server" }))
+        .catch(() => {
+          if (!ctl.signal.aborted) void fromDevice(query).then(show);
+        });
     }, 120);
     return () => {
       clearTimeout(t);
@@ -77,7 +112,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       key: `c:${c.oracleId}`,
       group: "Your cards",
       label: c.name,
-      hint: `${c.copies} owned${c.proxies ? ` · ${c.proxies} ${c.proxies === 1 ? "proxy" : "proxies"}` : ""}`,
+      hint: cardHint(c),
+      wide: true,
       href: `/collection/${c.oracleId}`,
     }));
     const full = query
@@ -153,7 +189,13 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="palette-list" id="palette-list" role="listbox" ref={listRef}>
-          {items.length === 0 && <p className="palette-empty">Nothing found.</p>}
+          {q.trim().length >= 2 && source !== "server" && (
+            <p className="palette-empty" role="status">
+              {navigator.onLine === false ? "You’re offline" : "Can’t reach MTG Deck Tutor right now"}
+              {source === "device" ? ", so your cards come from this device, without their boxes." : ", and this device hasn’t kept a list of your cards yet."}
+            </p>
+          )}
+          {items.length === 0 && source === "server" && <p className="palette-empty">Nothing found.</p>}
           {items.map((it, i) => {
             const header = it.group !== lastGroup ? <div className="palette-group">{it.group}</div> : null;
             lastGroup = it.group;
@@ -170,7 +212,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                   onClick={() => go(it.href)}
                 >
                   <span className="palette-label">{it.label}</span>
-                  {it.hint && <span className="palette-hint">{it.hint}</span>}
+                  {it.hint && (
+                    <span className="palette-hint" style={it.wide ? { maxWidth: "62%" } : undefined}>
+                      {it.hint}
+                    </span>
+                  )}
                 </button>
               </div>
             );

@@ -18,6 +18,7 @@ import { dashboardStats } from "@/lib/collection/stats";
 import { createDeck, rebuildDeck, getDeck, listDecks } from "@/lib/deck/store";
 import { sharedCards } from "@/lib/deck/allocate";
 import { searchCardNames, allCardNames } from "@/lib/cards/lookup";
+import { quickSearch } from "@/lib/search";
 
 process.env.EDHREC_ENABLED = "false";
 process.env.SPELLBOOK_ENABLED = "false";
@@ -77,9 +78,12 @@ async function scans(list: string[]) {
     } catch {
       continue;
     }
+    // A scan names the table's alias when it has one ("FROM cards c" scans "c").
+    const alias = new Map([...s.matchAll(/\b(cards|printings|collection_items)\s+(?:AS\s+)?(\w+)/gi)].map((a) => [a[2], a[1]]));
     for (const r of plan.rows) {
       const m = /^SCAN (\w+)/.exec(String(r.detail));
-      if (m && big.has(m[1])) rows += big.get(m[1])! * n;
+      const table = m && (big.has(m[1]) ? m[1] : alias.get(m[1]));
+      if (table && big.has(table)) rows += big.get(table)! * n;
     }
   }
   return rows;
@@ -123,6 +127,7 @@ if (cmd) {
   await flow("deck list", () => listDecks(db));
   await flow("shared cards", () => sharedCards(db));
 }
+for (const q of ["dr", "sol r", "the"]) await flow(`⌘K search '${q}'`, () => quickSearch(db, q));
 const photos = process.env.SCAN_DIR;
 if (photos && fs.existsSync(photos)) {
   const { extractCard, identifyCard } = await import("@/scanner/identify");

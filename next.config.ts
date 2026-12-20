@@ -61,6 +61,10 @@ const nextConfig: NextConfig = {
   },
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   poweredByHeader: false,
+  // A page you saw in the last 30 seconds opens again from memory instead of asking the server (a deck's
+  // tabs, Collection and back). Every change clears them: pages redraw with router.refresh(), and
+  // src/components/shell/fresh-after-writes.ts does it for any change that doesn't.
+  experimental: { staleTimes: { dynamic: 30 } },
   async headers() {
     return [
       // Every response: files are only what they say they are, other sites can't show the app in a

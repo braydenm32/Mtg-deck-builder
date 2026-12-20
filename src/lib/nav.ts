@@ -426,6 +426,48 @@ export function backHref(back: { href: string }, remembered: string | null): str
   return remembered.split("?")[0] === back.href ? remembered : back.href;
 }
 
+/** The page you followed a link from, as the shell noted it: its address and the title it showed. */
+export type Origin = { from: string; label: string };
+
+/** Longest Back label before it's cut short, so a long deck name leaves room for the page's title. */
+const BACK_LABEL_MAX = 18;
+
+/**
+ * Where Back goes, and what it says. On a page reached from somewhere other than its parent (a card
+ * opened from a deck's list), Back names that page and returns to it as you left it (`returns`: the
+ * shell goes back in history, so the list's grouping and scroll are as they were). Otherwise it's the
+ * parent link as before. Only child pages do this: a deck's tabs keep "Decks". `origin` is null when
+ * the shell has no origin for this page (a fresh load, a shared link, another tab).
+ */
+export function backLink(
+  pathname: string,
+  back: TopBarModel["back"],
+  remembered: string | null,
+  origin: Origin | null,
+): { href: string; label: string; returns: boolean } | null {
+  if (!back) return null;
+  const fromPath = origin?.from.split(/[?#]/)[0];
+  const child = findPage(pathname)?.page.place === "child";
+  if (origin && child && fromPath && fromPath !== back.href && fromPath !== pathname && origin.label.trim()) {
+    const label = origin.label.trim();
+    return { href: origin.from, label: label.length > BACK_LABEL_MAX ? `${label.slice(0, BACK_LABEL_MAX - 1).trimEnd()}…` : label, returns: true };
+  }
+  return { href: backHref(back, remembered), label: back.label, returns: false };
+}
+
+/** The Add cards tabs the bottom bar's Add can open when "Add opens where you left off" is on. */
+export const ADD_TABS = ["/scan", "/collection/add", "/import"] as const;
+
+/**
+ * Where an area's button goes. For Add, with the setting on (this device), the Add tab you used last;
+ * otherwise the area's usual page (`phone`: the phone's bottom bar, which opens Scan).
+ */
+export function areaHref(area: Area, opts: { phone: boolean; rememberAdd?: boolean; lastAdd?: string | null }): string {
+  const usual = opts.phone ? (area.phoneHref ?? area.href) : area.href;
+  if (area.id !== "add" || !opts.rememberAdd || !opts.lastAdd) return usual;
+  return (ADD_TABS as readonly string[]).includes(opts.lastAdd) ? opts.lastAdd : usual;
+}
+
 /** The area a pathname belongs to, for highlighting the sidebar and bottom bar. */
 export function areaOf(pathname: string): AreaId {
   return findPage(pathname)?.page.area ?? "today";
