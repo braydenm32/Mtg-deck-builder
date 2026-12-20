@@ -209,7 +209,7 @@ export default async function Today() {
   /* ---------- the collection, as one quiet line (R1 · R2 · R3) ---------- */
   // Same function and wording as the Collection page, so the two lines always agree.
   const price = money(collection.value, pv);
-  const value = price && collection.estimated + collection.unpriced > 0 ? `≈ ${price}` : price;
+  const value = price && collection.estimated + collection.unpriced > 0 && !price.startsWith("≈") ? `≈ ${price}` : price;
   const shownDecks = active.slice(0, DECKS_SHOWN);
   // The week's biggest mover, when it's worth a mention and the check is recent.
   const top = movers && now - Date.parse(movers.at) < 3 * DAY ? [...movers.up, ...movers.down].sort((a, b) => Math.abs(b.change) - Math.abs(a.change))[0] : undefined;

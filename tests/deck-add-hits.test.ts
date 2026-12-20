@@ -25,10 +25,13 @@ describe("the deck's add-a-card hits", () => {
 
   it("puts a name typed in full first, then cards with a free copy, then other owned cards, then the rest", () => {
     const hit = (oracleId: string, name: string) => ({ oracleId, name });
-    const hits = [hit("o-cultivator", "Cultivator Colossus"), hit("o-rampant", "Rampant Growth"), hit("o-none", "Cultist"), hit("o-cult", "Cultivate")];
+    const hits = [hit("o-cultivator", "Cultivator Colossus"), hit("o-rampant", "Cult Conscript"), hit("o-none", "Cultist"), hit("o-cult", "Cultivate")];
     expect(orderHits(hits, "cult", own).map((h) => h.oracleId)).toEqual(["o-cult", "o-rampant", "o-cultivator", "o-none"]);
     // Typing an unowned card's whole name puts it on top, so Enter adds what you typed.
     expect(orderHits(hits, "cultist ", own)[0].oracleId).toBe("o-none");
+    // A name that only has the letters mid-word waits behind names that start with them, owned or not.
+    const opt = [hit("o-kodama", "Smuggler's Copter"), hit("o-none", "Optimistic Scavenger"), hit("o-cult", "Glimpse the Optimal")];
+    expect(orderHits(opt, "opt", own).map((h) => h.oracleId)).toEqual(["o-cult", "o-none", "o-kodama"]);
     // With nothing owned the search's own order stands.
     expect(orderHits(hits, "cult", () => undefined)).toEqual(hits);
   });

@@ -29,7 +29,9 @@ export function cardHint(c: Pick<PaletteCard, "copies" | "proxies" | "free" | "p
   if (c.proxies) parts.push(`${c.proxies} ${c.proxies === 1 ? "proxy" : "proxies"}`);
   parts.push(`${c.free} free`);
   if (c.places) {
-    const named = [...new Set(c.places.map((p) => p.trim()))].map((p) => p || "needs a home");
+    // Boxes and binders first: on a phone the end of the line is cut off, and "needs a home" can wait.
+    const places = [...new Set(c.places.map((p) => p.trim()))];
+    const named = [...places.filter(Boolean), ...(places.includes("") ? ["needs a home"] : [])];
     const shown = named.slice(0, MAX_PLACES);
     if (named.length > MAX_PLACES) shown.push(`+${named.length - MAX_PLACES} more`);
     if (shown.length) parts.push(shown.join(", "));

@@ -74,7 +74,9 @@ describe("⌘K card answers", () => {
 
 describe("the hint", () => {
   it("names at most two places, then how many more", () => {
-    expect(cardHint({ copies: 5, proxies: 1, free: 0, places: ["Box 1", "", "Box 2", "Box 3"] })).toBe("5 owned · 1 proxy · 0 free · Box 1, needs a home, +2 more");
+    // Boxes come before "needs a home", whatever holds the most copies: the end of the line is cut off on a phone.
+    expect(cardHint({ copies: 5, proxies: 1, free: 0, places: ["Box 1", "", "Box 2", "Box 3"] })).toBe("5 owned · 1 proxy · 0 free · Box 1, Box 2, +2 more");
+    expect(cardHint({ copies: 3, proxies: 0, free: 1, places: ["", "Box 3"] })).toBe("3 owned · 1 free · Box 3, needs a home");
   });
   it("leaves the places out when they aren't known (offline)", () => {
     expect(cardHint({ copies: 2, proxies: 2, free: 1, places: null })).toBe("2 owned · 2 proxies · 1 free");

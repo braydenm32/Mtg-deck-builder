@@ -84,7 +84,8 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       ? { counts: [], value: null, valueNote: null }
       : {
           counts: [plural(t.copies, "card", "cards"), t.proxies > 0 ? plural(t.proxies, "proxy", "proxies") : "", `${t.unique.toLocaleString("en-AU")} unique`].filter(Boolean),
-          value: value && (approx ? `≈ ${value}` : value),
+          // In AUD the money already says "≈" (a converted price), so it isn't said twice.
+          value: value && (approx && !value.startsWith("≈") ? `≈ ${value}` : value),
           valueNote: value && approx ? "#value-note" : null,
         };
 

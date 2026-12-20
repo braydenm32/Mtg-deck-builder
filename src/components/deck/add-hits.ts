@@ -23,14 +23,19 @@ export function ownedText(o: HitOwned): string {
 
 /**
  * The hits in the order to show them: the card whose name you typed in full first (so Enter adds it),
- * then cards with a free copy, then other cards you own, then the rest, each in the search's order.
+ * then names with a word that starts with what you typed, then names that only have it mid-word
+ * ("opt" in "Smuggler's Copter"). Within each: cards with a free copy, then other cards you own, then
+ * the rest, each in the search's order.
  */
 export function orderHits<T extends { oracleId: string; name: string }>(hits: readonly T[], query: string, owned: (oracleId: string) => HitOwned | undefined): T[] {
   const q = normName(query.trim());
   const rank = (h: T) => {
-    if (q && normName(h.name) === q) return 0;
+    const name = normName(h.name);
+    if (q && name === q) return 0;
     const o = owned(h.oracleId);
-    return o ? (o.free ? 1 : 2) : 3;
+    const have = o ? (o.free ? 1 : 2) : 3;
+    const startsWord = !q || name.startsWith(q) || name.includes(` ${q}`);
+    return startsWord ? have : have + 3;
   };
   return hits
     .map((h, i) => ({ h, i, r: rank(h) }))
