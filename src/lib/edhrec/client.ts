@@ -103,19 +103,14 @@ async function save(db: Db, key: string, json: string, status: number) {
 }
 
 /**
- * Fetch a page after the response has gone out, when it isn't cached or is a week old, then call
- * `done` (with whether a new copy was saved). Nothing waits on it. False where nothing can run after
- * a response, or EDHREC is switched off.
+ * Fetch a page now when it isn't cached or is a week old; true when a new copy was saved. Doesn't read
+ * the cached page itself (it's large): a network error saves nothing, and the old copy stays.
  */
-export function warmPage(db: Db, path: string, done?: (saved: boolean) => Promise<unknown>, opts: { fetchImpl?: typeof politeFetch } = {}): boolean {
+export async function fetchIfStale(db: Db, path: string, opts: { fetchImpl?: typeof politeFetch } = {}): Promise<boolean> {
   if (!edhrecEnabled()) return false;
-  return refreshInBackground(`edhrec:${path}`, async () => {
-    // Not the page itself (it's large): a network error then saves nothing, and the old copy stays.
-    const [cached] = await db.select({ fetchedAt: edhrecCache.fetchedAt }).from(edhrecCache).where(eq(edhrecCache.key, path));
-    if (cached && Date.now() - Date.parse(cached.fetchedAt) < TTL_MS) return;
-    const page = await fetchPage(db, path, opts, undefined);
-    await done?.(page !== undefined);
-  });
+  const [cached] = await db.select({ fetchedAt: edhrecCache.fetchedAt }).from(edhrecCache).where(eq(edhrecCache.key, path));
+  if (cached && Date.now() - Date.parse(cached.fetchedAt) < TTL_MS) return false;
+  return (await fetchPage(db, path, opts, undefined)) !== undefined;
 }
 
 /**

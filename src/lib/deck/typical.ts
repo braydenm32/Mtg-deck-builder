@@ -69,7 +69,7 @@ export function summarizePage(raw: unknown): EdhrecPageSummary | undefined {
  * Summaries of cached pages by key (only pages EDHREC has; a page it doesn't is left out). A page
  * cached before summaries existed is read once more and its summary saved, so it's quick next time.
  */
-export async function pageSummaries(db: Db, keys: readonly string[]): Promise<Map<string, EdhrecPageSummary>> {
+export async function pageSummaries(db: Db, keys: readonly string[], opts: { answered?: Set<string> } = {}): Promise<Map<string, EdhrecPageSummary>> {
   const out = new Map<string, EdhrecPageSummary>();
   const wanted = [...new Set(keys)];
   const chunks = Array.from({ length: Math.ceil(wanted.length / 200) }, (_, i) => wanted.slice(i * 200, (i + 1) * 200));
@@ -79,17 +79,21 @@ export async function pageSummaries(db: Db, keys: readonly string[]): Promise<Ma
         db
           .select({
             key: edhrecCache.key,
+            status: edhrecCache.status,
             summary: edhrecCache.summary,
             // The page itself only when its summary is still to be worked out.
-            json: sql<string | null>`CASE WHEN ${edhrecCache.summary} IS NULL THEN ${edhrecCache.json} END`,
+            json: sql<string | null>`CASE WHEN ${edhrecCache.summary} IS NULL AND ${edhrecCache.status} = 200 THEN ${edhrecCache.json} END`,
           })
           .from(edhrecCache)
-          .where(and(inArray(edhrecCache.key, part), eq(edhrecCache.status, 200))),
+          .where(inArray(edhrecCache.key, part)),
       ),
     )
   ).flat();
   const backfill: { key: string; summary: EdhrecPageSummary }[] = [];
   for (const r of rows) {
+    // Every key EDHREC has answered for, a page or "no such page" (`answered`), so it isn't asked again.
+    opts.answered?.add(r.key);
+    if (r.status !== 200) continue;
     let s = r.summary ?? undefined;
     if (!s && r.json) {
       try {

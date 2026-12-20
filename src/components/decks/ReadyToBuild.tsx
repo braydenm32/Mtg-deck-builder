@@ -25,7 +25,7 @@ export function ReadyToBuild({ list, waiting }: { list: ReadyCommander[]; waitin
       </h2>
       <p className="text-sm text-muted">
         {list.length ? "Your commanders, by how much of a typical deck for them is free in your boxes." : "Your commanders show up here, by how much of a typical deck for them is free in your boxes."}
-        {waiting > 0 && ` ${fmt(waiting)} more ${waiting === 1 ? "is" : "are"} being looked up on EDHREC and show${waiting === 1 ? "s" : ""} up on a later visit.`}
+        {waiting > 0 && ` ${fmt(waiting)} more of yours ${waiting === 1 ? "is" : "are"} looked up on EDHREC a few at a time, and show${waiting === 1 ? "s" : ""} up as ${waiting === 1 ? "it comes" : "they come"} in.`}
       </p>
       {shown.length > 0 && <CommanderSuggestions list={shown} />}
       {!all && list.length > FIRST && (

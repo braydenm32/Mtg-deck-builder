@@ -4,7 +4,8 @@ import { cards, collectionItems, meta } from "@/db/schema";
 import { normName } from "@/lib/cards/normalize";
 import { cardNameRows } from "@/lib/cards/name-cache";
 import { NON_DECK_LAYOUTS } from "@/lib/cards/rows";
-import { commanderSlug, edhrecEnabled, warmPage } from "@/lib/edhrec/client";
+import { commanderSlug, edhrecEnabled, fetchIfStale } from "@/lib/edhrec/client";
+import { refreshInBackground } from "@/lib/background";
 import { readMeta } from "@/lib/meta";
 import { COLLECTION_VERSION, DATA_VERSION, NO_VERSION } from "@/lib/versions";
 import { placements } from "./store";
@@ -28,8 +29,8 @@ const KEY = "ready:list";
 const FORMAT = 1;
 /** Commanders kept in the ranking (the page shows a few, More shows the rest). */
 const KEEP = 30;
-/** Pages looked up after one visit: EDHREC is asked at most once a second. */
-const WARM_PER_VISIT = 4;
+/** Pages looked up after one visit: EDHREC is asked at most once a second, so about this many seconds. */
+const WARM_PER_VISIT = 8;
 
 export type ReadyCommander = CommanderSuggestion & {
   /** Of EDHREC's most played cards with it (up to 100), how many you own, and how many of those are free. */
@@ -112,7 +113,8 @@ async function ownedCommanders(db: Db) {
 
 async function workOut(db: Db): Promise<ReadyList & { missing: string[] }> {
   const [{ counts, names, commanders }, held] = await Promise.all([ownedCommanders(db), placements(db)]);
-  const summaries = await pageSummaries(db, commanders.map((c) => c.key));
+  const cachedKeys = new Set<string>();
+  const summaries = await pageSummaries(db, commanders.map((c) => c.key), { answered: cachedKeys });
   const idByName = new Map<string, string>();
   for (const n of names) if (!idByName.has(n.normName)) idByName.set(n.normName, n.oracleId);
   const have = (name: string) => {
@@ -167,29 +169,22 @@ async function workOut(db: Db): Promise<ReadyList & { missing: string[] }> {
         ...r,
       };
     });
-  const cachedKeys = await cachedOrMissing(db, commanders.map((c) => c.key));
-  const missing = edhrecEnabled() ? commanders.filter((c) => !cachedKeys.has(c.key)).map((c) => c.key) : [];
+  // Commanders EDHREC doesn't rank have no page there: not asked for.
+  const missing = edhrecEnabled() ? commanders.filter((c) => c.edhrecRank !== null && !cachedKeys.has(c.key)).map((c) => c.key) : [];
   return { list, waiting: missing.length, missing: missing.slice(0, WARM_PER_VISIT) };
-}
-
-/** Keys EDHREC has answered for (a page, or "no such page"), so they aren't asked again. */
-async function cachedOrMissing(db: Db, keys: readonly string[]): Promise<Set<string>> {
-  const out = new Set<string>();
-  for (let i = 0; i < keys.length; i += 200) {
-    const part = keys.slice(i, i + 200);
-    const rows = await db.all<{ key: string }>(sql`SELECT key FROM edhrec_cache WHERE key IN (${sql.join(part.map((k) => sql`${k}`), sql`, `)})`);
-    for (const r of rows) out.add(r.key);
-  }
-  return out;
 }
 
 /**
  * Ask EDHREC for a few of your commanders' pages that aren't cached, after the response (most played
- * first: they're the likeliest to have one). Each answer (a page, or none) makes the ranking be worked
- * out again on the next visit, which picks the next few.
+ * first: they're the likeliest to have one), then forget the kept ranking so the next visit works it
+ * out with them and picks the next few. One run at a time per server.
  */
 function warmMissing(db: Db, keys: readonly string[]) {
-  for (const key of keys) warmPage(db, key, () => forget(db));
+  if (!keys.length) return;
+  refreshInBackground("ready:warm", async () => {
+    for (const key of keys) await fetchIfStale(db, key).catch(() => false);
+    await forget(db);
+  });
 }
 
 export { TOP_CARDS };
