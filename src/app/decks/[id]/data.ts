@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { cards, collectionItems } from "@/db/schema";
 import { normName } from "@/lib/cards/normalize";
@@ -34,16 +34,28 @@ export async function analysisInputs(v: LoadedDeck): Promise<AnalysisInputs> {
   const db = await getDb();
   const found = await deckCombos(db, deckEntries(v), { deckId: v.deck.id });
   const missing = [...new Set(found.near.map((n) => n.missing))];
-  // By normalised name first, which is indexed (cards.name isn't, so this read the whole collection).
-  const ownedRows = missing.length
+  // By normalised name first, which is indexed (cards.name isn't, so this read the whole collection):
+  // each missing card's id (so the Overview can add it) and whether you own a copy.
+  const rows = missing.length
     ? await db
-        .selectDistinct({ name: cards.name })
+        .select({
+          oracleId: cards.oracleId,
+          name: cards.name,
+          owned: sql<number>`EXISTS (SELECT 1 FROM ${collectionItems} WHERE ${collectionItems.oracleId} = ${cards.oracleId})`,
+        })
         .from(cards)
-        .innerJoin(collectionItems, eq(collectionItems.oracleId, cards.oracleId))
         .where(and(inArray(cards.normName, [...new Set(missing.map(normName))]), inArray(cards.name, missing)))
     : [];
-  const owned = new Set(ownedRows.map((r) => r.name));
-  return { combos: found.combos, near: found.near.map((n) => ({ ...n, owned: owned.has(n.missing) })), source: found.source, ...(found.pool ? { pool: found.pool } : {}) };
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  return {
+    combos: found.combos,
+    near: found.near.map((n) => {
+      const r = byName.get(n.missing);
+      return { ...n, owned: !!r?.owned, ...(r ? { oracleId: r.oracleId } : {}) };
+    }),
+    source: found.source,
+    ...(found.pool ? { pool: found.pool } : {}),
+  };
 }
 
 /** Legality, stats, bracket and combos for the overview. */

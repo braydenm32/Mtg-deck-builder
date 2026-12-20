@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { DeckRow } from "@/app/decks/[id]/data";
 import type { PriceView } from "@/lib/money";
 import { cardRoles } from "@/lib/deck/roles";
+import { comboKey } from "@/lib/deck/bracket";
 import { withoutReplace, type UpgradePair } from "@/lib/deck/upgrade-pairs";
 import { PendingRow } from "../offline/PendingRow";
 import { Badge, ManaCost, money } from "../ui";
@@ -58,7 +59,8 @@ function FreeAt({ c }: { c: DeckRow }) {
  * `art` adds the card's own picture (the exact printing the deck shows) on the left, which opens large;
  * `chip={false}` leaves out the state when the section heading already says it; `columns` lays long
  * lists out in two columns on a wide laptop. `pairs` (Upgrades) names the deck card each suggestion
- * would replace, with a one-tap Swap.
+ * would replace, with a one-tap Swap; `combos` (Upgrades, a deck aimed at Bracket 3 or lower) marks a
+ * suggestion that would finish a two-card combo with a card in the deck (comboFinishers in bracket.ts).
  */
 export function DeckRows({
   deckId,
@@ -69,6 +71,7 @@ export function DeckRows({
   chip = true,
   columns = false,
   pairs,
+  combos,
 }: {
   deckId: number;
   rows: DeckRow[];
@@ -78,6 +81,7 @@ export function DeckRows({
   chip?: boolean;
   columns?: boolean;
   pairs?: ReadonlyMap<number, UpgradePair>;
+  combos?: ReadonlyMap<string, string>;
 }) {
   const deckTags = [...new Set(rows.flatMap((r) => r.tags ?? []))].sort((a, b) => a.localeCompare(b));
   return (
@@ -88,6 +92,7 @@ export function DeckRows({
         const price = prices && c.priceUsd != null ? money(c.priceUsd, prices) : null;
         const suggestion = c.board === "upgrade" || c.board === "wanted";
         const pair = suggestion ? pairs?.get(c.id) : undefined;
+        const comboWith = suggestion ? combos?.get(comboKey(c.name)) : undefined;
         // An older rebuild wrote "Would replace …" into a suggestion's reason; the pair says it now.
         const reason = suggestion ? withoutReplace(c.reason ?? "") : c.reason;
         const why = reason && !c.basic && reason !== "Basic land" ? reason : null;
@@ -131,6 +136,13 @@ export function DeckRows({
                       {why}
                     </span>
                   )}
+                </span>
+              )}
+              {comboWith && (
+                <span className="mt-1 flex min-w-0">
+                  <Badge tone="warn" className="min-w-0 max-w-full">
+                    <span className="truncate">Bracket 4 combo with {comboWith}</span>
+                  </Badge>
                 </span>
               )}
               {/* On Upgrades the reason gets its own line, and the card it would replace the next. */}
