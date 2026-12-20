@@ -20,6 +20,8 @@ const eslintConfig = [
       "next-env.d.ts",
       // Copied from node_modules and scanner-data before each build (scripts/scan-assets.mjs).
       "public/scan-data/**",
+      // The design mockups are a record of the Phase 4 designs (docs/design/README.md), not app code.
+      "docs/design/mockups/**",
     ],
   },
 ];

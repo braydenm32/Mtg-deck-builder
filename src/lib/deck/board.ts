@@ -1,4 +1,5 @@
 import { rng, shuffle } from "./goldfish";
+import { START_LIFE } from "./life";
 
 /**
  * The playtest board: play a deck out by hand, alone, on a phone. Zones (library, hand,
@@ -42,7 +43,6 @@ export type Board = {
   log: string[];
 };
 
-export const START_LIFE = 40;
 const LOG_MAX = 8;
 
 const empty = (): Record<Zone, BoardCard[]> => ({ library: [], hand: [], battlefield: [], graveyard: [], exile: [], command: [] });

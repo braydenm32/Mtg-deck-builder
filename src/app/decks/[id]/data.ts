@@ -6,6 +6,7 @@ import { cards, collectionItems } from "@/db/schema";
 import { normName } from "@/lib/cards/normalize";
 import { finishAnalysis, type AnalysisInputs } from "@/lib/deck/analysis";
 import { deckEntries } from "@/lib/deck/entries";
+import type { LoadedDeck } from "@/lib/deck/loaded";
 import { getDeck } from "@/lib/deck/store";
 import { deckCombos } from "@/lib/spellbook/client";
 
@@ -17,8 +18,8 @@ export const loadDeck = cache(async (idParam: string) => {
   return v;
 });
 
-export type LoadedDeck = Awaited<ReturnType<typeof loadDeck>>;
-export type DeckRow = LoadedDeck["cards"][number];
+// The deck types live in src/lib/deck/loaded.ts (lib code uses them); re-exported for the pages and components.
+export type { DeckRow, LoadedDeck } from "@/lib/deck/loaded";
 
 /** The deck as DeckEntry[] for the analysis modules (kept in src/lib/deck/entries.ts, which the device uses too). */
 export { deckEntries };

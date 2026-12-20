@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buyOrProxy } from "@/lib/deck/budget";
-import { FALLBACK_AUD_PER_USD, formatMoney, formatUsd, fromUsd, getUsdToAud } from "@/lib/prices/currency";
+import { convert, DEFAULT_PRICE_VIEW, formatMoney, toUsd, type PriceView } from "@/lib/money";
+import { FALLBACK_AUD_PER_USD, getUsdToAud } from "@/lib/prices/currency";
 import { tempDb } from "./helpers";
 
 const cards = [
@@ -84,11 +85,15 @@ describe("currency", () => {
   });
 
   it("converts and formats so USD and AUD can't be confused", () => {
-    expect(fromUsd(10, "USD", 1.5)).toBe(10);
-    expect(fromUsd(10, "AUD", 1.5)).toBe(15);
-    expect(formatMoney(12.345, "USD")).toBe("$12.35");
-    expect(formatMoney(12.345, "AUD")).toBe("A$12.35");
-    expect(formatUsd(10, "AUD", 1.53)).toBe("A$15.30");
-    expect(formatUsd(null, "AUD", 1.53)).toBe("—");
+    const usd: PriceView = { ...DEFAULT_PRICE_VIEW, currency: "USD" };
+    const aud: PriceView = { ...DEFAULT_PRICE_VIEW, currency: "AUD", audPerUsd: 1.5 };
+    expect(convert(10, usd)).toBe(10);
+    expect(convert(10, aud)).toBe(15);
+    expect(toUsd(15, aud)).toBe(10);
+    expect(formatMoney(12.345, usd)).toBe("US$12.35");
+    expect(formatMoney(10, { ...aud, audPerUsd: 1.53 })).toBe("≈A$15.30");
+    expect(formatMoney(null, aud)).toBe("—");
+    expect(formatMoney(10, { ...aud, hide: true })).toBeNull();
+    expect(DEFAULT_PRICE_VIEW.audPerUsd).toBe(FALLBACK_AUD_PER_USD);
   });
 });

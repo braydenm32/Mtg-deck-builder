@@ -1,4 +1,4 @@
-import type { LoadedDeck } from "@/app/decks/[id]/data";
+import type { LoadedDeck } from "@/lib/deck/loaded";
 import type { DeckAnalysis } from "./analysis";
 import { saltLabel, type SaltyCard } from "@/lib/edhrec/salt";
 import { BRACKETS, type Bracket } from "./bracket";
