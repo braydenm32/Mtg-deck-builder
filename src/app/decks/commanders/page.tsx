@@ -8,6 +8,8 @@ import { colorsParam, parseColors } from "@/lib/cards/normalize";
 import { ChevronIcon, fmt } from "@/components/decks/bits";
 import { CommanderSuggestionSection } from "@/components/decks/CommanderSuggestions";
 import { LookFinder } from "@/components/decks/LookFinder";
+import { ReadyToBuild } from "@/components/decks/ReadyToBuild";
+import { readyToBuild } from "@/lib/deck/ready";
 import { commandersForLook } from "@/lib/aesthetic/commanders";
 import { ownedLooks } from "@/lib/aesthetic/data";
 import { lookFromParams, lookHref, lookToParams, type LookParams } from "@/lib/aesthetic/params";
@@ -26,6 +28,8 @@ export const dynamic = "force-dynamic";
  * then popular ones on EDHREC you'd need to get. Any of EDHREC's themes or any creature type can be
  * typed or picked. Tapping a commander shows its picture and rules text; its arrow starts a new
  * deck with that commander and theme. The suggestions and their reasons come from suggestCommanders().
+ * Before a theme is picked, "Ready to build" ranks the commanders you own by how much of a typical
+ * deck for them is free in your boxes (readyToBuild()).
  *
  * A look can go with the theme (Brayden, 2026-12-14: "theme AS WELL AS vibe"): `look`, `tag`, `vibe`
  * and `strict` as Start from a look has them (src/lib/aesthetic/params.ts). Then both lists keep only
@@ -60,7 +64,7 @@ export default async function CommanderFinder({ searchParams }: { searchParams: 
   if (withLook && !theme) redirect(lookHref("/decks/look", look, { colors: cp }));
   const lookQuery = withLook ? lookToParams(look).toString() : undefined;
 
-  const [result, mine] = await Promise.all([
+  const [result, mine, ready] = await Promise.all([
     theme || colors !== undefined
       ? withLook
         ? commandersForLook(db, look, { theme, colors, limit: SUGGESTION_PAGE }).then(
@@ -70,6 +74,8 @@ export default async function CommanderFinder({ searchParams }: { searchParams: 
       : undefined,
     // For the look pickers: your copies in each printing look, and your artists.
     theme ? ownedLooks(db) : undefined,
+    // Before a theme or colours: your commanders by how much of a typical deck is free (cached of EDHREC only).
+    theme || colors !== undefined ? undefined : readyToBuild(db),
   ]);
   const noIndex = !!look.vibe && !(await artIndex());
   const label = theme ? themeLabel(theme) : colourName(colors);
@@ -164,6 +170,7 @@ export default async function CommanderFinder({ searchParams }: { searchParams: 
         </div>
       )}
 
+      {!result && ready && <ReadyToBuild list={ready.list} waiting={ready.waiting} />}
       {!result ? (
         <section aria-labelledby="themes" className="space-y-4">
           <div className="space-y-3">

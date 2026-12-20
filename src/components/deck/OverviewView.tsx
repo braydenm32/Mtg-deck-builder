@@ -24,6 +24,7 @@ import { Rule0Card } from "./Rule0Card";
 import { DeckTokens } from "./DeckTokens";
 import { SynergyPanel } from "./SynergyView";
 import type { SynergyReport } from "@/lib/deck/synergy";
+import { bracketLine, typicalLine, type TypicalDeck } from "@/lib/deck/typical-text";
 import { DeckToast } from "./DeckRowActions";
 import { pullRows } from "./pull-list";
 import { PullListLine } from "./PullSheet";
@@ -201,8 +202,12 @@ function Meter({ value, of, low }: { value: number; of: number; low: boolean }) 
 }
 
 /** Lands and each role against its target, in one compact list (R9, R10, R11). */
-function Health({ a }: { a: Analysis }) {
+function Health({ a, typical, commander, target }: { a: Analysis; typical?: TypicalDeck; commander: string; target: number }) {
   const s = a.stats;
+  // EDHREC's typical deck for the commander, and where this one differs most (the server's page only).
+  const types = Object.fromEntries(Object.entries(s.types).map(([k, n]) => [k.toLowerCase(), n]));
+  const typicalText = typical ? typicalLine(typical, commander, { lands: s.lands, types, averageManaValue: s.averageManaValue }) : undefined;
+  const bracketText = typical ? bracketLine(typical, target) : undefined;
   const landLow = s.landAdvice.delta > 1;
   const rows = [
     {
@@ -258,6 +263,12 @@ function Health({ a }: { a: Analysis }) {
         ))}
       </ul>
       {!landsInToDo && <p className="px-4 pb-3 pt-1 text-sm text-muted">{s.landAdvice.summary}</p>}
+      {typicalText && (
+        <p className="px-4 pb-3 text-sm text-muted">
+          {typicalText}
+          {bracketText ? ` ${bracketText}` : ""}
+        </p>
+      )}
     </section>
   );
 }
@@ -497,6 +508,7 @@ export function OverviewView({
   salty = [],
   folders = [],
   synergy,
+  typical,
 }: {
   v: LoadedDeck;
   a: Analysis;
@@ -505,6 +517,8 @@ export function OverviewView({
   folders?: string[];
   /** The synergy check's score (the server's page only; the device leaves it out). */
   synergy?: SynergyReport;
+  /** EDHREC's typical deck for the commander, from the cache (the server's page only). */
+  typical?: TypicalDeck;
 }) {
   const settings = (v.deck.settings ?? {}) as BuildSettings;
   const target = targetBracketOf(settings);
@@ -558,7 +572,7 @@ export function OverviewView({
       <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className="min-w-0 space-y-4">
           <ToDo a={a} deckId={v.deck.id} />
-          <Health a={a} />
+          <Health a={a} typical={typical} commander={v.commanders[0]?.name ?? ""} target={target} />
           {synergy && <SynergyPanel deckId={v.deck.id} report={synergy} />}
         </div>
         <div className="min-w-0 space-y-4">
