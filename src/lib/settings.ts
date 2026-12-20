@@ -2,12 +2,12 @@
  * App-wide settings, kept in the `meta` table under "settings" as JSON. One user, so no accounts.
  */
 import { cache } from "react";
-import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { getDb } from "@/db/client";
 import { meta } from "@/db/schema";
 import { DEFAULT_PRICE_VIEW, type Currency, type PriceView } from "./money";
 import { getUsdToAud } from "./prices/currency";
+import { readMeta } from "@/lib/meta";
 
 export type AppSettings = {
   /** Hide prices everywhere in the app. */
@@ -19,10 +19,10 @@ export const DEFAULT_SETTINGS: AppSettings = { hidePrices: false, currency: "USD
 const KEY = "settings";
 
 export async function getSettings(db: Db): Promise<AppSettings> {
-  const [row] = await db.select().from(meta).where(eq(meta.key, KEY));
-  if (!row) return { ...DEFAULT_SETTINGS };
+  const value = await readMeta(db, KEY);
+  if (value === undefined) return { ...DEFAULT_SETTINGS };
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(row.value) as Partial<AppSettings>) };
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(value) as Partial<AppSettings>) };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

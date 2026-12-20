@@ -12,6 +12,7 @@ import { toCardRow, toPrintingRow, type CardRow, type PrintingRow } from "./rows
 import { cardUpserts, printingUpserts } from "./store";
 import { clearMatchCaches } from "./match";
 import { recountCatalog } from "./name-cache";
+import { readMeta } from "@/lib/meta";
 
 /**
  * Bulk files we load:
@@ -138,10 +139,10 @@ export function checkpointStatement(db: Db | Tx, c: Checkpoint) {
 }
 
 export async function readCheckpoint(db: Db): Promise<Checkpoint | undefined> {
-  const [row] = await db.select().from(meta).where(eq(meta.key, RESUME_KEY));
-  if (!row) return undefined;
+  const value = await readMeta(db, RESUME_KEY);
+  if (value === undefined) return undefined;
   try {
-    const c = JSON.parse(row.value) as Checkpoint;
+    const c = JSON.parse(value) as Checkpoint;
     return typeof c?.stage === "string" && typeof c.rows === "number" ? c : undefined;
   } catch {
     return undefined;
@@ -391,6 +392,5 @@ export async function syncCards(db: Db, opts: SyncOptions = {}): Promise<SyncRes
 }
 
 export async function lastSync(db: Db): Promise<string | undefined> {
-  const [row] = await db.select().from(meta).where(eq(meta.key, "bulk:default_cards:updated_at"));
-  return row?.value;
+  return readMeta(db, "bulk:default_cards:updated_at");
 }

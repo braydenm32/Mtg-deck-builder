@@ -11,6 +11,7 @@ import { meta } from "@/db/schema";
 import { artTagsLoaded, syncArtTags } from "@/lib/aesthetic/art-tags";
 import { fireAlerts } from "@/lib/prices/alerts";
 import { checkpointStatement, clearCheckpoint, lastSync, PRINTING_DATA_VERSION, readCheckpoint, syncCards, VERSION_KEY, type RunControl, type SyncStage } from "./sync";
+import { readMeta } from "@/lib/meta";
 
 /** The download lock: holds the time the running download last showed it was alive (its heartbeat). */
 const LOCK = "sync:running";
@@ -50,10 +51,7 @@ export type CardDataState = {
   paused?: true;
 };
 
-async function metaValue(db: Db, key: string): Promise<string | undefined> {
-  const [row] = await db.select().from(meta).where(eq(meta.key, key));
-  return row?.value;
-}
+const metaValue = readMeta;
 
 export async function cardDataState(db: Db): Promise<CardDataState> {
   const [last, running, error, version, tags, tagsFailed, resume] = await Promise.all([

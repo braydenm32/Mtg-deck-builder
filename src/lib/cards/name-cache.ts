@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cards, meta } from "@/db/schema";
+import { readMeta } from "@/lib/meta";
 
 /**
  * Every card's name and the few fields autocomplete filters on, held in memory per server.
@@ -64,10 +64,10 @@ export function clearCardNameRows() {
  * counting them on every Today visit read every row of both tables.
  */
 export async function catalogCounts(db: Db): Promise<{ cards: number; printings: number }> {
-  const [row] = await db.select().from(meta).where(eq(meta.key, CATALOG_KEY));
-  if (row) {
+  const value = await readMeta(db, CATALOG_KEY);
+  if (value !== undefined) {
     try {
-      return JSON.parse(row.value) as { cards: number; printings: number };
+      return JSON.parse(value) as { cards: number; printings: number };
     } catch {
       // Recount below.
     }

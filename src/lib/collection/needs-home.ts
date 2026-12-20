@@ -18,29 +18,32 @@ export type NeedsAHome = {
  */
 export async function cardsNeedingAHome(db: Db, limit = 12): Promise<NeedsAHome> {
   const homeless = and(eq(collectionItems.location, ""), eq(collectionItems.proxy, false));
-  const [total] = await db
-    .select({
-      copies: sql<number>`COALESCE(SUM(${collectionItems.quantity}), 0)`,
-      cardCount: sql<number>`COUNT(DISTINCT ${collectionItems.oracleId})`,
-    })
-    .from(collectionItems)
-    .where(homeless);
+  // The count and the first few cards together (both use collection_location_idx).
+  const [[total], rows] = await Promise.all([
+    db
+      .select({
+        copies: sql<number>`COALESCE(SUM(${collectionItems.quantity}), 0)`,
+        cardCount: sql<number>`COUNT(DISTINCT ${collectionItems.oracleId})`,
+      })
+      .from(collectionItems)
+      .where(homeless),
+    db
+      .select({
+        oracleId: collectionItems.oracleId,
+        name: cards.name,
+        imageSmall: cards.imageSmall,
+        copies: sql<number>`SUM(${collectionItems.quantity})`,
+        addedAt: sql<string>`MAX(${collectionItems.addedAt})`,
+      })
+      .from(collectionItems)
+      .innerJoin(cards, eq(cards.oracleId, collectionItems.oracleId))
+      .where(homeless)
+      .groupBy(collectionItems.oracleId)
+      .orderBy(desc(sql`MAX(${collectionItems.addedAt})`), cards.name)
+      .limit(limit),
+  ]);
   const copies = Number(total?.copies ?? 0);
   if (copies === 0) return { copies: 0, cardCount: 0, cards: [] };
-  const rows = await db
-    .select({
-      oracleId: collectionItems.oracleId,
-      name: cards.name,
-      imageSmall: cards.imageSmall,
-      copies: sql<number>`SUM(${collectionItems.quantity})`,
-      addedAt: sql<string>`MAX(${collectionItems.addedAt})`,
-    })
-    .from(collectionItems)
-    .innerJoin(cards, eq(cards.oracleId, collectionItems.oracleId))
-    .where(homeless)
-    .groupBy(collectionItems.oracleId)
-    .orderBy(desc(sql`MAX(${collectionItems.addedAt})`), cards.name)
-    .limit(limit);
   return {
     copies,
     cardCount: Number(total?.cardCount ?? 0),

@@ -99,8 +99,7 @@ export async function sharedCards(db: Db): Promise<SharedCard[]> {
     if (!list.some((x) => x.deckId === r.deckId)) list.push(r);
     byCard.set(r.oracleId, list);
   }
-  const own = await ownership(db, [...byCard.keys()]);
-  const asCommander = await commanderHolds(db, [...byCard.keys()]);
+  const [own, asCommander] = await Promise.all([ownership(db, [...byCard.keys()]), commanderHolds(db, [...byCard.keys()])]);
   const out: SharedCard[] = [];
   for (const [oracleId, list] of byCard) {
     const copies = Math.max(0, (own.get(oracleId)?.owned ?? 0) - (asCommander.get(oracleId) ?? 0));

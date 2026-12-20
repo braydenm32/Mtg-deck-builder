@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { meta } from "@/db/schema";
 import { refreshInBackground } from "@/lib/background";
 import { FALLBACK_AUD_PER_USD, type Currency } from "@/lib/money";
 import { USER_AGENT } from "@/lib/scryfall/client";
+import { readMeta } from "@/lib/meta";
 
 /**
  * Prices in USD or AUD (Brayden, 2026-11-15). Card prices come from Scryfall in USD (TCGplayer);
@@ -38,10 +38,10 @@ export async function getUsdToAud(db: Db, opts: { fetchImpl?: typeof fetch } = {
   const pinned = Number.parseFloat(process.env.AUD_PER_USD ?? "");
   if (Number.isFinite(pinned) && pinned > 0) return { rate: pinned, date: null, source: "env" };
 
-  const [row] = await db.select().from(meta).where(eq(meta.key, KEY));
+  const value = await readMeta(db, KEY);
   let stored: Stored | undefined;
   try {
-    stored = row ? (JSON.parse(row.value) as Stored) : undefined;
+    stored = value !== undefined ? (JSON.parse(value) as Stored) : undefined;
   } catch {
     stored = undefined;
   }

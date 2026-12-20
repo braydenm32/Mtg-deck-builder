@@ -4,6 +4,7 @@ import { isRemote, type Db } from "@/db/client";
 import { artTags, meta } from "@/db/schema";
 import { checkpointStatement, clearCheckpoint, outOfTime, readBulk, readCheckpoint, type RunControl } from "@/lib/cards/sync";
 import { listBulkData } from "@/lib/scryfall/client";
+import { readMeta } from "@/lib/meta";
 
 /*
  * Scryfall's art tags: what each card's picture shows (vampire, moon, blood, castle, cute, creepy),
@@ -197,8 +198,7 @@ export async function syncArtTags(db: Db, opts: ArtTagSyncOptions = {}): Promise
 
 /** Has the art tag download run on this database? */
 export async function artTagsLoaded(db: Db): Promise<boolean> {
-  const [row] = await db.select({ key: meta.key }).from(meta).where(eq(meta.key, UPDATED_KEY));
-  return !!row;
+  return (await readMeta(db, UPDATED_KEY)) !== undefined;
 }
 
 let catalogCache: { at: number; list: CatalogEntry[] } | undefined;

@@ -12,7 +12,7 @@ import { openMissCounts, recentBatches, sourceLabel } from "@/lib/collection/imp
 import { knownLocations, type Place } from "@/lib/collection/locations";
 import { cardsNeedingAHome, type NeedsAHome } from "@/lib/collection/needs-home";
 import { collectionTotals } from "@/lib/collection/query";
-import { dashboardStats } from "@/lib/collection/stats";
+import { todayStats } from "@/lib/collection/stats";
 import { sharedCards } from "@/lib/deck/allocate";
 import { listDecks, STATUS_LABEL } from "@/lib/deck/store";
 import { formatDateTime } from "@/lib/format";
@@ -59,22 +59,12 @@ function someNames(names: string[], total: number): string {
 
 export default async function Today() {
   const db = await getDb();
-  const [stats, cardState, prices] = await Promise.all([dashboardStats(db), cardDataState(db), priceState(db)]);
-  const noCardData = stats.cards === 0;
-  // Card data older than a week refreshes itself in the background (new sets, prices). The very
-  // first download is started by the page itself (CardDataDownload auto), so it can show progress.
-  if (!noCardData && needsRefresh(cardState)) after(() => refreshCardData(db));
-  // Between downloads, the prices of the cards you own are checked once a day, also in the background.
-  else if (!noCardData && stats.ownedCopies > 0 && pricesDue(prices)) after(() => refreshPrices(db));
-
-  // IN-APP 3: until there's a collection, Today shows only the first step. Anyone with a single
-  // copy (proxies included) gets the full page.
-  if (stats.ownedCopies === 0) {
-    const decks = await listDecks(db);
-    return <FirstRun noCardData={noCardData} cardState={cardState} deckCount={decks.length} />;
-  }
-
-  const [decks, shared, homeless, collection, batches, pv, movers, alerts, backup] = await Promise.all([
+  // Everything the page shows, asked for together (the settings and bookkeeping in one read of
+  // `meta`, see readMeta): it used to be one round of reads to decide what to show, then the rest.
+  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup] = await Promise.all([
+    todayStats(db),
+    cardDataState(db),
+    priceState(db),
     listDecks(db),
     sharedCards(db),
     cardsNeedingAHome(db),
@@ -85,6 +75,16 @@ export default async function Today() {
     listAlerts(db, { fired: true }),
     lastBackup(db),
   ]);
+  const noCardData = stats.cards === 0;
+  // Card data older than a week refreshes itself in the background (new sets, prices). The very
+  // first download is started by the page itself (CardDataDownload auto), so it can show progress.
+  if (!noCardData && needsRefresh(cardState)) after(() => refreshCardData(db));
+  // Between downloads, the prices of the cards you own are checked once a day, also in the background.
+  else if (!noCardData && stats.hasCopies && pricesDue(prices)) after(() => refreshPrices(db));
+
+  // IN-APP 3: until there's a collection, Today shows only the first step. Anyone with a single
+  // copy (proxies included) gets the full page.
+  if (!stats.hasCopies) return <FirstRun noCardData={noCardData} cardState={cardState} deckCount={decks.length} />;
   const now = Date.now();
 
   /* ---------- Needs you, in the order you'd do them: cards in, then plan, then build ---------- */
