@@ -203,7 +203,7 @@ export function GameList({ games, showDeck }: { games: GameWithDeck[]; showDeck?
               )}
             </span>
             <span className="block truncate text-xs text-muted">
-              {[showDeck ? formatDate(g.playedAt) : null, `${g.players} players`, g.pod?.seat ? `seat ${g.pod.seat}` : null, g.turns ? `${g.turns} turns` : null, g.notes || null]
+              {[showDeck ? formatDate(g.playedAt) : null, `${g.players} players`, g.pod?.seat ? `seat ${g.pod.seat}` : null, g.turns ? `${g.turns} ${g.turns === 1 ? "turn" : "turns"}` : null, g.notes || null]
                 .filter(Boolean)
                 .join(" · ")}
             </span>

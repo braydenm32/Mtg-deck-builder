@@ -40,7 +40,7 @@ import { Sheet } from "./Sheet";
  */
 
 const HOLDER: Record<Holder, { label: string; mark: string; sub: string }> = {
-  first: { label: "First player", mark: "First", sub: "Who took the first turn. Your seat in the game log comes from this." },
+  first: { label: "First", mark: "First", sub: "Who took the first turn. Your seat in the game log comes from this." },
   monarch: { label: "Monarch", mark: "Monarch", sub: "Draws a card at the end of their turn. Combat damage to them takes it." },
   initiative: { label: "Initiative", mark: "Initiative", sub: "Ventures into the Undercity. Combat damage to them takes it." },
 };
@@ -230,7 +230,7 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         })}
       </ul>
 
-      <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Who holds what">
+      <div className="grid grid-cols-3 gap-2 sm:max-w-md" role="group" aria-label="Who holds what">
         {(["first", "monarch", "initiative"] as const).map((h) => {
           const who = game[h];
           return (
@@ -238,10 +238,10 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
               key={h}
               type="button"
               onClick={() => setHolderFor(h)}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border px-3 text-sm ${who !== undefined ? "border-accent text-foreground" : "border-line text-muted"}`}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl border px-2 text-sm ${who !== undefined ? "border-accent text-foreground" : "border-line text-muted"}`}
             >
               <span className="font-medium">{HOLDER[h].label}</span>
-              {who !== undefined && <span className="max-w-24 truncate text-muted">· {game.players[who]?.name}</span>}
+              {who !== undefined && <span className="max-w-full truncate text-xs text-muted">{game.players[who]?.name}</span>}
             </button>
           );
         })}
@@ -308,7 +308,7 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
       )}
 
       {holderFor && (
-        <Sheet title={HOLDER[holderFor].label} sub={HOLDER[holderFor].sub} onClose={() => setHolderFor(undefined)}>
+        <Sheet title={holderFor === "first" ? "Who goes first" : HOLDER[holderFor].label} sub={HOLDER[holderFor].sub} onClose={() => setHolderFor(undefined)}>
           <ul className="divide-y divide-line px-3">
             {holderFor === "first" && (
               <li>

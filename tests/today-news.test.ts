@@ -30,7 +30,7 @@ import { tempDb } from "./helpers";
 process.env.EDHREC_ENABLED = "false";
 
 let n = 0;
-function fake(name: string, o: { type?: string; ci?: string; rank?: number; set?: string; released?: string; gc?: boolean } = {}): ScryfallCard {
+function fake(name: string, o: { type?: string; ci?: string; rank?: number; set?: string; released?: string; gc?: boolean; legal?: string } = {}): ScryfallCard {
   n += 1;
   const hex = n.toString(16).padStart(12, "0");
   return {
@@ -48,7 +48,7 @@ function fake(name: string, o: { type?: string; ci?: string; rank?: number; set?
     colors: [...(o.ci ?? "")],
     color_identity: [...(o.ci ?? "")],
     keywords: [],
-    legalities: { commander: "legal" },
+    legalities: { commander: o.legal ?? "legal" },
     games: ["paper"],
     set: o.set ?? "old",
     set_name: o.set === "nst" ? "New Set" : "Old Set",
@@ -69,6 +69,9 @@ const OTHER = fake("Other Trinket", { rank: 9000 });
 const STRONG = fake("Strong Trinket", { rank: 8 });
 const BOMB = fake("Set Bomb", { rank: 3, set: "nst", released: "2027-01-10" });
 const REPRINT = fake("Old Favourite", { rank: 2 });
+// Previews: Scryfall says "not legal" until the set is out.
+const PREVIEW = fake("Green Preview", { rank: 4, set: "nst", released: "2027-01-10", ci: "G", legal: "not_legal" });
+const OFF = fake("Blue Preview", { rank: 1, set: "nst", released: "2027-01-10", ci: "U", legal: "not_legal" });
 const GC1 = fake("Changer One", { gc: true });
 const GC2 = fake("Changer Two", { gc: true });
 const GC3 = fake("Changer Three", { gc: true });
@@ -86,7 +89,7 @@ beforeEach(async () => {
   g.__mtgDb = Promise.resolve(db);
   // The reprint has a printing in the new set too, but it isn't new.
   const reprintInSet = { ...REPRINT, id: "a0000000-0000-4000-8000-ffffffffffff", set: "nst", released_at: "2027-01-10", collector_number: "99" } as ScryfallCard;
-  await storeScryfallCards(db, [LEADER, WEAK, OTHER, STRONG, BOMB, REPRINT, reprintInSet, GC1, GC2, GC3, NEWGC]);
+  await storeScryfallCards(db, [LEADER, WEAK, OTHER, STRONG, BOMB, PREVIEW, OFF, REPRINT, reprintInSet, GC1, GC2, GC3, NEWGC]);
   deckId = (await createDeck(db, { commanderOracleId: LEADER.oracle_id!, name: "Trinkets", status: "building" })).id;
   for (const c of [WEAK, OTHER]) await addDeckCard(db, deckId, c.oracle_id!);
 });
@@ -159,11 +162,21 @@ describe("new-set digest", () => {
     expect(freshSets(list, NOW.getTime()).map((s) => s.code)).toEqual(["nst"]);
   });
 
-  it("lists the set's new cards your decks would want, not its reprints, once per card data", async () => {
+  it("lists the set's new cards your decks would want, previews too, not its reprints, once per card data", async () => {
     await db.insert(meta).values({ key: "bulk:default_cards:updated_at", value: "2026-12-19" });
     const news = await refreshSetDigest(db, list, NOW);
     expect(news?.set?.code).toBe("nst");
-    expect(news?.decks).toEqual([{ id: deckId, name: "Trinkets", picks: [{ oracleId: BOMB.oracle_id, name: "Set Bomb", out: "Weak Trinket" }] }]);
+    // The preview in the deck's colours counts; the off-colour one doesn't.
+    expect(news?.decks).toEqual([
+      {
+        id: deckId,
+        name: "Trinkets",
+        picks: [
+          { oracleId: BOMB.oracle_id, name: "Set Bomb", out: "Weak Trinket" },
+          { oracleId: PREVIEW.oracle_id, name: "Green Preview", out: "Other Trinket" },
+        ],
+      },
+    ]);
     await dismissNews(db, NEW_SET);
     // Same card data: nothing is worked out again, and dismissed stays dismissed.
     expect((await refreshSetDigest(db, list, NOW))?.dismissedAt).toBeTruthy();
@@ -202,4 +215,11 @@ it("keeps a dismissed format row dismissed until the next change", async () => {
   expect(newsToShow(await readTodayNews(db), NOW.getTime()).format).toBeUndefined();
   await noteFormatChanges(db, [{ oracleId: BOMB.oracle_id!, name: "Set Bomb", legalCommander: "legal" }], NOW);
   expect(newsToShow(await readTodayNews(db), NOW.getTime()).format?.changes[0].legalCommander).toBe("legal");
+});
+
+it("leaves out previews once the set is out and they still aren't legal (banned on arrival)", async () => {
+  await db.insert(meta).values({ key: "bulk:default_cards:updated_at", value: "2027-01-11" });
+  const after = new Date("2027-01-11T10:00:00Z");
+  const news = await refreshSetDigest(db, [{ code: "nst", name: "New Set", releasedAt: "2027-01-10" }], after);
+  expect(news?.decks[0].picks.map((p) => p.name)).toEqual(["Set Bomb"]);
 });

@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { cards, collectionEvents, collectionItems, deckCards, decks, meta, printings } from "@/db/schema";
 import type { FormatListChange } from "@/lib/cards/format-lists";
 import type { SetInfo } from "@/lib/cards/new-sets";
+import { identityWithin } from "@/lib/cards/normalize";
 import { GAME_CHANGER_LIMIT, isFastManaGameChanger } from "@/lib/deck/bracket";
 import { candidatePool, commandersOf, deckEdhrec } from "@/lib/deck/store";
 import { targetBracketOf, type BuildSettings } from "@/lib/deck/status";
@@ -112,8 +113,10 @@ type DeckRow = typeof decks.$inferSelect;
  * The Upgrades tab's swaps (collectionSwaps in src/lib/deck/swaps.ts) for one deck, with only `ids`
  * coming in: the pool holds just the deck's own cards and those, not the whole catalogue.
  * `pretend`: count those cards as owned (a new set's cards, to see which the deck would want).
+ * `previews`: cards not out yet, by colour identity: Scryfall calls them not legal until their
+ * release day, so they're let in by hand when they fit the deck's colours.
  */
-export async function swapsFrom(db: Db, deck: DeckRow, ids: readonly string[], opts: { pretend?: boolean } = {}): Promise<Swap[]> {
+export async function swapsFrom(db: Db, deck: DeckRow, ids: readonly string[], opts: { pretend?: boolean; previews?: ReadonlyMap<string, string> } = {}): Promise<Swap[]> {
   const cmdrs = await commandersOf(db, deck);
   if (!cmdrs.length || !ids.length) return [];
   const rows = await db
@@ -121,13 +124,14 @@ export async function swapsFrom(db: Db, deck: DeckRow, ids: readonly string[], o
     .from(deckCards)
     .where(and(eq(deckCards.deckId, deck.id), eq(deckCards.board, "main")));
   const coming = new Set(ids);
+  const previews = [...(opts.previews ?? [])].filter(([, ci]) => identityWithin(ci, deck.colorIdentity)).map(([id]) => id);
   const edh = await deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme);
   const pool = (
     await candidatePool(
       db,
       deck.colorIdentity,
       cmdrs.map((c) => c.oracleId),
-      { excludeDeckId: deck.id, theme: deck.theme, edhrec: edh?.cards, include: rows.map((r) => r.oracleId), only: [...new Set([...rows.map((r) => r.oracleId), ...ids])] },
+      { excludeDeckId: deck.id, theme: deck.theme, edhrec: edh?.cards, include: [...rows.map((r) => r.oracleId), ...previews], only: [...new Set([...rows.map((r) => r.oracleId), ...ids])] },
     )
   )
     // Only the new cards can come in; the deck's own cards are there to be measured against.
@@ -148,7 +152,7 @@ export async function swapsFrom(db: Db, deck: DeckRow, ids: readonly string[], o
 }
 
 /** Each active deck's picks from `ids`, decks with none left out, most picks first. */
-async function picksFor(db: Db, ids: readonly string[], opts: { pretend?: boolean } = {}): Promise<DeckPicks[]> {
+async function picksFor(db: Db, ids: readonly string[], opts: { pretend?: boolean; previews?: ReadonlyMap<string, string> } = {}): Promise<DeckPicks[]> {
   const active = await db.select().from(decks).where(inArray(decks.status, [...ACTIVE]));
   const out: DeckPicks[] = [];
   for (const d of active) {
@@ -211,17 +215,21 @@ export async function refreshSetDigest(db: Db, list: readonly SetInfo[], now = n
   const [raw, cardData] = await Promise.all([readMeta(db, NEW_SET), readMeta(db, "bulk:default_cards:updated_at")]);
   const saved = parse<NewSetNews>(raw);
   if (saved && cardData && saved.basedOn === cardData) return saved;
+  const today = now.toISOString().slice(0, 10);
   for (const set of freshSets(list, now.getTime())) {
-    const ids = (
-      await db
-        .selectDistinct({ oracleId: printings.oracleId })
-        .from(printings)
-        .innerJoin(cards, eq(cards.oracleId, printings.oracleId))
-        // Cards first printed here: reprints in the set are cards you could have had already.
-        .where(and(eq(printings.setCode, set.code), sql`NOT EXISTS (SELECT 1 FROM printings p2 WHERE p2.oracle_id = ${printings.oracleId} AND p2.released_at < ${printings.releasedAt})`))
-    ).map((r) => r.oracleId);
+    const rows = await db
+      .selectDistinct({ oracleId: printings.oracleId, colorIdentity: cards.colorIdentity, legal: cards.legalCommander, typeLine: cards.typeLine, paper: cards.paper })
+      .from(printings)
+      .innerJoin(cards, eq(cards.oracleId, printings.oracleId))
+      // Cards first printed here: reprints in the set are cards you could have had already.
+      .where(and(eq(printings.setCode, set.code), sql`NOT EXISTS (SELECT 1 FROM printings p2 WHERE p2.oracle_id = ${printings.oracleId} AND p2.released_at < ${printings.releasedAt})`));
+    // Not tokens; legal, or previews (not legal until the set is out).
+    const upcoming = (set.releasedAt ?? "") > today;
+    const usable = rows.filter((r) => r.paper && !/^(Token|Card|Emblem)\b/.test(r.typeLine) && (r.legal === "legal" || (upcoming && r.legal === "not_legal")));
+    const ids = usable.map((r) => r.oracleId);
     if (!ids.length) continue;
-    const found = await picksFor(db, ids, { pretend: true });
+    const previews = new Map(usable.filter((r) => r.legal !== "legal").map((r) => [r.oracleId, r.colorIdentity]));
+    const found = await picksFor(db, ids, { pretend: true, previews });
     const sameSet = saved?.set?.code === set.code;
     const next: NewSetNews = {
       at: sameSet && saved ? saved.at : now.toISOString(),

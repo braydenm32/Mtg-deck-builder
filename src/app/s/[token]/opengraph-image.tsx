@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getDb } from "@/db/client";
 import { previewLine, sharedPreview } from "@/lib/deck/share";
+import { USER_AGENT } from "@/lib/scryfall/client";
 
 /*
  * The picture a chat app shows for a deck's read-only link (/s/<token>/opengraph-image): the
@@ -23,7 +24,8 @@ const INK = { background: "#0f0c1b", panel: "#18142a", line: "#2a2440", foregrou
 async function picture(url: string | null): Promise<string | undefined> {
   if (!url) return undefined;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    // Scryfall turns down requests without a User-Agent and Accept header (400).
+    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "image/*" }, signal: AbortSignal.timeout(4000) });
     if (!res.ok) return undefined;
     const type = res.headers.get("content-type") ?? "image/jpeg";
     return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;

@@ -470,8 +470,8 @@ function PickList({ decks, deckLink, cardLinks }: { decks: DeckPicks[]; deckLink
             {d.picks.map((p) => {
               const body = (
                 <>
-                  <span className="min-w-0 truncate">{p.name}</span>
-                  <span className="shrink-0 truncate text-muted">for {p.out}</span>
+                  <span className="max-w-[60%] shrink-0 truncate">{p.name}</span>
+                  <span className="min-w-0 truncate text-right text-muted">for {p.out}</span>
                 </>
               );
               return (
@@ -527,8 +527,8 @@ function FormatRow({ news }: { news: FormatNews }) {
           {news.decks.map((d) => (
             <li key={d.id}>
               <Link href={`/decks/${d.id}`} className="flex min-h-11 items-center justify-between gap-3 px-3 hover:bg-background">
-                <span className="min-w-0 truncate font-medium">{d.name}</span>
-                <span className="shrink-0 text-muted">{d.over ? `${d.over.count} Game Changers, Bracket ${d.over.bracket} allows ${d.over.limit}` : d.cards.join(", ")}</span>
+                <span className="max-w-[55%] shrink-0 truncate font-medium">{d.name}</span>
+                <span className="min-w-0 truncate text-right text-muted">{d.over ? `${d.over.count} Game Changers, limit ${d.over.limit}` : d.cards.join(", ")}</span>
               </Link>
             </li>
           ))}
