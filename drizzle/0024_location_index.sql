@@ -1,0 +1,1 @@
+CREATE INDEX `collection_location_idx` ON `collection_items` (`location`,`proxy`);
