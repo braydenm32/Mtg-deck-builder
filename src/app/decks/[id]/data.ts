@@ -12,7 +12,8 @@ import { deckCombos } from "@/lib/spellbook/client";
 
 /** One getDeck per request, shared by the layout and the tab. */
 export const loadDeck = cache(async (idParam: string) => {
-  const id = Number.parseInt(idParam, 10);
+  // Whole numbers only: /decks/1.5 or /decks/1abc is no deck, not deck 1.
+  const id = /^\d+$/.test(idParam) ? Number(idParam) : NaN;
   const v = Number.isFinite(id) ? await getDeck(await getDb(), id) : undefined;
   if (!v) notFound();
   return v;
