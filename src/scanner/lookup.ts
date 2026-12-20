@@ -24,6 +24,11 @@ export interface Printing {
   promo?: boolean;
   /** How unusual the printing is (0 = regular), from the local card database. */
   variantRank?: number;
+  /**
+   * No other printing in the card database has this artwork (by Scryfall's illustration id), so a
+   * picture that clearly matches it names the edition too. Only the phone's card list knows it.
+   */
+  uniqueArt?: boolean;
   /** Cheapest market price of this printing in each finish, US dollars (from the local card data). */
   prices?: { nonfoil?: number | null; foil?: number | null; etched?: number | null };
   /** Front-face images. */

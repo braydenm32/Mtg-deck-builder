@@ -25,6 +25,7 @@ import { cue as sound, unlockSound } from "./feedback";
 import { cardJpeg, centreDrift, detectAnywhere, detectHeld, flattenCard, foilView, growQuad, grabFrame, photoForUpload, quadDrift, quickHash, goodFoilView, sceneChange, sceneThumb, sharpness, WORK_HEIGHT } from "./capture";
 import { type DeviceProgress, DeviceScanner } from "./device";
 import { PlacePicker } from "./PlacePicker";
+import { prefetchScanData } from "./scan-data";
 import { ReviewSheet } from "./ReviewSheet";
 import { Segmented } from "./Segmented";
 import { cameraHelp, CONDITIONS, deviceNote, entryLabel, FINISH_LABEL, FINISH_SETTING_LABEL, ownedLine, ownedUndoneText, placeName, removedText, reviewQuestion, settingsSummary, TILT_HINT } from "./text";
@@ -364,6 +365,8 @@ export function Scanner({
   // cards it can't settle, the server reads them.
   const cameraLive = camera.status === "live";
   const deviceAsked = useRef(false);
+  // The files for that start downloading as the page opens, before the camera is live (scan-data.ts).
+  useEffect(() => void prefetchScanData("scan"), []);
   useEffect(() => {
     if (!cameraLive || deviceAsked.current) return;
     deviceAsked.current = true;
@@ -856,7 +859,7 @@ export function Scanner({
         if (navigator.vibrate) navigator.vibrate(30);
         const dev = device.current;
         if (dev) {
-          const out = await dev.identify(card).catch((e) => (dropDevice(e), null));
+          const out = await dev.identify(card, undefined, { early: true, readTitle: true }).catch((e) => (dropDevice(e), null));
           if (out?.result) {
             void fillIn(out.result);
             await handleResult(out.result, undefined, { ...ctx, card });
@@ -893,7 +896,13 @@ export function Scanner({
         fullCanvas.current = canvas;
         if (!a.dealt && !q.tries) setHint("Reading…");
         // After the first card of an appearance, only a picture that clearly names another card is read.
-        const out = await dev.identify(card, (art) => a.dealt > 0 && !(art?.sure && !a.seen.has(art.names[0].face)));
+        // The first look at a card reads its collector line alongside the picture, and the first two
+        // looks at a steady card whose picture isn't sure read its title too (not more: it takes a
+        // while, and the server reads it in full).
+        const out = await dev.identify(card, (art) => a.dealt > 0 && !(art?.sure && !a.seen.has(art.names[0].face)), {
+          early: !a.dealt && !q.tries,
+          readTitle: !a.dealt && q.tries < 2 && steadyNow,
+        });
         const here = appearance.current === a;
         debug("look", q.tries + 1, out.why ?? "settled", out.result?.best?.printing.name ?? out.art?.name ?? "", JSON.stringify(out.timingsMs), `${Math.round(performance.now() - q.lastLook)}ms`, steadyNow ? "steady" : "moving", grown ? "wider" : "", out.art?.similarity ?? "");
         const mark = () => {

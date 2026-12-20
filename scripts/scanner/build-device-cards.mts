@@ -25,8 +25,15 @@ const hex = (row: number) => {
 
 const db = createClient({ url: DB_URL });
 const res = await db.execute(
-  "select p.id, p.oracle_id, c.name as card_name, p.name, p.set_code, p.set_name, p.collector_number, p.lang, p.rarity, p.finishes, p.released_at, p.variant_rank, p.set_type from printings p join cards c on c.oracle_id = p.oracle_id",
+  "select p.id, p.oracle_id, c.name as card_name, p.name, p.set_code, p.set_name, p.collector_number, p.lang, p.rarity, p.finishes, p.released_at, p.variant_rank, p.set_type, p.illustration_id from printings p join cards c on c.oracle_id = p.oracle_id",
 );
+// How many printings (in any language, with a picture or not) share each artwork: one alone means a
+// clear picture match names the edition (identify.ts, the old-frame quick path). Unknown art never counts.
+const artCount = new Map<string, number>();
+for (const r of (await db.execute("select illustration_id from printings where illustration_id is not null")).rows) {
+  const art = String(r.illustration_id);
+  artCount.set(art, (artCount.get(art) ?? 0) + 1);
+}
 const byId = new Map<string, DeviceCardRow>();
 for (const r of res.rows) {
   byId.set(String(r.id), {
@@ -42,6 +49,7 @@ for (const r of res.rows) {
     releasedAt: r.released_at ? String(r.released_at) : null,
     variantRank: Number(r.variant_rank),
     promo: r.set_type === "promo",
+    uniqueArt: r.illustration_id != null && artCount.get(String(r.illustration_id)) === 1,
   });
 }
 let unknown = 0;
@@ -50,7 +58,9 @@ const rows = Array.from({ length: header.count }, (_, i) => {
   if (!row) unknown++;
   return row;
 });
-const bytes = encodeDeviceCards(rows, header.builtAt);
+// Stamped with the index's time, not today's, so an unchanged card list comes out byte for byte the
+// same (the weekly job commits only what changed, and phones fetch only files that changed).
+const bytes = encodeDeviceCards(rows, header.builtAt, header.builtAt);
 fs.writeFileSync(OUT, bytes);
 // Read it back as the phone would.
 const check = new DeviceCards(bytes, ids);
