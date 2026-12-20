@@ -117,6 +117,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/decks/[id]/manabase": (s) => [`/api/decks/${s.decks[0].id}/manabase`],
   "/api/decks/[id]/snapshot": (s) => s.decks.map((d) => `/api/decks/${d.id}/snapshot`),
   "/api/decks/[id]/swaps": (s) => [`/api/decks/${s.decks[0].id}/swaps`],
+  "/api/decks/[id]/stand-ins": (s) => [`/api/decks/${s.decks[0].id}/stand-ins`],
   "/api/decks/[id]/synergy": (s) => [`/api/decks/${s.decks[0].id}/synergy`],
   "/api/decks/[id]/tokens": (s) => [`/api/decks/${s.decks[0].id}/tokens`],
   "/api/decks/shared": () => ["/api/decks/shared"],

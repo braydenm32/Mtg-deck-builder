@@ -5,6 +5,7 @@ import type { PriceView } from "@/lib/money";
 import { BuyMissing } from "./BuyMissing";
 import { DeckToast } from "./DeckRowActions";
 import { DeckRows, RowGroup } from "./DeckRows";
+import { StandIns } from "./StandIns";
 import { OPEN_LABEL, OPEN_ORDER, type OpenState } from "./slots";
 
 const HELP: Record<OpenState, string> = {
@@ -25,7 +26,7 @@ function buyLines(rows: LoadedDeck["cards"]) {
 /**
  * The deck's Missing tab: the open slots in the 100, owned first. Free copies you
  * have, then shared cards, then cards in your other decks, then what you'd buy or proxy, with the
- * cost to finish (R13) when prices are on.
+ * cost to finish (R13) when prices are on, and cards of yours that could stand in for them for now.
  */
 export function MissingView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
   // The commander's own copy first, then the 99.
@@ -98,6 +99,11 @@ export function MissingView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
               chip={state !== "free" && state !== "shared"}
               columns
             />
+            {state === "not-owned" && rows.some((r) => !/\bLand\b/.test(r.typeLine.split(" // ")[0])) && (
+              <div className="pt-3">
+                <StandIns deckId={v.deck.id} />
+              </div>
+            )}
           </RowGroup>
         );
       })}
