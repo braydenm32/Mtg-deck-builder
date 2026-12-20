@@ -124,8 +124,16 @@ export const importBatches = sqliteTable("import_batches", {
   unmatchedCount: integer("unmatched_count").notNull().default(0),
   /** "add" keeps existing cards; "replace" wiped the collection before this import. */
   mode: text("mode").notNull().default("add"),
-  /** This source's collection rows as they were before the import, for Undo. */
+  /**
+   * Imports made before December 2026: this source's collection rows as they were before the import,
+   * for Undo. Newer imports keep `changes` instead.
+   */
   snapshot: text("snapshot", { mode: "json" }).$type<Record<string, unknown>[]>(),
+  /**
+   * What the import did to each stack it touched (made, changed or removed), so Undo can reverse
+   * exactly that and nothing else: see ImportChanges in src/lib/collection/import.ts.
+   */
+  changes: text("changes", { mode: "json" }).$type<Record<string, unknown>>(),
   undoneAt: text("undone_at"),
   /** What the import did, kept for the review page: see ImportResult in lib/collection/import.ts. */
   result: text("result", { mode: "json" }).$type<Record<string, unknown>>(),
@@ -166,6 +174,15 @@ export const collectionItems = sqliteTable(
     addedAt: text("added_at").notNull(),
     /** Your own labels for the stack ("cube", "lent to Sam"); "trade" puts it on the for-trade list. */
     tags: text("tags", { mode: "json" }).$type<string[]>(),
+    /**
+     * When the stack last changed (ISO time), set by every write. A device sends the value it last
+     * saw with a change to a copy count or tags, and the server turns the change down when the stack
+     * has changed since (another device got there first). Compared for equality only, never order.
+     * Null only on a database that missed the backfill (drizzle/0023).
+     */
+    updatedAt: text("updated_at")
+      .$defaultFn(() => new Date().toISOString())
+      .$onUpdateFn(() => new Date().toISOString()),
   },
   (t) => [
     index("collection_oracle_idx").on(t.oracleId),
@@ -275,6 +292,24 @@ export const valueHistory = sqliteTable("value_history", {
 });
 
 /** Small key/value store: bulk sync timestamps and similar bookkeeping. */
+/**
+ * Writes a device may send twice (its answer was lost, so the outbox tried again): the key each
+ * one carried (the Idempotency-Key header) and the answer it got, so a repeat gets that answer back
+ * instead of adding the copies or recording the sale again. Rows older than a month are cleared now
+ * and then (src/lib/idempotency.ts).
+ */
+export const requestKeys = sqliteTable(
+  "request_keys",
+  {
+    key: text("key").primaryKey(),
+    at: text("at").notNull(),
+    /** The answer's HTTP status and body; null until the route has answered. */
+    status: integer("status"),
+    answer: text("answer", { mode: "json" }),
+  },
+  (t) => [index("request_keys_at_idx").on(t.at)],
+);
+
 export const meta = sqliteTable("meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

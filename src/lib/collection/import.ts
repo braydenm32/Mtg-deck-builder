@@ -1,11 +1,13 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
-import { collectionItems, importBatches, unmatchedRows } from "@/db/schema";
+import { cards, collectionEvents, collectionItems, importBatches, unmatchedRows } from "@/db/schema";
 import { parseCollectionCsv, SOURCE_LABELS, type CsvSource } from "@/lib/ingest/csv";
 import { looksLikeCsv, parseCardList } from "@/lib/ingest/text";
 import type { CardEntry } from "@/lib/cards/identity";
-import { holdersByStack, mustRelease, redeal, unlinkStatements, type Holder } from "./deck-claims";
-import { addCards, resolveEntries, syncSource, type SyncDiff } from "./service";
+import { logEvents } from "./activity";
+import { holdersByStack, mustRelease, redeal, runBatch, unlinkStatements, type Holder } from "./deck-claims";
+import { addCards, resolveEntries, stackKey, syncSource, type CollectionItem, type ImportChanges, type StackBefore, type SyncDiff } from "./service";
 
 export type ImportMode =
   /** Add to what's already there. */
@@ -54,6 +56,8 @@ export type ImportResult = {
   /** For Update: stacks added, changed, removed and unchanged, and the source's copies before and after. */
   diff?: SyncDiff;
   errors: string[];
+  /** Once undone: how many changes Undo reversed, and the cards it left as they were (changed since). */
+  undo?: { undone: number; kept: number; names: string[] };
 };
 
 type Parsed = {
@@ -181,14 +185,15 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
   const mode = input.mode === "replace-source" ? "update" : (input.mode ?? "add");
   const { source, sourceLabel, rows, skipped, errors } = parseInput(input);
 
-  // Snapshot this source's stacks first, so the import can be undone.
-  const before = await db.select().from(collectionItems).where(eq(collectionItems.source, source));
+  const at = new Date().toISOString();
   const [batch] = await db
     .insert(importBatches)
-    .values({ source, filename: input.filename ?? null, createdAt: new Date().toISOString(), mode, rowCount: rows.length, snapshot: before })
+    .values({ source, filename: input.filename ?? null, createdAt: at, mode, rowCount: rows.length })
     .returning({ id: importBatches.id });
 
-  const ctx = { source, batchId: batch.id };
+  // What the import does to each stack is noted as it goes, for Undo (see undoImport).
+  const changes: ImportChanges = { at, made: [], changed: [], removed: [] };
+  const ctx = { source, batchId: batch.id, changes };
   let matchedIdx: number[];
   let guessedCount = 0;
   let unmatched: { index: number; reason: string }[];
@@ -215,6 +220,23 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
     unmatched = r.unmatched;
   }
 
+  const copies = matchedIdx.reduce((n, i) => n + rows[i].entry.quantity, 0);
+  const result: ImportResult = {
+    rows: rows.length,
+    matched: matchedIdx.length,
+    unmatched: unmatched.length,
+    skipped,
+    copies,
+    exact: matchedIdx.length - guessedCount,
+    guessed: guessedCount,
+    diff,
+    errors,
+  };
+  await db
+    .update(importBatches)
+    .set({ matchedCount: matchedIdx.length, unmatchedCount: unmatched.length, result, changes })
+    .where(eq(importBatches.id, batch.id));
+
   if (unmatched.length) {
     const values = unmatched.map((u) => {
       const r = rows[u.index];
@@ -232,23 +254,6 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
     for (let i = 0; i < values.length; i += 200) await db.insert(unmatchedRows).values(values.slice(i, i + 200));
   }
 
-  const copies = matchedIdx.reduce((n, i) => n + rows[i].entry.quantity, 0);
-  const result: ImportResult = {
-    rows: rows.length,
-    matched: matchedIdx.length,
-    unmatched: unmatched.length,
-    skipped,
-    copies,
-    exact: matchedIdx.length - guessedCount,
-    guessed: guessedCount,
-    diff,
-    errors,
-  };
-  await db
-    .update(importBatches)
-    .set({ matchedCount: matchedIdx.length, unmatchedCount: unmatched.length, result })
-    .where(eq(importBatches.id, batch.id));
-
   return {
     batchId: batch.id,
     source,
@@ -264,8 +269,8 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
 }
 
 /**
- * A batch's columns without its undo snapshot (a copy of every stack from that app, megabytes for a
- * big collection), plus whether it has one. Only undoImport reads the snapshot itself.
+ * A batch's columns without its undo record (for imports before December 2026, a copy of every
+ * stack from that app: megabytes for a big collection), plus whether it has one. Only Undo reads it.
  */
 const batchColumns = {
   id: importBatches.id,
@@ -278,15 +283,16 @@ const batchColumns = {
   mode: importBatches.mode,
   undoneAt: importBatches.undoneAt,
   hasSnapshot: sql<boolean>`${importBatches.snapshot} IS NOT NULL`.mapWith(Boolean),
+  hasChanges: sql<boolean>`${importBatches.changes} IS NOT NULL`.mapWith(Boolean),
 };
 
 /** Can this import still be undone? Only the latest import of its source, and only once. */
 export async function canUndo(db: Db, batchId: number): Promise<boolean> {
   const [b] = await db
-    .select({ id: importBatches.id, source: importBatches.source, undoneAt: importBatches.undoneAt, hasSnapshot: batchColumns.hasSnapshot })
+    .select({ id: importBatches.id, source: importBatches.source, undoneAt: importBatches.undoneAt, hasSnapshot: batchColumns.hasSnapshot, hasChanges: batchColumns.hasChanges })
     .from(importBatches)
     .where(eq(importBatches.id, batchId));
-  if (!b || b.undoneAt || !b.hasSnapshot) return false;
+  if (!b || b.undoneAt || !(b.hasSnapshot || b.hasChanges)) return false;
   const [latest] = await db
     .select({ id: importBatches.id })
     .from(importBatches)
@@ -297,20 +303,202 @@ export async function canUndo(db: Db, batchId: number): Promise<boolean> {
 }
 
 /**
- * Undo an import: put this source's stacks back exactly as they were before it (same IDs,
- * so deck links survive). Cards from other sources are never touched.
+ * What Undo would do now, for the sheet that asks first.
+ * - "changes" (imports since December 2026): `undo` is how many of the import's own changes it
+ *   reverses; `kept` names the cards it leaves as they are, because they changed after the import.
+ * - "snapshot" (older imports): the app's cards go back to a copy taken before the import, so
+ *   `since` counts the cards from that app changed after it, which Undo puts back too.
  */
-export async function undoImport(db: Db, batchId: number): Promise<boolean> {
-  if (!(await canUndo(db, batchId))) return false;
+export type UndoPreview = ({ kind: "changes"; undo: number } & Kept) | { kind: "snapshot"; since: number };
+/** The cards Undo leaves as they are: how many, and the first few names. */
+export type Kept = { kept: number; names: string[] };
+
+/**
+ * The rule for an import that kept its changes: Undo reverses only what the import did, and only
+ * where that's still exactly as the import left it (the stack's updatedAt is still the import's).
+ * - A stack it made comes out. If you've changed it since (moved, counted, tagged, sold some), it
+ *   stays as it is; if it's gone already, there's nothing to do.
+ * - A stack it changed goes back to how it was. If you've changed or removed it since, it stays as
+ *   it is.
+ * - A stack it removed comes back, unless an identical one has appeared since.
+ * Stacks left alone are named in the sheet before you confirm, and on the import's page after.
+ */
+type UndoPlan = {
+  drop: CollectionItem[];
+  restore: { before: StackBefore; now: CollectionItem }[];
+  readd: CollectionItem[];
+  /** Oracle ids of the cards left as they are. */
+  kept: string[];
+};
+
+async function planUndo(db: Db, changes: ImportChanges, source: string): Promise<UndoPlan> {
+  const ids = [...changes.made, ...changes.changed.map((c) => c.id)];
+  const current = new Map<number, CollectionItem>();
+  for (let i = 0; i < ids.length; i += 400) {
+    for (const r of await db
+      .select()
+      .from(collectionItems)
+      .where(inArray(collectionItems.id, ids.slice(i, i + 400))))
+      current.set(r.id, r);
+  }
+  const plan: UndoPlan = { drop: [], restore: [], readd: [], kept: [] };
+  for (const id of changes.made) {
+    const now = current.get(id);
+    if (now?.updatedAt === changes.at) plan.drop.push(now);
+    else if (now) plan.kept.push(now.oracleId);
+  }
+  for (const before of changes.changed) {
+    const now = current.get(before.id);
+    if (now?.updatedAt === changes.at) plan.restore.push({ before, now });
+    else plan.kept.push(now?.oracleId ?? before.oracleId);
+  }
+  if (changes.removed.length) {
+    // A removed stack comes back with its id, unless one just like it is there now.
+    const printingIds = [...new Set(changes.removed.map((r) => r.printingId))];
+    const there = new Set<string>();
+    for (let i = 0; i < printingIds.length; i += 400) {
+      for (const r of await db
+        .select()
+        .from(collectionItems)
+        .where(and(eq(collectionItems.source, source), inArray(collectionItems.printingId, printingIds.slice(i, i + 400)))))
+        there.add(stackKey(r));
+    }
+    for (const r of changes.removed) {
+      if (there.has(stackKey(r))) plan.kept.push(r.oracleId);
+      else plan.readd.push(r);
+    }
+  }
+  return plan;
+}
+
+/** The cards left as they are (once each), with the first few names. */
+async function keptOf(db: Db, oracleIds: string[]): Promise<Kept> {
+  const ids = [...new Set(oracleIds)];
+  if (!ids.length) return { kept: 0, names: [] };
+  const first = ids.slice(0, 20);
+  const rows = await db.select({ oracleId: cards.oracleId, name: cards.name }).from(cards).where(inArray(cards.oracleId, first));
+  const name = new Map(rows.map((r) => [r.oracleId, r.name]));
+  return { kept: ids.length, names: first.map((id) => name.get(id)).filter((n): n is string => !!n) };
+}
+
+async function undoRecord(db: Db, batchId: number) {
   const [b] = await db
-    .select({ source: importBatches.source, snapshot: importBatches.snapshot, result: importBatches.result })
+    .select({ source: importBatches.source, createdAt: importBatches.createdAt, changes: importBatches.changes, result: importBatches.result })
     .from(importBatches)
     .where(eq(importBatches.id, batchId));
-  const snapshot = (b.snapshot ?? []) as (typeof collectionItems.$inferSelect)[];
+  return b && { ...b, changes: b.changes as ImportChanges | null, result: b.result as ImportResult | null };
+}
+
+/** What Undo would do to this import now (see UndoPreview), or undefined when it can't be undone. */
+export async function previewUndo(db: Db, batchId: number): Promise<UndoPreview | undefined> {
+  if (!(await canUndo(db, batchId))) return undefined;
+  const b = (await undoRecord(db, batchId))!;
+  if (b.changes) {
+    const plan = await planUndo(db, b.changes, b.source);
+    return { kind: "changes", undo: plan.drop.length + plan.restore.length + plan.readd.length, ...(await keptOf(db, plan.kept)) };
+  }
+  return { kind: "snapshot", since: await changedSince(db, batchId, b.source, b.createdAt) };
+}
+
+/**
+ * Old-style imports: how many cards from this app were changed after the import (moved, counted,
+ * removed or sold, by the activity log; tagged or priced, by their updatedAt), all of which a
+ * snapshot Undo puts back as they were.
+ */
+async function changedSince(db: Db, batchId: number, source: string, createdAt: string): Promise<number> {
+  const [[b], now, events] = await db.batch([
+    db.select({ snapshot: importBatches.snapshot }).from(importBatches).where(eq(importBatches.id, batchId)),
+    db
+      .select({ printingId: collectionItems.printingId, addedAt: collectionItems.addedAt, updatedAt: collectionItems.updatedAt })
+      .from(collectionItems)
+      .where(eq(collectionItems.source, source)),
+    db
+      .selectDistinct({ printingId: collectionEvents.printingId })
+      .from(collectionEvents)
+      .where(and(gt(collectionEvents.at, createdAt), isNotNull(collectionEvents.printingId), inArray(collectionEvents.kind, ["count", "move", "remove", "sold"]))),
+  ]);
+  const fromSource = new Set([...now.map((r) => r.printingId), ...((b?.snapshot ?? []) as { printingId?: string }[]).map((r) => r.printingId)]);
+  const changed = new Set(events.map((e) => e.printingId!).filter((p) => fromSource.has(p)));
+  // A stack's updatedAt moves on from when it was added only when it's changed.
+  for (const r of now) if (r.updatedAt && r.updatedAt > createdAt && r.updatedAt !== r.addedAt) changed.add(r.printingId);
+  return changed.size;
+}
+
+/**
+ * Undo an import. One made since December 2026 reverses exactly what it did, where that's still as
+ * the import left it (see planUndo); one made before puts this source's stacks back as a snapshot
+ * taken before it (same IDs, so deck links survive). Cards from other sources are never touched.
+ * Decks holding copies the undo takes away let go of them, and decks the import took copies from
+ * are dealt again once the copies are back. Returns what it did, or undefined when it can't be undone.
+ */
+export async function undoImport(db: Db, batchId: number): Promise<({ undone: number } & Kept) | undefined> {
+  if (!(await canUndo(db, batchId))) return undefined;
+  const b = (await undoRecord(db, batchId))!;
+  if (!b.changes) {
+    await undoSnapshot(db, batchId, b.source, b.result);
+    return { undone: 0, kept: 0, names: [] };
+  }
+  const changes = b.changes;
+  const plan = await planUndo(db, changes, b.source);
+  const holders = plan.drop.length || plan.restore.length ? await holdersByStack(db) : new Map<number, Holder[]>();
+  const release = [
+    ...plan.drop.flatMap((r) => mustRelease(holders.get(r.id) ?? [], 0)),
+    ...plan.restore.flatMap(({ before }) => mustRelease(holders.get(before.id) ?? [], before.quantity)),
+  ];
+  const at = new Date().toISOString();
+  const undo = { undone: plan.drop.length + plan.restore.length + plan.readd.length, ...(await keptOf(db, plan.kept)) };
+  // Each write only applies while the stack is still as the import left it, in case it changed
+  // since the plan was read.
+  const unchanged = eq(collectionItems.updatedAt, changes.at);
+  const statements: BatchItem<"sqlite">[] = [
+    ...unlinkStatements(
+      db,
+      release.map((h) => h.id),
+    ),
+    ...chunk(plan.drop.map((r) => r.id)).map((c) => db.delete(collectionItems).where(and(inArray(collectionItems.id, c), unchanged))),
+    ...plan.restore.map(({ before }) =>
+      db
+        .update(collectionItems)
+        .set({
+          quantity: before.quantity,
+          purchasePrice: before.purchasePrice,
+          tags: before.tags,
+          printingConfidence: before.printingConfidence,
+          matchNote: before.matchNote,
+          batchId: before.batchId,
+          updatedAt: at,
+        })
+        .where(and(eq(collectionItems.id, before.id), unchanged)),
+    ),
+    ...chunk(plan.readd, 100).map((rows) =>
+      db
+        .insert(collectionItems)
+        .values(rows.map((r) => ({ ...r, updatedAt: at })))
+        .onConflictDoNothing(),
+    ),
+    db
+      .update(importBatches)
+      .set({ undoneAt: at, result: { ...(b.result ?? {}), undo } as Record<string, unknown> })
+      .where(eq(importBatches.id, batchId)),
+  ];
+  await runBatch(db, statements);
+  const net = plan.readd.reduce((n, r) => n + r.quantity, 0) + plan.restore.reduce((n, { before, now }) => n + before.quantity - now.quantity, 0) - plan.drop.reduce((n, r) => n + r.quantity, 0);
+  await logEvents(db, [{ kind: "import", quantity: net, detail: `${sourceLabel(b.source)} import undone` }]);
+  await redeal(db, [...release.map((h) => h.deckId), ...(b.result?.diff?.decks ?? [])]);
+  return undo;
+}
+
+const chunk = <T>(xs: T[], n = 400) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+/** Imports from before December 2026: this source's stacks go back to the snapshot taken before it. */
+async function undoSnapshot(db: Db, batchId: number, source: string, result: ImportResult | null) {
+  const [b] = await db.select({ snapshot: importBatches.snapshot }).from(importBatches).where(eq(importBatches.id, batchId));
+  const snapshot = (b?.snapshot ?? []) as CollectionItem[];
+  const at = new Date().toISOString();
   // Decks holding copies the undo takes away (stacks the import made or grew) let go of them, and
   // decks the import took copies from are dealt again once the stacks are back.
   const before = new Map(snapshot.map((r) => [r.id, r.quantity]));
-  const current = await db.select({ id: collectionItems.id }).from(collectionItems).where(eq(collectionItems.source, b.source));
+  const current = await db.select({ id: collectionItems.id }).from(collectionItems).where(eq(collectionItems.source, source));
   const holders = current.length ? await holdersByStack(db) : new Map<number, Holder[]>();
   const release = current.flatMap((c) => mustRelease(holders.get(c.id) ?? [], before.get(c.id) ?? 0));
   await db.transaction(async (tx) => {
@@ -319,13 +507,11 @@ export async function undoImport(db: Db, batchId: number): Promise<boolean> {
       release.map((h) => h.id),
     ))
       await st;
-    await tx.delete(collectionItems).where(eq(collectionItems.source, b.source));
-    for (let i = 0; i < snapshot.length; i += 200) await tx.insert(collectionItems).values(snapshot.slice(i, i + 200));
-    await tx.update(importBatches).set({ undoneAt: new Date().toISOString() }).where(eq(importBatches.id, batchId));
+    await tx.delete(collectionItems).where(eq(collectionItems.source, source));
+    for (let i = 0; i < snapshot.length; i += 200) await tx.insert(collectionItems).values(snapshot.slice(i, i + 200).map((r) => ({ ...r, updatedAt: at })));
+    await tx.update(importBatches).set({ undoneAt: at }).where(eq(importBatches.id, batchId));
   });
-  const result = b.result as ImportResult | null;
   await redeal(db, [...release.map((h) => h.deckId), ...(result?.diff?.decks ?? [])]);
-  return true;
 }
 
 /** A batch, what it did (`result`, null for imports made before results were kept) and its unmatched rows. */

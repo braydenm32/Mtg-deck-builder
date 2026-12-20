@@ -5,7 +5,7 @@ import { canUndo, getBatch, sourceLabel } from "@/lib/collection/import";
 import { formatDateTime } from "@/lib/format";
 import { ImportMisses } from "@/components/add/ImportMisses";
 import { ImportOutcome } from "@/components/add/ImportOutcome";
-import { cap, cardsFrom, importModeLabel } from "@/components/add/text";
+import { cap, cardsFrom, importModeLabel, someNames } from "@/components/add/text";
 import { TopBar } from "@/components/shell/TopBar";
 import { UndoImportButton } from "@/components/UndoImportButton";
 import { Badge } from "@/components/ui";
@@ -23,6 +23,7 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
   const title = batch.filename ?? label;
   const when = formatDateTime(batch.createdAt);
   const undone = batch.undoneAt ? formatDateTime(batch.undoneAt) : null;
+  const undo = result.result?.undo;
 
   return (
     <div className="space-y-6">
@@ -80,7 +81,12 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
             <>
               <dt className="text-muted">Undone</dt>
               <dd>
-                {undone}. {cap(cardsFrom(label))} are back as they were before it.
+                {undone}.{" "}
+                {!batch.hasChanges
+                  ? `${cap(cardsFrom(label))} are back as they were before it.`
+                  : undo?.kept
+                    ? `What it did is undone, except on ${undo.kept === 1 ? "1 card" : `${undo.kept.toLocaleString("en-AU")} cards`} you’d changed since, left as ${undo.kept === 1 ? "it was" : "they were"}: ${someNames(undo.names, undo.kept)}.`
+                    : "What it did is undone."}
               </dd>
             </>
           )}
@@ -99,7 +105,7 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
         </div>
         {!undoable && !undone && (
           <p className="text-xs text-muted">
-            {batch.hasSnapshot
+            {batch.hasSnapshot || batch.hasChanges
               ? `Only the latest import from ${label} can be undone, and a newer one came after this.`
               : "This import can’t be undone: it was made before Undo kept a copy of your cards."}
           </p>
