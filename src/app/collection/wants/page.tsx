@@ -5,6 +5,7 @@ import { BuyMissing } from "@/components/deck/BuyMissing";
 import { DeckToast } from "@/components/deck/DeckRowActions";
 import { Badge, money } from "@/components/ui";
 import { WantAddCard, WantRemove } from "@/components/collection/WantControls";
+import { reprintNews, shortDay } from "@/lib/collection/reprints";
 import { newestPrices, printingSavings } from "@/lib/collection/savings";
 import { shortOf, wantList } from "@/lib/collection/wants";
 import { getPriceView } from "@/lib/settings";
@@ -47,7 +48,10 @@ export default async function WantsPage({
     pv,
   );
 
-  const newest = pv.hide || !wants.length ? new Map<string, number>() : await newestPrices(db, wants.map((w) => w.oracleId));
+  const [newest, reprints] = await Promise.all([
+    pv.hide || !wants.length ? new Map<string, number>() : newestPrices(db, wants.map((w) => w.oracleId)),
+    reprintNews(db, wants.map((w) => w.oracleId)),
+  ]);
   const saving = printingSavings(wants.map((w) => ({ copies: w.short, cheapestUsd: w.priceUsd, newestUsd: newest.get(w.oracleId) })));
 
   if (!wants.length) {
@@ -120,6 +124,7 @@ export default async function WantsPage({
         {wants.map((w) => {
           const price =
             w.priceUsd != null ? money(w.priceUsd * w.short, pv) : null;
+          const reprint = reprints.get(w.oracleId);
           return (
             <li
               key={w.oracleId}
@@ -148,6 +153,10 @@ export default async function WantsPage({
                     <span className="tabular-nums">
                       You own {w.owned} of {w.needed} ·
                     </span>
+                  )}
+                  {reprint && (
+                    // A new printing coming (wait before buying?) or just out (the price may have moved).
+                    <Badge title={reprint.setName}>{reprint.coming ? `Reprint due ${shortDay(reprint.releasedAt)}` : `Reprinted ${shortDay(reprint.releasedAt)}`}</Badge>
                   )}
                   {w.mine > 0 && (
                     <Badge tone="accent">
