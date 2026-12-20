@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { showDeckToast } from "@/components/deck/DeckRowActions";
 import { Sheet } from "@/components/deck/Sheet";
+import { plural } from "@/components/add/text";
 import { QrCode } from "@/components/share/QrCode";
 
 type Box = { location: string; copies: number; url: string };
@@ -53,11 +54,12 @@ export function BoxLabels({ boxes }: { boxes: Box[] }) {
   body > *:not(.label-print) { display: none !important; }
   body { background: #fff !important; }
   .label-print { display: grid; grid-template-columns: repeat(2, 90mm); grid-auto-rows: 50mm; gap: 4mm; justify-content: center; }
-  .label { border: 0.3mm dashed #888; padding: 5mm; display: flex; gap: 4mm; color: #000; break-inside: avoid; font-family: system-ui, sans-serif; }
-  .label > div { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .label { border: 0.3mm dashed #888; padding: 5mm; display: flex; gap: 4mm; color: #000; break-inside: avoid; font-family: system-ui, sans-serif; overflow: hidden; }
+  .label > div { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 1mm; overflow: hidden; }
   .label svg { width: 34mm; height: 34mm; flex: none; align-self: center; }
-  .label b { font-size: 18pt; line-height: 1.15; }
-  .label small { font-size: 8pt; color: #333; word-break: break-all; }
+  .label b { font-size: 18pt; line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .label b.long { font-size: 12pt; -webkit-line-clamp: 3; }
+  .label small { font-size: 8pt; color: #333; word-break: break-all; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 }`;
 
   return (
@@ -113,8 +115,9 @@ export function BoxLabels({ boxes }: { boxes: Box[] }) {
             {boxes.map((b) => (
               <div key={b.location} className="label">
                 <div>
-                  <b>{b.location}</b>
-                  <span>{b.copies.toLocaleString("en-AU")} cards</span>
+                  {/* A long name gets smaller type, and name and link stop at the label's edge (the QR code carries the link). */}
+                  <b className={b.location.length > 24 ? "long" : undefined}>{b.location}</b>
+                  <span>{plural(b.copies, "card", "cards")}</span>
                   <small>{b.url}</small>
                 </div>
                 <QrCode text={b.url} label={`QR code for ${b.location}`} className="" />

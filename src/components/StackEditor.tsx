@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { TAG_MAX_LENGTH, TAGS_PER_STACK } from "@/lib/collection/limits";
+import { readdRequest } from "@/lib/collection/readd";
 import type { Place } from "@/lib/collection/locations";
 import { convert, currencySymbol, DEFAULT_PRICE_VIEW, toUsd, type PriceView } from "@/lib/money";
 import { cancelCollectionWrite, sendOrQueue, useCollectionOutbox } from "@/lib/offline/collection-outbox";
@@ -52,7 +54,8 @@ export function StackEditor({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<number>();
-  const [removed, setRemoved] = useState<Stack>();
+  /** The stack just removed, and the decks that lost a copy of it (Undo gives it back to them). */
+  const [removed, setRemoved] = useState<{ stack: Stack; decks: number[] }>();
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const [menu, setMenu] = useState<Stack>();
@@ -61,6 +64,7 @@ export function StackEditor({
   const [paid, setPaid] = useState("");
   const [tagging, setTagging] = useState<Stack>();
   const [tagText, setTagText] = useState("");
+  const [tagProblem, setTagProblem] = useState<string>();
   const [selling, setSelling] = useState<Stack>();
   const [sellCount, setSellCount] = useState(1);
   const [sellPrice, setSellPrice] = useState("");
@@ -76,6 +80,69 @@ export function StackEditor({
     return last ? { ...s, quantity: (last.body as { quantity: number }).quantity } : s;
   };
 
+  /**
+   * Copy counts tapped with + and − show straight away and every tap counts: the next tap carries on
+   * from the count on screen, not from the page (which only catches up when its refresh lands). One
+   * save per stack is out at a time; taps made meanwhile go in the next one.
+   */
+  const [counts, setCounts] = useState<Record<number, number>>({});
+  const countsRef = useRef<Record<number, number>>({});
+  const sending = useRef(new Set<number>());
+  const setCount = (id: number, n: number | undefined) => {
+    const next = { ...countsRef.current };
+    if (n === undefined) delete next[id];
+    else next[id] = n;
+    countsRef.current = next;
+    setCounts(next);
+  };
+  const withCount = (s: Stack): Stack => (counts[s.id] === undefined ? s : { ...s, quantity: counts[s.id] });
+  // Once the page (after its refresh) shows the count asked for, the count is the page's again.
+  useEffect(() => {
+    for (const s of stacks) if (countsRef.current[s.id] === shown(s).quantity && !sending.current.has(s.id)) setCount(s.id, undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stacks, waiting.length]);
+
+  function step(s: Stack, by: number) {
+    const from = countsRef.current[s.id] ?? shown(s).quantity;
+    const to = Math.max(1, Math.min(1000, from + by));
+    if (to === from) return;
+    setCount(s.id, to);
+    void sendCount(s);
+  }
+
+  async function sendCount(s: Stack) {
+    if (sending.current.has(s.id)) return;
+    sending.current.add(s.id);
+    setError(undefined);
+    setSaved(undefined);
+    let sent: number | undefined;
+    let ok = true;
+    let queued = false;
+    try {
+      while (countsRef.current[s.id] !== undefined && countsRef.current[s.id] !== sent) {
+        const quantity: number = countsRef.current[s.id];
+        sent = quantity;
+        const r = await sendOrQueue({ label: `${quantity} of ${label(s)}`, url: `/api/collection/items/${s.id}`, method: "PATCH", body: { quantity } });
+        if (r.queued) queued = true;
+        else if (!r.ok) {
+          ok = false;
+          break;
+        }
+      }
+    } finally {
+      sending.current.delete(s.id);
+    }
+    if (!ok) {
+      setCount(s.id, undefined);
+      setError("Couldn't save that change.");
+      router.refresh();
+      return;
+    }
+    if (queued) return setSaved(WAIT_NOTE);
+    if (sent !== undefined) setSaved(`Saved: ${sent} of ${s.setCode.toUpperCase()} #${s.collectorNumber}.`);
+    router.refresh();
+  }
+
   async function setQty(s: Stack, quantity: number) {
     setBusy(s.id);
     setError(undefined);
@@ -90,8 +157,10 @@ export function StackEditor({
     setBusy(undefined);
     if (r.queued) return setSaved(WAIT_NOTE);
     if (!r.ok) return setError("Couldn't save that change.");
-    if (quantity === 0) setRemoved(s);
-    else setSaved(`Saved: ${quantity} of ${s.setCode.toUpperCase()} #${s.collectorNumber}.`);
+    if (quantity === 0) {
+      const decks = (r.answer as { decks?: unknown } | undefined)?.decks;
+      setRemoved({ stack: s, decks: Array.isArray(decks) ? decks.filter((d): d is number => typeof d === "number") : [] });
+    } else setSaved(`Saved: ${quantity} of ${s.setCode.toUpperCase()} #${s.collectorNumber}.`);
     router.refresh();
   }
 
@@ -176,34 +245,19 @@ export function StackEditor({
     router.refresh();
   }
 
+  /** Put a removed stack back as it was (all it carried but its added date), and give its decks their copy again. */
   async function undo() {
     if (!removed) return;
-    const s = removed;
-    const res = await fetch("/api/collection/items", {
+    const { stack: s, decks } = removed;
+    const r = await sendOrQueue({
+      label: `Put back ${s.quantity}× ${label(s)}`,
+      url: "/api/collection/items",
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        source: s.source,
-        cards: [
-          {
-            scryfallId: s.printingId,
-            quantity: s.quantity,
-            finish: s.finish,
-            lang: s.lang,
-            condition: s.condition || undefined,
-            location: s.location || undefined,
-            altered: s.altered,
-            signed: s.signed,
-            misprint: s.misprint,
-            proxy: s.proxy,
-            purchasePrice: s.purchasePrice ?? undefined,
-            printingConfidence: s.printingConfidence,
-          },
-        ],
-      }),
+      body: readdRequest(s, decks),
     });
-    if (!res.ok) return setError("Couldn't undo.");
     setRemoved(undefined);
+    if (r.queued) return setSaved(WAIT_NOTE);
+    if (!r.ok) return setError("Couldn't undo.");
     setSaved(`Put back ${s.quantity}× ${s.setCode.toUpperCase()} #${s.collectorNumber}.`);
     router.refresh();
   }
@@ -213,7 +267,7 @@ export function StackEditor({
       {removed && (
         <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-warn-bg px-3 text-sm text-warn" role="status">
           <span>
-            Removed {removed.quantity}× {removed.setCode.toUpperCase()} #{removed.collectorNumber}.
+            Removed {removed.stack.quantity}× {removed.stack.setCode.toUpperCase()} #{removed.stack.collectorNumber}.
           </span>
           <button className="min-h-11 px-2 font-semibold underline" onClick={undo}>
             Undo
@@ -242,7 +296,7 @@ export function StackEditor({
       )}
       {stacks.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-          {stacks.map(shown).map((s) => (
+          {stacks.map(shown).map(withCount).map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
               <div className="min-w-0 flex-1 basis-44">
                 <div className="font-medium">
@@ -297,7 +351,7 @@ export function StackEditor({
                   aria-label={`One fewer of ${s.setCode.toUpperCase()} #${s.collectorNumber}`}
                   className="h-11 w-11 rounded-xl border border-line text-lg disabled:opacity-40"
                   disabled={busy === s.id || s.quantity <= 1}
-                  onClick={() => setQty(s, s.quantity - 1)}
+                  onClick={() => step(s, -1)}
                 >
                   −
                 </button>
@@ -307,8 +361,8 @@ export function StackEditor({
                 <button
                   aria-label={`One more of ${s.setCode.toUpperCase()} #${s.collectorNumber}`}
                   className="h-11 w-11 rounded-xl border border-line text-lg disabled:opacity-40"
-                  disabled={busy === s.id}
-                  onClick={() => setQty(s, s.quantity + 1)}
+                  disabled={busy === s.id || s.quantity >= 1000}
+                  onClick={() => step(s, 1)}
                 >
                   +
                 </button>
@@ -371,6 +425,7 @@ export function StackEditor({
               onClick={() => {
                 setMenu(undefined);
                 setTagText((menu.tags ?? []).filter((t) => t.toLowerCase() !== "trade").join(", "));
+                setTagProblem(undefined);
                 setTagging(menu);
               }}
             >
@@ -419,7 +474,11 @@ export function StackEditor({
               onSubmit={(e) => {
                 e.preventDefault();
                 const trade = (tagging.tags ?? []).filter((t) => t.toLowerCase() === "trade");
-                void saveTags(tagging, [...tagText.split(",").map((t) => t.trim()).filter(Boolean), ...trade]);
+                const typed = [...new Set(tagText.split(",").map((t) => t.trim()).filter(Boolean))];
+                const long = typed.find((t) => t.length > TAG_MAX_LENGTH);
+                if (long) return setTagProblem(`A tag can be up to ${TAG_MAX_LENGTH} letters long. Shorten “${long.length > 24 ? `${long.slice(0, 24)}…` : long}”.`);
+                if (typed.length + trade.length > TAGS_PER_STACK) return setTagProblem(`Copies can have up to ${TAGS_PER_STACK} tags.`);
+                void saveTags(tagging, [...typed, ...trade]);
               }}
             >
               <p className="text-sm text-muted">Your own labels for these copies, like &ldquo;cube&rdquo; or &ldquo;lent to Sam&rdquo;. Separate them with commas. Search finds them with tag:cube.</p>
@@ -427,10 +486,20 @@ export function StackEditor({
                 autoFocus
                 className="h-12 w-full rounded-md border border-line bg-panel px-3 text-base md:h-11 md:text-sm"
                 value={tagText}
-                onChange={(e) => setTagText(e.target.value)}
+                onChange={(e) => {
+                  setTagText(e.target.value);
+                  setTagProblem(undefined);
+                }}
+                maxLength={TAGS_PER_STACK * (TAG_MAX_LENGTH + 2)}
                 placeholder="cube, lent to Sam"
                 aria-label="Tags, separated by commas"
+                aria-invalid={tagProblem ? true : undefined}
               />
+              {tagProblem && (
+                <p className="text-sm text-danger" role="alert">
+                  {tagProblem}
+                </p>
+              )}
               <button type="submit" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-50" disabled={busy === tagging.id}>
                 {busy === tagging.id ? "Saving…" : "Save"}
               </button>

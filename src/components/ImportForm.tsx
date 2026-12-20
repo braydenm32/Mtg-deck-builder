@@ -319,9 +319,14 @@ function Preview({
                 checked={mode === "update"}
                 onSelect={() => setMode("update")}
                 title="Update what you have"
-                badge={<Badge tone="ok">Recommended</Badge>}
+                badge={p.partial ? undefined : <Badge tone="ok">Recommended</Badge>}
               >
                 <span className="block">Makes {cardsFrom(p.sourceLabel)} match this file. Scanned and hand-added cards stay.</span>
+                {p.partial && d?.copiesRemoved !== undefined && (
+                  <span className="mt-1 block text-warn">
+                    This would remove {plural(d.copiesRemoved, "card", "cards")}. The file looks like part of your collection, not all of it.
+                  </span>
+                )}
                 {d && (
                   <span className="mt-1 block text-foreground tabular-nums">
                     {noChange ? (
