@@ -305,8 +305,8 @@ describe("deck store", () => {
     await rebuildDeck(db, a.id);
     const b = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), name: "B", status: "building" });
     await rebuildDeck(db, b.id);
-    // Give B a stronger synergy for Grim Altar.
-    await db.update(deckCards).set({ synergy: 0.4 }).where(eq(deckCards.oracleId, id("Grim Altar")));
+    // Give B a stronger synergy for Grim Altar (and the builder's score for it there, which counts synergy).
+    await db.update(deckCards).set({ synergy: 0.4, score: 1.5 }).where(and(eq(deckCards.oracleId, id("Grim Altar")), eq(deckCards.deckId, b.id)));
     await db.update(deckCards).set({ synergy: 0.05 }).where(eq(deckCards.deckId, a.id));
     const shared = await sharedCards(db);
     const altar = shared.find((s) => s.name === "Grim Altar")!;
@@ -331,7 +331,7 @@ describe("deck store", () => {
     await moveCardToDeck(db, id("Grim Altar"), a.id);
     // B still wants it and fits it better, but you gave the copy to A.
     await db.delete(deckCards).where(and(eq(deckCards.oracleId, id("Grim Altar")), eq(deckCards.deckId, b.id)));
-    await db.insert(deckCards).values({ deckId: b.id, oracleId: id("Grim Altar"), board: "wanted", synergy: 0.4, addedBy: "builder" });
+    await db.insert(deckCards).values({ deckId: b.id, oracleId: id("Grim Altar"), board: "wanted", role: "ramp", synergy: 0.4, score: 1.5, addedBy: "builder" });
     await db.update(deckCards).set({ synergy: 0.05 }).where(eq(deckCards.deckId, a.id));
     const altar = (await sharedCards(db)).find((s) => s.name === "Grim Altar")!;
     expect(altar.decks.find((d) => d.recommended)!.deckName).toBe("B");

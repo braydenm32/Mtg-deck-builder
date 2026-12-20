@@ -64,7 +64,11 @@ export default async function SharedCardsPage() {
                 <ChevronIcon className="transition-transform group-open:rotate-90" />
               </summary>
               <div className="space-y-2 pb-2 text-muted">
-                <p>The better fit is the deck whose commander has the most synergy with the card on EDHREC. With no EDHREC data, the builder’s own ranking decides.</p>
+                <p>
+                  The better fit is the deck that would miss the card most: how much better it is there than the weakest card the builder picked for that deck,
+                  more when it does a job (ramp, card draw, removal, wipes) the deck would be short of, and a little more for a Built deck already sleeved up
+                  with it. EDHREC synergy breaks a tie.
+                </p>
                 <p>Giving a card to a deck locks it there. Decks you’re still building are rebuilt to fill the gap; built decks keep their list.</p>
                 <p>Only decks you’re building or have built hold copies. Ideas only want cards, so they never show up here.</p>
                 {cheap && (
