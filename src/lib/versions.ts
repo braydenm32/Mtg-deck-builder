@@ -36,3 +36,17 @@ export async function pagesVersion(db: Db, now = new Date()): Promise<string> {
     .digest("base64url")
     .slice(0, 22);
 }
+
+/** Bump when the owned-cards answer (ownedSummary) changes shape, so devices fetch it again. */
+const OWNED_FORMAT = 1;
+
+/**
+ * The ETag of GET /api/collection/owned: your copies and your decks' versions, which the database
+ * moves on any write to stacks, decks or deck cards (all ownedSummary reads). One read of `meta`, so
+ * an unchanged answer is a 304 without working it out.
+ */
+export async function ownedTag(db: Db): Promise<string> {
+  const [data, collection] = await Promise.all([versionOf(db, DATA_VERSION), versionOf(db, COLLECTION_VERSION)]);
+  const h = createHash("sha256").update(JSON.stringify([OWNED_FORMAT, data, collection])).digest("base64url").slice(0, 16);
+  return `"o-${h}"`;
+}
