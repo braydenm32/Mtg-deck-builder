@@ -132,8 +132,8 @@ describe("a change made on an out-of-date view of a stack", () => {
       expect(await res.json()).toMatchObject({ item: { id, quantity: 2, tags: ["cube"] } });
     }
     expect(await stack()).toEqual(now);
-    // Unless it already has what was asked: then it can't be out of date.
-    expect((await send(`/api/collection/items/${id}`, "PATCH", { tags: ["cube"], seen })).status).toBe(200);
+    // Even when it happens to ask for what the stack has now.
+    expect((await send(`/api/collection/items/${id}`, "PATCH", { tags: ["cube"], seen })).status).toBe(409);
     // Moves and sales say what they saw too, but aren't turned down for it.
     expect((await send(`/api/collection/items/${id}`, "PATCH", { location: "Box 2", seen })).status).toBe(200);
   });

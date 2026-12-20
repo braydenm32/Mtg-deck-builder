@@ -102,7 +102,9 @@ export function StackEditor({
   const turnedDown = (r: Awaited<ReturnType<typeof sendOrQueue>>) => !r.queued && r.status === 409;
   // Changes made with no connection wait on this device (src/lib/offline/collection-outbox.ts).
   const mine = (w: { url: string }) => stacks.some((s) => stackOf(w.url) === s.id);
-  const waiting = useCollectionOutbox().queue.filter(mine);
+  const outbox = useCollectionOutbox();
+  const waiting = outbox.queue.filter(mine);
+  const notSaved = outbox.failed.filter(mine);
   const WAIT_NOTE = "Saved on this device. It goes through when you’re back online.";
   /** A stack as the waiting changes leave it: the last copy count asked for shows, so + and − carry on from it. */
   const shown = (s: Stack): Stack => {
@@ -126,6 +128,14 @@ export function StackEditor({
     setCounts(next);
   };
   const withCount = (s: Stack): Stack => (counts[s.id] === undefined ? s : { ...s, quantity: counts[s.id] });
+  // A change kept on this device that then wasn't saved: the count shown is the page's again.
+  useEffect(() => {
+    for (const w of notSaved) {
+      const id = stackOf(w.url);
+      if (id !== undefined && !sending.current.has(id) && countsRef.current[id] !== undefined) setCount(id, undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notSaved.length]);
   // Once the page (after its refresh) shows the count asked for, the count is the page's again.
   useEffect(() => {
     for (const s of stacks) if (countsRef.current[s.id] === shown(s).quantity && !sending.current.has(s.id)) setCount(s.id, undefined);
