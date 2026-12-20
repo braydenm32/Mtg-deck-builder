@@ -251,7 +251,7 @@ export default async function CardPage({ params }: { params: Promise<{ oracleId:
                 mainAction ? "[&_.bg-accent]:border [&_.bg-accent]:border-line [&_.bg-accent]:bg-none! [&_.bg-accent]:bg-(--panel-2)! [&_.bg-accent]:text-foreground!" : ""
               }`}
             >
-              <AddCardForm lockedName={name} />
+              <AddCardForm lockedName={name} places={places.map((p) => p.location)} />
             </div>
           </details>
 

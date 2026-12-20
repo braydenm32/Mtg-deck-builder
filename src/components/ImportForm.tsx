@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import type { ImportPreview, ImportSummary } from "@/lib/collection/import";
+import { PLACE_MAX_LENGTH } from "@/lib/collection/limits";
 import { cardsFrom, plural, unsupportedFile } from "./add/text";
 import { Badge, Button, Panel, Skeleton } from "./ui";
 
@@ -15,7 +16,7 @@ const FINISH: Record<string, string> = { foil: "foil", etched: "etched" };
  * the app was imported before, then import. `aside` (recent imports) shows beside the picker and
  * gives way to the file's first rows once there's a preview.
  */
-export function ImportForm({ aside }: { aside?: React.ReactNode }) {
+export function ImportForm({ aside, places = [] }: { aside?: React.ReactNode; places?: string[] }) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -24,6 +25,8 @@ export function ImportForm({ aside }: { aside?: React.ReactNode }) {
   const [filename, setFilename] = useState<string>();
   const [preview, setPreview] = useState<ImportPreview>();
   const [mode, setMode] = useState<Mode>("add");
+  /** "Put these in": the box or binder for rows the file gives no place. */
+  const [place, setPlace] = useState("");
   const [busy, setBusy] = useState<"read" | "import">();
   const [error, setError] = useState<string>();
   const [dragging, setDragging] = useState(false);
@@ -77,7 +80,7 @@ export function ImportForm({ aside }: { aside?: React.ReactNode }) {
       const res = await fetch("/api/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, filename, mode }),
+        body: JSON.stringify({ text, filename, mode, place: place.trim() || undefined }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `Import failed (error ${res.status}). Nothing was changed.`);
       const summary: ImportSummary = await res.json();
@@ -137,6 +140,9 @@ export function ImportForm({ aside }: { aside?: React.ReactNode }) {
                 filename={filename}
                 mode={mode}
                 setMode={setMode}
+                place={place}
+                setPlace={setPlace}
+                places={places}
                 busy={busy}
                 error={errorBox}
                 onImport={runImport}
@@ -230,6 +236,9 @@ function Preview({
   filename,
   mode,
   setMode,
+  place,
+  setPlace,
+  places,
   busy,
   error,
   onImport,
@@ -240,6 +249,9 @@ function Preview({
   filename?: string;
   mode: Mode;
   setMode: (m: Mode) => void;
+  place: string;
+  setPlace: (p: string) => void;
+  places: string[];
   busy?: "read" | "import";
   error: React.ReactNode;
   onImport: () => void;
@@ -353,6 +365,35 @@ function Preview({
             </fieldset>
           ) : (
             <p className="text-sm text-muted">These {plural(p.copies, "copy", "copies")} are added to your collection.</p>
+          )}
+
+          {p.placeless > 0 && (
+            <label className="block space-y-1">
+              <span className="block text-sm font-medium text-muted">Put these in (optional)</span>
+              <input
+                className="h-12 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-base text-foreground placeholder:text-muted"
+                placeholder="Binder, box…"
+                maxLength={PLACE_MAX_LENGTH}
+                list={places.length ? `${ids}-places` : undefined}
+                autoComplete="off"
+                value={place}
+                onChange={(e) => setPlace(e.target.value)}
+              />
+              {places.length > 0 && (
+                <datalist id={`${ids}-places`}>
+                  {places.map((x) => (
+                    <option key={x} value={x} />
+                  ))}
+                </datalist>
+              )}
+              {place.trim() && (mode === "update" || p.placeless < p.copies) && (
+                <span className="block text-xs text-muted">
+                  {mode === "update"
+                    ? "Only cards new to your collection that have no place in the file. Cards you have keep their place."
+                    : `Only the ${plural(p.placeless, "copy", "copies")} with no place in the file.`}
+                </span>
+              )}
+            </label>
           )}
 
           {error}

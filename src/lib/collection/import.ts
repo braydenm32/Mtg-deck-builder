@@ -6,6 +6,7 @@ import { parseCollectionCsv, SOURCE_LABELS, type CsvSource } from "@/lib/ingest/
 import { looksLikeCsv, parseCardList } from "@/lib/ingest/text";
 import type { CardEntry } from "@/lib/cards/identity";
 import { logEvents } from "./activity";
+import { PLACE_MAX_LENGTH } from "./limits";
 import { holdersByStack, mustRelease, redeal, runBatch, unlinkStatements, type Holder } from "./deck-claims";
 import { addCards, resolveEntries, stackKey, syncSource, type CollectionItem, type ImportChanges, type StackBefore, type SyncDiff } from "./service";
 
@@ -27,6 +28,11 @@ export type ImportInput = {
   /** Override auto-detection. */
   source?: CsvSource | "text";
   online?: boolean;
+  /**
+   * "Put these in": the box or binder for rows whose file gives no place. Rows with a place keep
+   * it. On an update, cards you already have keep the place they have in the app (see syncSource).
+   */
+  place?: string;
 };
 
 export type ImportSummary = {
@@ -56,6 +62,8 @@ export type ImportResult = {
   /** For Update: stacks added, changed, removed and unchanged, and the source's copies before and after. */
   diff?: SyncDiff;
   errors: string[];
+  /** "Put these in": where the rows without a place went, and how many copies those rows held. */
+  place?: { name: string; copies: number };
   /** Once undone: how many changes Undo reversed, and the cards it left as they were (changed since). */
   undo?: { undone: number; kept: number; names: string[] };
 };
@@ -111,6 +119,8 @@ export type ImportPreview = {
   partial: boolean;
   /** Mythic Tools container types/names in the file, e.g. [{ type: "list", name: "bulk", copies: 115 }]. */
   containers: { type: string; name: string; copies: number }[];
+  /** Copies in rows that name no box or binder, which "Put these in" would place. */
+  placeless: number;
 };
 
 /** Parse without writing anything, so the user can check the file before importing. */
@@ -143,7 +153,26 @@ export async function previewImport(db: Db, input: Pick<ImportInput, "text" | "s
     suggestedMode: diff && !partial ? "update" : "add",
     partial,
     containers: containersOf(p),
+    placeless: p.rows.reduce((n, r) => n + (hasPlace(r.entry) ? 0 : r.entry.quantity), 0),
   };
+}
+
+const hasPlace = (e: CardEntry) => !!e.location?.trim();
+
+/**
+ * "Put these in": rows whose file names no place get `place`; rows with one keep theirs. Returns
+ * the rows to import and how many copies took the place.
+ */
+export function withPlace<R extends { entry: CardEntry }>(rows: R[], place: string | undefined): { rows: R[]; placed: number } {
+  const to = place?.trim().slice(0, PLACE_MAX_LENGTH);
+  if (!to) return { rows, placed: 0 };
+  let placed = 0;
+  const out = rows.map((r) => {
+    if (hasPlace(r.entry)) return r;
+    placed += r.entry.quantity;
+    return { ...r, entry: { ...r.entry, location: to } };
+  });
+  return { rows: out, placed };
 }
 
 /**
@@ -183,7 +212,10 @@ async function dryRunUpdate(db: Db, p: Parsed): Promise<SyncDiff> {
 
 export async function importCollection(db: Db, input: ImportInput): Promise<ImportSummary> {
   const mode = input.mode === "replace-source" ? "update" : (input.mode ?? "add");
-  const { source, sourceLabel, rows, skipped, errors } = parseInput(input);
+  const parsed = parseInput(input);
+  const { source, sourceLabel, skipped, errors } = parsed;
+  const { rows } = withPlace(parsed.rows, input.place);
+  const place = input.place?.trim().slice(0, PLACE_MAX_LENGTH);
 
   const at = new Date().toISOString();
   const [batch] = await db
@@ -221,6 +253,9 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
   }
 
   const copies = matchedIdx.reduce((n, i) => n + rows[i].entry.quantity, 0);
+  // Copies that went in "Put these in". Adding, that's every matched row the file gave no place.
+  // Updating, cards you have keep their place, so it's the copies the update made there.
+  const placed = !place ? 0 : mode === "update" ? await copiesMadeIn(db, changes.made, place) : matchedIdx.reduce((n, i) => n + (hasPlace(parsed.rows[i].entry) ? 0 : rows[i].entry.quantity), 0);
   const result: ImportResult = {
     rows: rows.length,
     matched: matchedIdx.length,
@@ -231,6 +266,7 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
     guessed: guessedCount,
     diff,
     errors,
+    ...(place && placed ? { place: { name: place, copies: placed } } : {}),
   };
   await db
     .update(importBatches)
@@ -266,6 +302,19 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
     errors,
     diff,
   };
+}
+
+/** Copies in these new stacks that are in `place`. */
+async function copiesMadeIn(db: Db, ids: number[], place: string): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < ids.length; i += 400) {
+    const [r] = await db
+      .select({ n: sql<number>`COALESCE(SUM(${collectionItems.quantity}), 0)` })
+      .from(collectionItems)
+      .where(and(inArray(collectionItems.id, ids.slice(i, i + 400)), eq(collectionItems.location, place)));
+    n += Number(r?.n ?? 0);
+  }
+  return n;
 }
 
 /**
@@ -538,6 +587,28 @@ export async function resolveMiss(db: Db, batchId: number, rowId: number, resolu
     .where(and(eq(unmatchedRows.id, rowId), eq(unmatchedRows.batchId, batchId)))
     .returning();
   return row;
+}
+
+/**
+ * The import's next row still to fix after row `rowNumber` of the file (going round to the first),
+ * and how many are still open, so the add page can offer it once a fix is saved.
+ */
+export async function nextOpenMiss(db: Db, batchId: number, rowNumber: number) {
+  const open = and(eq(unmatchedRows.batchId, batchId), isNull(unmatchedRows.resolvedAt));
+  const cols = {
+    id: unmatchedRows.id,
+    rowNumber: unmatchedRows.rowNumber,
+    name: unmatchedRows.name,
+    setCode: unmatchedRows.setCode,
+    collectorNumber: unmatchedRows.collectorNumber,
+    quantity: unmatchedRows.quantity,
+  };
+  const [after, first, [count]] = await db.batch([
+    db.select(cols).from(unmatchedRows).where(and(open, gt(unmatchedRows.rowNumber, rowNumber))).orderBy(unmatchedRows.rowNumber).limit(1),
+    db.select(cols).from(unmatchedRows).where(open).orderBy(unmatchedRows.rowNumber).limit(1),
+    db.select({ n: sql<number>`COUNT(*)` }).from(unmatchedRows).where(open),
+  ]);
+  return { next: after[0] ?? first[0] ?? null, left: Number(count?.n ?? 0) };
 }
 
 /** Unmatched rows not marked done yet, per batch. Batches with none are left out. */
