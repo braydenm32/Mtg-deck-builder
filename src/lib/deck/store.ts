@@ -722,7 +722,8 @@ export async function forgetCuts(db: Db, deckId: number, oracleIds: string[]) {
 /** Put a removed row back exactly (for undo); the card is no longer cut. */
 export async function restoreDeckCard(db: Db, row: DeckCard) {
   const [deck] = await db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, row.deckId));
-  const settings = deck ? withoutCut(deck.settings, [row.oracleId]) : undefined;
+  if (!deck) throw new NotFoundError("Deck not found");
+  const settings = withoutCut(deck.settings, [row.oracleId]);
   await db.batch([db.insert(deckCards).values(row).onConflictDoNothing(), ...(settings ? [db.update(decks).set({ settings }).where(eq(decks.id, row.deckId))] : [])]);
   await placeCopies(db, row.deckId);
 }

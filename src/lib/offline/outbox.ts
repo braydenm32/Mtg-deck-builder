@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { editRequest, enqueue, inverseEdit, outcomeOf, type DeckEdit, type NewDeckEdit } from "./deck-edits";
+import { editRequest, enqueue, inverseEdit, MAX_SERVER_TRIES, outcomeOf, type DeckEdit, type NewDeckEdit } from "./deck-edits";
 
 /**
  * Deck edits kept on this device until the server has them. An edit shows on the page at once
@@ -222,7 +222,19 @@ async function sendAll(): Promise<number> {
     } catch {
       // Offline, or the server didn't answer.
     }
-    const outcome = outcomeOf(next, status, redirected);
+    let outcome = outcomeOf(next, status, redirected);
+    if (outcome === "error") {
+      // The server failed on it. Try again later, but an edit it keeps failing on (a bug, say)
+      // mustn't hold up every edit behind it: after a few tries it's listed as not saved.
+      const tries = (next.tries ?? 0) + 1;
+      if (tries < MAX_SERVER_TRIES) {
+        write(read().map((e) => (e.key === next.key ? { ...e, tries } : e)));
+        setState("waiting");
+        break;
+      }
+      next.tries = tries;
+      outcome = "failed";
+    }
     if (outcome === "wait" || outcome === "locked") {
       setState(outcome === "locked" ? "locked" : "waiting");
       break;

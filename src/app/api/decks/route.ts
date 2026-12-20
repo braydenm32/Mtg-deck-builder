@@ -3,7 +3,8 @@ import { desc } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { decks } from "@/db/schema";
 import { createDeckSchema } from "@/lib/deck/schemas";
-import { createDeck, listDecks, rebuildDeck } from "@/lib/deck/store";
+import { createDeck, deleteDeck, listDecks, rebuildDeck } from "@/lib/deck/store";
+import { errorResponse } from "@/lib/errors";
 
 export const runtime = "nodejs";
 
@@ -22,11 +23,15 @@ export async function POST(req: Request) {
   const parsed = createDeckSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request", issues: parsed.error.issues }, { status: 400 });
   const db = await getDb();
+  let deckId: number | undefined;
   try {
     const deck = await createDeck(db, parsed.data);
+    deckId = deck.id;
     const result = await rebuildDeck(db, deck.id);
     return NextResponse.json({ id: deck.id, warnings: result.warnings }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    // Don't leave a half-made deck behind: the form keeps your choices, and trying again would make a second one.
+    if (deckId !== undefined) await deleteDeck(db, deckId).catch(() => undefined);
+    return errorResponse(err);
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { restoreDeckCard } from "@/lib/deck/store";
+import { errorResponse } from "@/lib/errors";
 
 export const runtime = "nodejs";
 
@@ -29,6 +30,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const id = Number.parseInt((await params).id, 10);
   const parsed = z.object({ removed: rowSchema }).safeParse(await req.json().catch(() => null));
   if (!parsed.success || parsed.data.removed.deckId !== id) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  await restoreDeckCard(await getDb(), parsed.data.removed);
-  return NextResponse.json({ ok: true });
+  try {
+    await restoreDeckCard(await getDb(), parsed.data.removed);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }

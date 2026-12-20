@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { addDeckCardSchema } from "@/lib/deck/schemas";
 import { addDeckCard } from "@/lib/deck/store";
+import { errorResponse } from "@/lib/errors";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     await addDeckCard(await getDb(), id, parsed.data.oracleId, parsed.data);
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 404 });
+    // 404 only when the deck or card isn't there; a fault on the server is a 500, which a device's outbox tries again.
+    return errorResponse(err);
   }
 }

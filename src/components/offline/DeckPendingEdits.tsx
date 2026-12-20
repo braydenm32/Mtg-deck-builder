@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { describeEdit } from "@/lib/offline/deck-edits";
+import { describeEdit, MAX_SERVER_TRIES } from "@/lib/offline/deck-edits";
 import { dismissFailed, undoDeckEdit, useOutbox } from "@/lib/offline/outbox";
 import { useOnline } from "@/lib/offline/use-online";
 
@@ -63,7 +63,8 @@ export function DeckPendingEdits({ deckId, counted = false }: { deckId: number; 
       {refused.length > 0 && (
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 text-sm text-danger" role="alert">
-            {refused.length === 1 ? "This change didn’t save" : "These changes didn’t save"}: {refused.map(describeEdit).join("; ")}. The deck may have changed on another device.
+            {refused.length === 1 ? "This change didn’t save" : "These changes didn’t save"}: {refused.map(describeEdit).join("; ")}.{" "}
+            {refused.every((e) => (e.tries ?? 0) >= MAX_SERVER_TRIES) ? `The app kept failing to save ${refused.length === 1 ? "it" : "them"}. Try again later.` : "The deck may have changed on another device."}
           </p>
           <button type="button" className="inline-flex min-h-11 shrink-0 items-center px-3 text-sm text-muted" onClick={dismissFailed}>
             Dismiss
