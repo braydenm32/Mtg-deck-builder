@@ -31,7 +31,7 @@ export default async function SetPage({ params, searchParams }: { params: Promis
         {toWant.length > 0 && (
           <WantAll
             oracleIds={toWant.map((c) => c.oracleId)}
-            label={toWant.length === 1 ? `Add ${toWant[0].name} to your want list` : `Add the ${toWant.length} cards you don’t own to your want list`}
+            label={toWant.length === 1 ? `Add ${toWant[0].name} to your want list` : `Add the ${toWant.length} cards you don’t own in any printing to your want list`}
           />
         )}
       </section>
