@@ -1,5 +1,6 @@
 import type { LoadedDeck } from "@/lib/deck/loaded";
 import { analyzeDeck } from "./analyze";
+import { comboFinishers, comboPairs } from "./bracket";
 import { findCombos, KNOWN_TWO_CARD_COMBOS, nearCombos, type Combo } from "./combos";
 import { deckEntries } from "./entries";
 import { targetBracketOf, type BuildSettings } from "./status";
@@ -11,7 +12,8 @@ import { targetBracketOf, type BuildSettings } from "./status";
  * leave it.
  */
 
-export type NearCombo = { combo: Combo; missing: string; owned: boolean };
+/** A combo one card away: the card it needs, whether you own it, and its id when the server knows it (to add it). */
+export type NearCombo = { combo: Combo; missing: string; owned: boolean; oracleId?: string };
 
 export type AnalysisInputs = {
   source: "spellbook" | "builtin";
@@ -54,9 +56,27 @@ export type DeckAnalysis = ReturnType<typeof finishAnalysis>;
 export function inputsFor(v: Pick<LoadedDeck, "commanders" | "cards">, kept: AnalysisInputs, ownedNames: ReadonlySet<string>, limit = 30): AnalysisInputs {
   const names = [...v.commanders.map((c) => c.name), ...v.cards.filter((c) => c.board === "main").map((c) => c.name)];
   const pool = kept.source === "spellbook" ? (kept.pool ?? [...kept.combos, ...kept.near.map((n) => n.combo)]) : KNOWN_TWO_CARD_COMBOS;
+  // The ids the server gave for the cards a combo needs (the device knows no others).
+  const ids = new Map(kept.near.filter((n) => n.oracleId).map((n) => [n.missing, n.oracleId!]));
   const near = nearCombos(names, pool)
     .sort((a, b) => (b.combo.popularity ?? 0) - (a.combo.popularity ?? 0))
     .slice(0, limit)
-    .map((n) => ({ ...n, owned: ownedNames.has(n.missing) }));
+    .map((n) => ({ ...n, owned: ownedNames.has(n.missing), ...(ids.has(n.missing) ? { oracleId: ids.get(n.missing) } : {}) }));
   return { source: kept.source, combos: findCombos(names, pool), near, pool: kept.pool };
+}
+
+/** The combos the deck's analysis knows of, complete or a card away (Spellbook's, or the ones the deck showed). */
+export function comboPoolOf(inputs: Pick<AnalysisInputs, "combos" | "near" | "pool">): Combo[] {
+  return inputs.pool ?? [...inputs.combos, ...inputs.near.map((n) => n.combo)];
+}
+
+/**
+ * For a deck aimed at Bracket 3 or lower: cards that would finish a two-card combo with a card in the
+ * deck (keyed by comboKey, with the card it pairs with), so suggestion lists can say so. Undefined
+ * for Bracket 4 and up, which allow them.
+ */
+export function comboWarnings(v: Pick<LoadedDeck, "deck" | "commanders" | "cards">, pool: readonly Combo[]): Map<string, string> | undefined {
+  if (targetBracketOf(v.deck.settings) > 3) return undefined;
+  const names = [...v.commanders.map((c) => c.name), ...v.cards.filter((c) => c.board === "main").map((c) => c.name)];
+  return comboFinishers(names, comboPairs(pool));
 }

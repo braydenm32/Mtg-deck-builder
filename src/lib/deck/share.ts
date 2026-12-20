@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cards, decks } from "@/db/schema";
-import { BRACKETS, type Bracket } from "./bracket";
+import { cachedDeckCombos } from "@/lib/spellbook/client";
+import { BRACKETS, estimateBracket, type Bracket } from "./bracket";
+import { KNOWN_TWO_CARD_COMBOS } from "./combos";
+import { deckEntries } from "./entries";
 import { getDeck, targetBracketOf } from "./store";
 import { frontType } from "./text";
 
@@ -38,6 +41,8 @@ export type SharedDeck = {
   name: string;
   colorIdentity: string;
   bracket: number;
+  /** The bracket its cards put it in (the Overview's estimate), honest Rule 0 information. */
+  estimate: number;
   commanders: { name: string; typeLine: string; imageNormal: string | null }[];
   /** The 99 by card type, each sorted by mana value then name. */
   groups: { type: string; count: number; cards: SharedCard[] }[];
@@ -49,7 +54,7 @@ export async function sharedDeck(db: Db, token: string): Promise<SharedDeck | un
   if (!TOKEN.test(token)) return undefined;
   const [row] = await db.select({ id: decks.id }).from(decks).where(eq(decks.shareToken, token));
   if (!row) return undefined;
-  const v = await getDeck(db, row.id);
+  const [v, combos] = await Promise.all([getDeck(db, row.id), cachedDeckCombos(db, row.id)]);
   if (!v) return undefined;
   const main = v.cards.filter((c) => c.board === "main");
   const byType = new Map<string, typeof main>();
@@ -71,6 +76,8 @@ export async function sharedDeck(db: Db, token: string): Promise<SharedDeck | un
     name: v.deck.name,
     colorIdentity: v.deck.colorIdentity,
     bracket: targetBracketOf(v.deck.settings),
+    // Its combos from the deck's last Commander Spellbook answer (cache only) and the built-in list.
+    estimate: estimateBracket(deckEntries(v), { combos: [...KNOWN_TWO_CARD_COMBOS, ...combos] }).bracket,
     commanders: v.commanders.map((c) => ({ name: c.name, typeLine: c.typeLine, imageNormal: c.imageNormal })),
     groups,
     count: v.commanders.length + main.reduce((n, c) => n + c.quantity, 0),

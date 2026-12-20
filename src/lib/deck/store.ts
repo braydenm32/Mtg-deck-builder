@@ -17,6 +17,7 @@ import { deckEntries } from "./entries";
 import { cachedDeckCombos } from "@/lib/spellbook/client";
 import { buildNote, checkCombosAfterBuild, comboPairs, landPlanFor } from "./build-notes";
 import { cardRoles } from "./roles";
+import { pairing, pairProblem } from "./validate";
 import { themeLabel, themeParts, themeScore } from "./themes";
 import { lookFitter, type LookFitter } from "@/lib/aesthetic/data";
 import { FITS, hasAesthetic } from "@/lib/aesthetic/settings";
@@ -1157,9 +1158,23 @@ export async function listDecks(db: Db) {
   }));
 }
 
+/** Can `b` be the second commander beside `a` (a Background only beside a card that chooses one)? */
+function goesWith(a: CardRow, b: CardRow): boolean {
+  if (a.oracleId === b.oracleId) return false;
+  const input = (c: CardRow) => ({ ...c, oracleText: c.oracleText ?? "", cmc: c.cmc ?? 0 });
+  if (!b.canBeCommander && pairing(input(b)).kind !== "background") return false;
+  return !pairProblem(input(a), input(b));
+}
+
 export type ImportDeckResult =
   | { ok: true; deck: Deck; unmatched: string[]; cards: number }
-  | { ok: false; reason: "no-commander"; candidates: { oracleId: string; name: string; colorIdentity: string }[]; unmatched: string[] }
+  | {
+      ok: false;
+      reason: "no-commander";
+      /** The list's cards that can lead it, each with the list's cards that could be its second commander (Partner, a Background…). */
+      candidates: { oracleId: string; name: string; colorIdentity: string; partners: { oracleId: string; name: string }[] }[];
+      unmatched: string[];
+    }
   | { ok: false; reason: "empty" };
 
 /**
@@ -1170,7 +1185,7 @@ export type ImportDeckResult =
 export async function importDecklist(
   db: Db,
   text: string,
-  opts: { commanderOracleId?: string; name?: string; theme?: string | null; status?: DeckStatus } = {},
+  opts: { commanderOracleId?: string; partnerOracleId?: string; name?: string; theme?: string | null; status?: DeckStatus } = {},
 ): Promise<ImportDeckResult> {
   const parsed = parseDecklist(text);
   if (!parsed.lines.length) return { ok: false, reason: "empty" };
@@ -1185,14 +1200,21 @@ export async function importDecklist(
   if (opts.commanderOracleId) {
     const chosen = resolved.find((r) => r.card.oracleId === opts.commanderOracleId)?.card;
     const [byId] = chosen ? [chosen] : await db.select().from(cards).where(eq(cards.oracleId, opts.commanderOracleId));
-    if (byId) commanders = [byId];
+    // A second commander picked from the list, when the rules let the two go together.
+    const partner = opts.partnerOracleId ? resolved.find((r) => r.card.oracleId === opts.partnerOracleId)?.card : undefined;
+    if (byId) commanders = partner && goesWith(byId, partner) ? [byId, partner] : [byId];
   }
   if (!commanders.length) {
     const seen = new Set<string>();
-    const candidates = resolved
-      .map((r) => r.card)
-      .filter((c) => c.canBeCommander && !seen.has(c.oracleId) && seen.add(c.oracleId))
-      .map((c) => ({ oracleId: c.oracleId, name: c.name, colorIdentity: c.colorIdentity }));
+    const unique = resolved.map((r) => r.card).filter((c) => !seen.has(c.oracleId) && seen.add(c.oracleId));
+    const candidates = unique
+      .filter((c) => c.canBeCommander)
+      .map((c) => ({
+        oracleId: c.oracleId,
+        name: c.name,
+        colorIdentity: c.colorIdentity,
+        partners: unique.filter((b) => goesWith(c, b)).map((b) => ({ oracleId: b.oracleId, name: b.name })),
+      }));
     return { ok: false, reason: "no-commander", candidates, unmatched };
   }
   const deck = await createDeck(db, {

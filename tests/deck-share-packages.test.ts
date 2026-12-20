@@ -45,13 +45,15 @@ const SWORDS = fake("Swords", "Instant", "W");
 const BEAST = fake("Beast", "Instant", "G");
 const RING = fake("Ring", "Artifact");
 const ELF = fake("Elf", "Creature — Elf", "W");
+const BLOOD = fake("Exquisite Blood", "Enchantment", "W");
+const BOND = fake("Sanguine Bond", "Enchantment", "W");
 
 let db: Db;
 let cleanup: () => void;
 let deckId: number;
 beforeEach(async () => {
   ({ db, cleanup } = await tempDb());
-  await storeScryfallCards(db, [LEADER, SWORDS, BEAST, RING, ELF]);
+  await storeScryfallCards(db, [LEADER, SWORDS, BEAST, RING, ELF, BLOOD, BOND]);
   deckId = (await createDeck(db, { commanderOracleId: LEADER.oracle_id!, name: "Test deck", status: "idea" })).id;
   await addDeckCard(db, deckId, RING.oracle_id!);
   await addDeckCard(db, deckId, ELF.oracle_id!);
@@ -84,6 +86,14 @@ describe("read-only deck link", () => {
     await setDeckShared(db, deckId, false);
     expect(await sharedPreview(db, token)).toBeUndefined();
     expect(await sharedPreview(db, "../../etc")).toBeUndefined();
+  });
+
+  it("says when its cards put it above the bracket it was built for", async () => {
+    const token = (await setDeckShared(db, deckId, true))!;
+    expect(await sharedDeck(db, token)).toMatchObject({ bracket: 3, estimate: 2 });
+    await addDeckCard(db, deckId, BLOOD.oracle_id!);
+    await addDeckCard(db, deckId, BOND.oracle_id!);
+    expect(await sharedDeck(db, token)).toMatchObject({ bracket: 3, estimate: 4 });
   });
 });
 

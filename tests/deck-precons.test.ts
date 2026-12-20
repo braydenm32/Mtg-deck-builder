@@ -91,4 +91,18 @@ describe("swaps from your collection", () => {
       ["Great Ramp", "Weak Ramp", "ramp"],
     ]);
   });
+
+  it("leaves out a card that would finish a two-card combo with the deck or its commander below Bracket 4", () => {
+    const pool = [
+      cand("Weak Beater", { edhrecRank: 90000 }),
+      cand("Other Weak", { edhrecRank: 90000 }),
+      cand("Exquisite Blood", { available: 1, owned: 1, edhrec: { synergy: 0.6, inclusion: 0.5 } }),
+      cand("Walking Ballista", { available: 1, owned: 1, edhrec: { synergy: 0.5, inclusion: 0.5 } }),
+    ];
+    const rows = ["Weak Beater", "Other Weak", "Sanguine Bond"].map((n, i) => ({ id: i + 1, oracleId: `o-${n}`, name: n }));
+    const pairs = [["Exquisite Blood", "Sanguine Bond"], ["Heliod, Sun-Crowned", "Walking Ballista"]];
+    const base = { hasEdhrec: true, gameChangers: 0, avoidCombos: pairs, commanders: ["Heliod, Sun-Crowned"] };
+    expect(pickSwaps(rows, pool, { ...base, bracket: 3 }).map((s) => s.in.name)).toEqual([]);
+    expect(pickSwaps(rows, pool, { ...base, bracket: 4 }).map((s) => s.in.name)).toEqual(["Exquisite Blood", "Walking Ballista"]);
+  });
 });

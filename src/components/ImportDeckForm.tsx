@@ -6,7 +6,7 @@ import { parseDecklist } from "@/lib/deck/decklist";
 import { ColorPips } from "./ui";
 import { CheckIcon, Chip, fmt, plural, PRIMARY, SECONDARY } from "./decks/bits";
 
-type Candidate = { oracleId: string; name: string; colorIdentity: string };
+type Candidate = { oracleId: string; name: string; colorIdentity: string; partners?: { oracleId: string; name: string }[] };
 type Done = { id: number; cards: number; unmatched: string[] };
 
 /** The pasted list survives a reload or a trip to another page in this tab, until it's imported. */
@@ -23,6 +23,8 @@ export function ImportDeckForm() {
   const [name, setName] = useState("");
   const [candidates, setCandidates] = useState<Candidate[]>();
   const [commander, setCommander] = useState<string>();
+  /** A second commander from the list (Partner, a Background…), when the one picked allows it. */
+  const [partner, setPartner] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<Done>();
@@ -63,7 +65,7 @@ export function ImportDeckForm() {
     const res = await fetch("/api/decks/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, name: name.trim() || undefined, commanderOracleId: commander }),
+      body: JSON.stringify({ text, name: name.trim() || undefined, commanderOracleId: commander, partnerOracleId: partner }),
     }).catch(() => undefined);
     setBusy(false);
     if (!res) return setError("Couldn’t reach the app. Your list is still here. Try again.");
@@ -205,13 +207,43 @@ export function ImportDeckForm() {
           <legend className="px-1 text-sm font-medium">The list doesn’t say which card is the commander. Pick one:</legend>
           {candidates.map((c) => (
             <label key={c.oracleId} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 text-sm has-[:checked]:border-accent">
-              <input type="radio" name="commander" className="h-5 w-5 shrink-0 accent-[var(--accent)]" checked={commander === c.oracleId} onChange={() => setCommander(c.oracleId)} />
+              <input
+                type="radio"
+                name="commander"
+                className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+                checked={commander === c.oracleId}
+                onChange={() => {
+                  setCommander(c.oracleId);
+                  setPartner(undefined);
+                }}
+              />
               <span className="min-w-0 flex-1">{c.name}</span>
               <ColorPips identity={c.colorIdentity} />
             </label>
           ))}
         </fieldset>
       )}
+      {(() => {
+        const partners = candidates?.find((c) => c.oracleId === commander)?.partners ?? [];
+        if (!partners.length) return null;
+        return (
+          <fieldset className="space-y-2 rounded-2xl border border-line bg-panel p-4">
+            <legend className="px-1 text-sm font-medium">A second commander from the list?</legend>
+            {[{ oracleId: "", name: "No, just the one" }, ...partners].map((p) => (
+              <label key={p.oracleId || "none"} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 text-sm has-[:checked]:border-accent">
+                <input
+                  type="radio"
+                  name="partner"
+                  className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+                  checked={(partner ?? "") === p.oracleId}
+                  onChange={() => setPartner(p.oracleId || undefined)}
+                />
+                <span className="min-w-0 flex-1">{p.name}</span>
+              </label>
+            ))}
+          </fieldset>
+        );
+      })()}
 
       <button
         type="button"

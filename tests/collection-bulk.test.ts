@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { collectionItems, deckCards, decks } from "@/db/schema";
 import { applyBulk, previewBulk, renamePlace, undoBulk } from "@/lib/collection/bulk";
@@ -51,6 +52,21 @@ describe("bulk changes", () => {
     expect(await undoBulk(db)).toBe(true);
     expect(await snapshot()).toEqual(before);
     expect(await undoBulk(db)).toBe(false);
+  });
+
+  it("puts a tag on many stacks and takes it off, leaving their other tags, with Undo", async () => {
+    const rows = await all();
+    await db.update(collectionItems).set({ tags: ["cube", "Trade"] }).where(eq(collectionItems.id, rows[0].id));
+    const tags = async () => (await all()).map((r) => r.tags);
+    const before = await tags();
+    // The first stack already has it (any case), so only the others change.
+    expect(await applyBulk(db, rows.map((r) => r.id), { kind: "tag", tag: " trade ", on: true })).toMatchObject({ stacks: 3, copies: 5 });
+    expect(await tags()).toEqual([["cube", "Trade"], ["trade"], ["trade"], ["trade"]]);
+    expect(await undoBulk(db)).toBe(true);
+    expect(await tags()).toEqual(before);
+    expect(await applyBulk(db, rows.map((r) => r.id), { kind: "tag", tag: "TRADE", on: false })).toMatchObject({ stacks: 1, copies: 2 });
+    expect(await tags()).toEqual([["cube"], null, null, null]);
+    expect(await applyBulk(db, [rows[1].id], { kind: "tag", tag: "nope", on: false })).toMatchObject({ stacks: 0 });
   });
 
   it("undoes a merge, giving decks their old stack back", async () => {

@@ -4,17 +4,18 @@ import type { Db } from "@/db/client";
 import { collectionItems, deckCards, meta } from "@/db/schema";
 import { normCondition } from "@/lib/cards/identity";
 import { redeal } from "./deck-claims";
-import { PLACE_MAX_LENGTH } from "./limits";
+import { PLACE_MAX_LENGTH, TAG_MAX_LENGTH, TAGS_PER_STACK } from "./limits";
+import { cleanTags } from "./service";
 
 /**
  * Change many stacks at once: move them to a box or binder, set their condition, mark them as
- * proxies (or not), or remove them. Whole stacks change, so a deck holding copies of a stack keeps
+ * proxies (or not), put a tag on them or take it off, or remove them. Whole stacks change, so a deck holding copies of a stack keeps
  * them: where a changed stack becomes identical to one you already have, the two merge and the deck
  * follows the copies. Everything is written in one batch (one round trip to a hosted database), and
  * the stacks as they were are kept so the last change can be undone.
  */
 export type StackPatch = { location?: string; condition?: string; proxy?: boolean };
-export type BulkAction = { kind: "update"; patch: StackPatch } | { kind: "remove" };
+export type BulkAction = { kind: "update"; patch: StackPatch } | { kind: "remove" } | { kind: "tag"; tag: string; on: boolean };
 
 export type BulkResult = {
   /** Stacks changed or removed. */
@@ -93,6 +94,29 @@ export async function applyBulk(db: Db, ids: number[], action: BulkAction, now =
       links.map((l) => l.deckId),
     );
     return { stacks: rows.length, copies, merged: 0, inDecks };
+  }
+
+  if (action.kind === "tag") {
+    // Tags aren't part of what makes stacks alike, so nothing merges: stacks with the same tags after
+    // the change are written together. A stack already at the most tags keeps its own.
+    const tag = action.tag.trim().slice(0, TAG_MAX_LENGTH);
+    const same = (t: string) => t.toLowerCase() === tag.toLowerCase();
+    const byTags = new Map<string, number[]>();
+    const changed: Item[] = [];
+    for (const r of rows) {
+      const cur = r.tags ?? [];
+      const has = cur.some(same);
+      if (has === action.on || (action.on && cur.length >= TAGS_PER_STACK)) continue;
+      const next = cleanTags(action.on ? [...cur, tag] : cur.filter((t) => !same(t)));
+      const k = JSON.stringify(next);
+      byTags.set(k, [...(byTags.get(k) ?? []), r.id]);
+      changed.push(r);
+    }
+    if (!changed.length) return { stacks: 0, copies: 0, merged: 0, inDecks: 0 };
+    for (const [k, ids] of byTags) for (const c of chunks(ids)) statements.push(db.update(collectionItems).set({ tags: JSON.parse(k) as string[] | null }).where(inArray(collectionItems.id, c)));
+    statements.push(saveUndo(db, { at: now.toISOString(), ids: changed.map((r) => r.id), rows: changed, links: [] }));
+    await runBatch(db, statements);
+    return { stacks: changed.length, copies: changed.reduce((n, r) => n + r.quantity, 0), merged: 0, inDecks: 0 };
   }
 
   const patch = cleanPatch(action.patch);

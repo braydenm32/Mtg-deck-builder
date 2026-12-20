@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { MoveSheet } from "@/components/MoveSheet";
 import { DeckToast, showDeckToast } from "@/components/deck/DeckRowActions";
 import { Sheet } from "@/components/deck/Sheet";
+import { TAG_MAX_LENGTH } from "@/lib/collection/limits";
 import type { Place } from "@/lib/collection/locations";
 import { tickRange } from "./bulk-range";
 
-type Action = { kind: "update"; patch: { location?: string; condition?: string; proxy?: boolean } } | { kind: "remove" };
+type Action = { kind: "update"; patch: { location?: string; condition?: string; proxy?: boolean } } | { kind: "remove" } | { kind: "tag"; tag: string; on: boolean };
 type Result = { stacks: number; copies: number; merged: number; inDecks: number };
-type Open = "move" | "condition" | "proxy" | "remove" | null;
+type Open = "move" | "condition" | "proxy" | "tag" | "remove" | null;
 
 const CONDITIONS = [
   { value: "M", label: "Mint" },
@@ -22,12 +23,14 @@ const CONDITIONS = [
 ];
 
 const cards = (n: number) => `${n.toLocaleString("en-AU")} ${n === 1 ? "card" : "cards"}`;
+/** What a change touched is counted in copies (three cards selected can be four copies). */
+const copies = (n: number) => `${n.toLocaleString("en-AU")} ${n === 1 ? "copy" : "copies"}`;
 const undoBulk = () => fetch("/api/collection/bulk/undo", { method: "POST" });
 
 /**
  * "Select" on the Collection page: tap cards to tick them (or "Select all" for everything the view
  * matches), then move them to a box or binder, set their condition, mark them as proxies, or remove
- * them. An action covers every copy of the ticked cards that the current view shows, so with a box
+ * them, or put a tag on them or take one off. An action covers every copy of the ticked cards that the current view shows, so with a box
  * or binder filter on, only the copies in that place change. Each change comes with Undo.
  *
  * The list itself is the server-rendered CollectionList (children): each row is an <li data-oracle>,
@@ -59,6 +62,7 @@ export function BulkSelect({
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Result>();
+  const [tag, setTag] = useState("");
   /** "Tick to here" is on: the next tap ticks every card from the last one tapped. */
   const [toHere, setToHere] = useState(false);
   /** The card tapped last, where a range starts. */
@@ -222,6 +226,9 @@ export function BulkSelect({
           <button type="button" className={btn} disabled={!count} onClick={() => setOpen("proxy")}>
             Proxy
           </button>
+          <button type="button" className={btn} disabled={!count} onClick={() => setOpen("tag")}>
+            Tag
+          </button>
           <button type="button" className={`${btn} text-danger`} disabled={!count} onClick={askRemove}>
             Remove
           </button>
@@ -235,7 +242,7 @@ export function BulkSelect({
           places={places}
           current={current}
           onPick={async (to) =>
-            run({ kind: "update", patch: { location: to } }, (r) => `Moved ${cards(r.copies)} to ${to}${r.merged ? `, joining ${r.merged} matching ${r.merged === 1 ? "stack" : "stacks"}` : ""}`)
+            run({ kind: "update", patch: { location: to } }, (r) => `Moved ${copies(r.copies)} to ${to}${r.merged ? ", with the matching copies already there" : ""}`)
           }
           onClose={() => setOpen(null)}
         />
@@ -249,7 +256,7 @@ export function BulkSelect({
                   type="button"
                   className="sheet-link justify-between disabled:opacity-50"
                   disabled={busy}
-                  onClick={() => run({ kind: "update", patch: { condition: c.value } }, (r) => `${cards(r.copies)} set to ${c.label}`)}
+                  onClick={() => run({ kind: "update", patch: { condition: c.value } }, (r) => `${copies(r.copies)} set to ${c.label}`)}
                 >
                   {c.label}
                   <span className="text-[13px] text-muted">{c.value}</span>
@@ -263,16 +270,55 @@ export function BulkSelect({
         <Sheet title={`${cards(count)}: real or proxy?`} sub="Proxies count as owned but are never valued, and decks use a real copy first." onClose={() => setOpen(null)}>
           <ul className="pb-1">
             <li>
-              <button type="button" className="sheet-link disabled:opacity-50" disabled={busy} onClick={() => run({ kind: "update", patch: { proxy: true } }, (r) => `Marked ${cards(r.copies)} as proxies`)}>
+              <button type="button" className="sheet-link disabled:opacity-50" disabled={busy} onClick={() => run({ kind: "update", patch: { proxy: true } }, (r) => `Marked ${copies(r.copies)} as proxies`)}>
                 Mark as proxies
               </button>
             </li>
             <li>
-              <button type="button" className="sheet-link disabled:opacity-50" disabled={busy} onClick={() => run({ kind: "update", patch: { proxy: false } }, (r) => `Marked ${cards(r.copies)} as real cards`)}>
+              <button type="button" className="sheet-link disabled:opacity-50" disabled={busy} onClick={() => run({ kind: "update", patch: { proxy: false } }, (r) => `Marked ${copies(r.copies)} as real cards`)}>
                 Mark as real cards
               </button>
             </li>
           </ul>
+        </Sheet>
+      )}
+      {open === "tag" && (
+        <Sheet title={`Tag ${cards(count)}`} sub={`Your own label on every copy of them${scope}, like “cube” or “lent to Sam”. Search finds them with tag:cube.`} onClose={() => setOpen(null)}>
+          <form
+            className="space-y-3 px-3 pb-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const t = tag.trim();
+              if (t) void run({ kind: "tag", tag: t, on: true }, (r) => `Tagged ${copies(r.copies)} “${t}”`);
+            }}
+          >
+            <input
+              autoFocus
+              className="h-12 w-full rounded-md border border-line bg-panel px-3 text-base md:h-11 md:text-sm"
+              value={tag}
+              onChange={(e) => setTag(e.target.value)}
+              maxLength={TAG_MAX_LENGTH}
+              placeholder="cube"
+              aria-label="Tag"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg disabled:opacity-50" disabled={busy || !tag.trim()}>
+                Add the tag
+              </button>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-medium hover:bg-background disabled:opacity-50"
+                disabled={busy || !tag.trim()}
+                onClick={() => {
+                  const t = tag.trim();
+                  void run({ kind: "tag", tag: t, on: false }, (r) => `Took “${t}” off ${copies(r.copies)}`);
+                }}
+              >
+                Take it off
+              </button>
+            </div>
+            <p className="text-[13px] text-muted">The tag “trade” puts them on your for-trade list.</p>
+          </form>
         </Sheet>
       )}
       {open === "remove" && (
@@ -280,15 +326,15 @@ export function BulkSelect({
           <div className="space-y-3 px-3 pb-2 text-sm">
             <p className="text-muted">
               {preview
-                ? `That’s ${cards(preview.copies)} in ${preview.stacks} ${preview.stacks === 1 ? "stack" : "stacks"}${scope}.${
-                    preview.inDecks ? ` ${cards(preview.inDecks)} of them ${preview.inDecks === 1 ? "is" : "are"} in decks, which will show ${preview.inDecks === 1 ? "it" : "them"} as missing.` : ""
+                ? `That’s ${copies(preview.copies)}${scope}.${
+                    preview.inDecks ? ` ${copies(preview.inDecks)} of them ${preview.inDecks === 1 ? "is" : "are"} in decks, which will show ${preview.inDecks === 1 ? "it" : "them"} as missing.` : ""
                   } You can undo this straight after.`
                 : "Counting…"}
             </p>
             <button
               type="button"
               disabled={busy || !preview}
-              onClick={() => run({ kind: "remove" }, (r) => `Removed ${cards(r.copies)}`)}
+              onClick={() => run({ kind: "remove" }, (r) => `Removed ${copies(r.copies)}`)}
               className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-danger px-4 font-semibold text-white disabled:opacity-50"
             >
               {busy ? "Removing…" : "Remove"}

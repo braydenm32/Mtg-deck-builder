@@ -161,6 +161,25 @@ describe("the collection outbox's send loop", () => {
     expect(calls.at(-1)?.body?.seen).toBe("u0");
   });
 
+  it("counts a move that joined another stack as this device's own change to that stack", async () => {
+    // Offline: move stack 1's copies into a box where stack 2 already is (page shows 2 at v0), then tag stack 2.
+    answers = offline;
+    await queue({ label: "Move", url: "/api/collection/items/1", method: "PATCH", body: { location: "Box 2" } });
+    await queue({ label: "Tag", url: "/api/collection/items/2", method: "PATCH", body: { tags: ["cube"], seen: "v0" } });
+    answers = (url) => (url.endsWith("/1") ? json(200, { id: 2, quantity: 3, updatedAt: "v1", from: null, joined: "v0" }) : json(200, { id: 2, updatedAt: "v2" }));
+    calls.length = 0;
+    expect(await outbox.flushCollectionOutbox()).toBe(2);
+    expect(calls.map((c) => c.body?.seen)).toEqual([undefined, "v1"]);
+    // A move into an empty place (no `joined`) leaves other stacks alone.
+    answers = offline;
+    await queue({ label: "Move", url: "/api/collection/items/3", method: "PATCH", body: { location: "Box 9" } });
+    await queue({ label: "Tag", url: "/api/collection/items/4", method: "PATCH", body: { tags: ["x"], seen: "w0" } });
+    answers = (url) => (url.endsWith("/3") ? json(200, { id: 3, updatedAt: "w1", from: null }) : json(200, { id: 4, updatedAt: "w2" }));
+    calls.length = 0;
+    await outbox.flushCollectionOutbox();
+    expect(calls.map((c) => c.body?.seen)).toEqual([undefined, "w0"]);
+  });
+
   it("waits behind a write already queued, so it can't overtake it", async () => {
     answers = offline;
     await queue(count(1, 3));

@@ -8,12 +8,13 @@ export const runtime = "nodejs";
 const schema = z.object({
   text: z.string().min(1).max(200_000),
   commanderOracleId: z.string().min(1).optional(),
+  partnerOracleId: z.string().min(1).optional(),
   name: z.string().max(120).optional(),
   status: z.enum(["idea", "building", "built", "retired"]).optional(),
 });
 
 /**
- * POST /api/decks/import { text, commanderOracleId?, name?, status? }
+ * POST /api/decks/import { text, commanderOracleId?, partnerOracleId?, name?, status? }
  * 201 { id, unmatched, cards } | 200 { reason: "no-commander", candidates, unmatched } | 400
  */
 export async function POST(req: Request) {

@@ -454,6 +454,26 @@ describe("deck store", () => {
     expect(ok.ok).toBe(true);
   });
 
+  it("offers the list's partner for a commander that has Partner, and imports the pair", async () => {
+    const a = fake("Partner One", { type: "Legendary Creature — Human", text: "Partner (You can have two commanders if both have partner.)", ci: "B" });
+    const b = fake("Partner Two", { type: "Legendary Creature — Elf", text: "Partner (You can have two commanders if both have partner.)", ci: "R" });
+    await storeScryfallCards(db, [a, b]);
+    const list = "1 Partner One\n1 Partner Two\n1 Goblin Boss\n1 Grim Altar";
+    const r = await importDecklist(db, list);
+    if (r.ok || r.reason !== "no-commander") throw new Error("expected a commander question");
+    expect(r.candidates.find((c) => c.name === "Partner One")?.partners.map((p) => p.name)).toEqual(["Partner Two"]);
+    expect(r.candidates.find((c) => c.name === "Goblin Boss")?.partners).toEqual([]);
+    const ok = await importDecklist(db, list, { commanderOracleId: a.oracle_id!, partnerOracleId: b.oracle_id! });
+    if (!ok.ok) throw new Error("expected an import");
+    const v = (await getDeck(db, ok.deck.id))!;
+    expect(v.commanders.map((c) => c.name)).toEqual(["Partner One", "Partner Two"]);
+    expect(v.cards.some((c) => c.name === "Partner Two")).toBe(false);
+    // A pair the rules don't allow is just the one commander.
+    const one = await importDecklist(db, list, { commanderOracleId: id("Goblin Boss"), partnerOracleId: a.oracle_id! });
+    if (!one.ok) throw new Error("expected an import");
+    expect((await getDeck(db, one.deck.id))!.commanders.map((c) => c.name)).toEqual(["Goblin Boss"]);
+  });
+
   it("copies a deck as an Idea with the same list, holding none of your copies", async () => {
     const deck = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), status: "building" });
     await updateDeck(db, deck.id, { notes: "Try more removal" });

@@ -53,6 +53,7 @@ export default async function SharedDeckPage({ params }: { params: Promise<{ tok
             <ColorPips identity={d.colorIdentity} />
             <span>{d.count} cards</span>
             {bracket && <span>Built for Bracket {d.bracket} ({bracket.name})</span>}
+            {d.estimate > d.bracket && <span>Estimated Bracket {d.estimate} from its cards</span>}
           </p>
         </div>
       </header>
