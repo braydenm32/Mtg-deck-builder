@@ -129,9 +129,14 @@ function where(f: CollectionFilters): SQL {
   if (f.nohome) parts.push(sql`ci.location = '' AND NOT ci.proxy`);
   // An import marks every stack it makes or adds to with its batch (src/lib/collection/service.ts).
   if (f.batch) parts.push(sql`ci.batch_id = ${f.batch}`);
-  // A scan session: the scanner's stacks written since it began (a scan that adds to a stack you
-  // already had moves that stack's updated_at too, so it counts; so does a change made since).
-  if (f.scanned) parts.push(sql`ci.source = 'scanner' AND ci.updated_at >= ${f.scanned}`);
+  // A scan session: the scanner's stacks written since it began that a copy of was added to since
+  // (a scan that adds to a stack you already had counts; one only moved, tagged or counted doesn't).
+  // The activity log has the adds (a scanner add's detail is "Scanner", sourceLabel in service.ts),
+  // read by its time index: a session's few rows.
+  if (f.scanned)
+    parts.push(
+      sql`ci.source = 'scanner' AND ci.updated_at >= ${f.scanned} AND EXISTS (SELECT 1 FROM collection_events e WHERE e.at >= ${f.scanned} AND e.kind = 'add' AND e.detail = 'Scanner' AND e.printing_id = ci.printing_id)`,
+    );
   return sql.join(parts, sql` AND `);
 }
 
