@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { COLLECTION_EXPORT_FORMATS, COLLECTION_EXPORT_LABELS } from "@/lib/collection/export-formats";
 
 type Counts = { stacks: number; copies: number; decks: number; deckCards: number; imports: number };
-type Check = { file: Blob; name: string; backup: Counts; current: Counts; exportedAt: string };
+/** `complete`: the file has deck history and vibes (backups from before 20 Dec 2026 don't). */
+type Check = { file: Blob; name: string; backup: Counts; current: Counts; exportedAt: string; complete: boolean };
 
 const n = (v: number, one: string, many: string) => `${v.toLocaleString("en-AU")} ${v === 1 ? one : many}`;
 const summary = (c: Counts) => `${n(c.copies, "card", "cards")} and ${n(c.decks, "deck", "decks")}`;
@@ -20,15 +21,17 @@ async function gzipped(file: File): Promise<Blob> {
 /**
  * Settings › Your data: export the collection for another app, download a backup of everything,
  * or restore one. Restoring replaces what's here, so it shows both sides first and offers a backup
- * of the current data before anything changes.
+ * of the current data before anything changes. `lastBackup`: when the last one was made ("3 days
+ * ago"), or null when there's never been one.
  */
-export function YourData() {
+export function YourData({ lastBackup }: { lastBackup?: string | null }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [check, setCheck] = useState<Check>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string>();
   const [savedFirst, setSavedFirst] = useState(false);
+  const [last, setLast] = useState(lastBackup);
 
   async function choose(file: File | undefined) {
     if (!file) return;
@@ -44,7 +47,7 @@ export function YourData() {
         setStatus(json.error ?? "That file couldn’t be read.");
         return;
       }
-      setCheck({ file: body, name: file.name, backup: json.backup, current: json.current, exportedAt: json.exportedAt });
+      setCheck({ file: body, name: file.name, backup: json.backup, current: json.current, exportedAt: json.exportedAt, complete: json.complete !== false });
       setStatus(undefined);
     } catch {
       setStatus("That didn’t work. Check your connection and try again.");
@@ -87,10 +90,11 @@ export function YourData() {
           Your data
         </h2>
         <p className="px-4 pb-1 pt-1 text-[13px] text-muted">This app is the only copy of your collection and decks, so keep a backup somewhere safe.</p>
-        <a href="/api/backup" download className={row}>
+        {last !== undefined && <p className="px-4 pb-1 text-[13px] text-muted">{last ? `Last backup: ${last}.` : "No backup yet."}</p>}
+        <a href="/api/backup" download onClick={() => setLast("today")} className={row}>
           <span className="min-w-0">
             <span className="block font-medium">Download a backup</span>
-            <span className="block text-[13px] text-muted">Your collection, decks, import history and settings, in one file.</span>
+            <span className="block text-[13px] text-muted">Your collection, decks and their history, games, vibes and settings, in one file.</span>
           </span>
           <span aria-hidden className="text-muted">↓</span>
         </a>
@@ -133,12 +137,19 @@ export function YourData() {
               {summary(check.backup)}, saved {new Date(check.exportedAt).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })}
             </dd>
           </dl>
-          <p className="text-sm text-muted">Your collection, decks, import history and settings become the backup&rsquo;s. Card data and prices stay as they are.</p>
+          <p className="text-sm text-muted">
+            Everything here is replaced by the backup: your collection, decks with their history and games, want list, packages, price alerts, saved vibes, value chart, import
+            history and settings. It can&rsquo;t be undone, so save a copy of what&rsquo;s here first. Card data and prices stay as they are.
+            {!check.complete && " This backup is from before deck history and vibes were in backups, so the ones here are kept."}
+          </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <a
               href="/api/backup"
               download
-              onClick={() => setSavedFirst(true)}
+              onClick={() => {
+                setSavedFirst(true);
+                setLast("today");
+              }}
               className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line px-4 text-sm"
             >
               {savedFirst ? "Saved a copy of what’s here ✓" : "First, save a copy of what’s here"}

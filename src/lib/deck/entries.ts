@@ -1,4 +1,4 @@
-import type { DeckRow, LoadedDeck } from "@/app/decks/[id]/data";
+import type { DeckRow, LoadedDeck } from "@/lib/deck/loaded";
 import type { DeckCardInput, DeckEntry } from "./types";
 
 /**

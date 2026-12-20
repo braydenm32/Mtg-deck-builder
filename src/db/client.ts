@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/libsql/web";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import fs from "node:fs";
 import path from "node:path";
+import { envDatabaseToken, envDatabaseUrl, isPreview, PREVIEW_WITHOUT_DATABASE } from "./env";
 import * as schema from "./schema";
 
 export type Db = LibSQLDatabase<typeof schema> & { $client: Client };
@@ -13,11 +14,13 @@ const MIGRATIONS = path.join(process.cwd(), "drizzle");
 
 /**
  * Database location: DATABASE_URL (e.g. "file:./data/mtg.db" or a libsql:// URL), or the
- * TURSO_DATABASE_URL that Vercel's Turso integration sets; default ./data/mtg.db.
+ * TURSO_DATABASE_URL that Vercel's Turso integration sets; default ./data/mtg.db. A Vercel preview
+ * uses PREVIEW_DATABASE_URL only, never the live database (src/db/env.ts).
  */
 export function databaseUrl(): string {
-  const url = process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL;
+  const url = envDatabaseUrl();
   if (url) return url;
+  if (isPreview()) throw new Error(PREVIEW_WITHOUT_DATABASE);
   if (process.env.VERCEL) {
     // Vercel has no disk to keep a database file on; without a hosted database nothing can be saved.
     throw new Error(
@@ -37,9 +40,7 @@ export function isRemote(db: Db): boolean {
   return db.$client.protocol !== "file";
 }
 
-function authToken(): string | undefined {
-  return process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN || undefined;
-}
+const authToken = envDatabaseToken;
 
 /**
  * Dev only: DB_LATENCY_MS=8 adds that delay to every round trip, so a local copy behaves like the

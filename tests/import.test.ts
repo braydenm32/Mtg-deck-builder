@@ -121,7 +121,7 @@ describe("re-importing (update) and undo", () => {
     await addPrinting(db, { scryfallId: "607c1793-8e5a-4ebf-87c6-7f9c99bbd29a" }, { source: "scanner" });
     const s = await importCollection(db, { text: v2, mode: "update", online: false });
     expect(await canUndo(db, s.batchId)).toBe(true);
-    expect(await undoImport(db, s.batchId)).toBe(true);
+    expect(await undoImport(db, s.batchId)).toBeTruthy();
     const rows = await db.select().from(collectionItems);
     expect(rows.filter((r) => r.source !== "scanner").map((r) => [r.id, r.quantity])).toEqual(snapshot);
     expect(rows.filter((r) => r.source === "scanner")).toHaveLength(1);
@@ -214,22 +214,24 @@ describe("the recommended import choice", () => {
 });
 
 describe("reading imports without their undo copy", () => {
-  it("lists and opens imports without loading the snapshot, which only Undo reads", async () => {
+  it("lists and opens imports without loading the undo record, which only Undo reads", async () => {
     const { canUndo, recentBatches, undoImport } = await import("@/lib/collection/import");
     const v1 = "Name,Edition,Collector Number,Count\nSol Ring,c21,263,2\n";
     await importCollection(db, { text: v1, online: false });
     const s = await importCollection(db, { text: "Name,Edition,Collector Number,Count\nSol Ring,c21,263,3\n", mode: "update", online: false });
 
     const [latest] = await recentBatches(db, 1);
-    expect(latest).toMatchObject({ id: s.batchId, hasSnapshot: true });
+    // New imports keep what they changed, not a copy of every card from the app.
+    expect(latest).toMatchObject({ id: s.batchId, hasSnapshot: false, hasChanges: true });
     expect(latest).not.toHaveProperty("snapshot");
+    expect(latest).not.toHaveProperty("changes");
     expect(latest).not.toHaveProperty("result");
     const b = (await getBatch(db, s.batchId))!;
     expect(b.batch).not.toHaveProperty("snapshot");
     expect(b.result?.diff).toMatchObject({ changed: 1 });
 
     expect(await canUndo(db, s.batchId)).toBe(true);
-    expect(await undoImport(db, s.batchId)).toBe(true);
+    expect(await undoImport(db, s.batchId)).toBeTruthy();
     expect((await db.select().from(collectionItems))[0].quantity).toBe(2);
   });
 });

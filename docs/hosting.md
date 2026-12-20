@@ -13,8 +13,12 @@ Both free plans are enough for one person. Turso's free plan allows 500 million 
 ## Set it up (about 10 minutes)
 
 1. **Import the repository.** Go to [vercel.com/new](https://vercel.com/new) and choose **Continue with GitHub**. Find **mtg-deck-builder** in the list and press **Import**. (If it isn't listed, choose *Adjust GitHub App Permissions* and give Vercel access to that repository.)
-2. **Choose your password.** On the next screen, open **Environment Variables**. For *Key* type `APP_PASSWORD`, for *Value* type the password you want, and press **Add**. Then press **Deploy**. When it finishes, opening the site says it needs a database. That's the next step.
-3. **Add the database.** In your new Vercel project, open the **Storage** tab and press **Create Database**. Pick **Turso**, accept its terms and the **Free** plan, choose the **Tokyo** region (closest to Australia, and where the app runs), and create it. When Vercel asks which projects to connect it to, keep this project and all environments ticked.
+2. **Choose your password.** On the next screen, open **Environment Variables**. For *Key* type `APP_PASSWORD`, for *Value* type the password you want, and press **Add**. Add two more the same way, each with its own long random text as the value (your password manager's "generate password", 30 or more characters, is ideal; you never have to type them):
+   - `AUTH_SECRET`: mixed into the sign-in, so it doesn't rest on the password alone.
+   - `CRON_SECRET`: lets only Vercel's nightly jobs (and the [nightly backup](#nightly-backup)) call the app's scheduled tasks.
+
+   Then press **Deploy**. When it finishes, opening the site says it needs a database. That's the next step.
+3. **Add the database.** In your new Vercel project, open the **Storage** tab and press **Create Database**. Pick **Turso**, accept its terms and the **Free** plan, choose the **Tokyo** region (closest to Australia, and where the app runs), and create it. When Vercel asks which projects and environments to connect it to, keep this project and **Production** (and Development) ticked, but **untick Preview**: previews are pull requests that aren't merged yet, and they must never touch your real collection (a preview without its own database just says so).
 4. **Redeploy** so the app sees the database: open **Deployments**, press **⋯** on the top one, then **Redeploy**.
 5. **Open the app.** Press **Visit** (or open the address shown on the project page), enter your password, and the first visit downloads Scryfall's card data by itself (a minute or two). Then import your Mythic Tools CSV as usual.
 
@@ -29,10 +33,12 @@ Each device asks for the password once, then stays unlocked for a year. An app i
 ## Good to know
 
 - **Updates go live by themselves.** Every merge into `main` deploys in a minute or two.
-- **Card data refreshes itself.** Every night (23:00 UTC, about 9–10am in eastern Australia, an hour after Scryfall publishes, then again at 01:00 and 03:00 so a download that takes more than one run finishes the same day) Vercel's scheduler calls `/api/cron/cards`, which reads Scryfall's set list and downloads the cards when a new set shows up (its first previews), on a set's release day, or when the data is a week old. The same call checks the Commander banned list and Game Changers (a few small Scryfall requests, `src/lib/cards/format-lists.ts`) once a day and writes only the cards whose status changed, so a Wizards announcement shows up the next morning instead of with the weekly download. Quiet days cost a few small requests and no database writes. Opening Today still refreshes week-old data too, and has an *Update card data* button if it's ever more than two weeks old. `CRON_SECRET` (see [notifications](notifications.md)) locks this call to the scheduler too.
+- **Card data refreshes itself.** Every night (23:00 UTC, about 9–10am in eastern Australia, an hour after Scryfall publishes, then again at 01:00 and 03:00 so a download that takes more than one run finishes the same day) Vercel's scheduler calls `/api/cron/cards`, which reads Scryfall's set list and downloads the cards when a new set shows up (its first previews), on a set's release day, or when the data is a week old. The same call checks the Commander banned list and Game Changers (a few small Scryfall requests, `src/lib/cards/format-lists.ts`) once a day and writes only the cards whose status changed, so a Wizards announcement shows up the next morning instead of with the weekly download. Quiet days cost a few small requests and no database writes. Opening Today still refreshes week-old data too, and has an *Update card data* button if it's ever more than two weeks old. `CRON_SECRET` (step 2) locks this call to the scheduler; without it, the card and price checks still let Vercel's scheduler in by its name, but the [nightly backup](#nightly-backup) stays off.
 - **New artwork for vibes** is added by a GitHub Action every Saturday ([vibes](vibes.md#upkeep)); its commit deploys like any other.
 - **Changing the password:** Vercel › Settings › Environment Variables › edit `APP_PASSWORD`, then redeploy. Every device has to unlock again with the new one.
 - **Without a password or a database** the site stays locked and says which one is missing, rather than showing your collection to anyone.
+- **Already set up before 20 December 2026?** Check you have `AUTH_SECRET` and `CRON_SECRET` (step 2; add them in Vercel › Settings › Environment Variables, then redeploy), and that the Turso connection isn't ticked for Preview: Vercel › Storage › your database › **Projects** (or Settings › Environment Variables: the `TURSO_*` variables should say *Production*, not *Preview*).
+- **Signing out everywhere:** change `AUTH_SECRET` and redeploy; every device asks for the password again.
 
 ### If Turso isn't in Vercel's Storage list
 
@@ -54,7 +60,9 @@ Anywhere that runs Node 22 works: `npm ci && npm run build && npm start` with `A
 | `APP_PASSWORD` | On any hosted copy | The password. Without it the app is unlocked locally and locked shut on Vercel. |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | On Vercel | Set by Vercel's Turso integration. |
 | `DATABASE_URL`, `DATABASE_AUTH_TOKEN` | Optional | Any libSQL database (`libsql://…`) or file (`file:…`); wins over the Turso pair. |
-| `AUTH_SECRET` | Optional | Extra secret mixed into the session signature; changing it signs every device out. |
+| `AUTH_SECRET` | Recommended | Extra secret mixed into the session signature, so it isn't made from the password alone; changing it signs every device out. Settings › Two-step sign-in reminds you while it's missing. |
+| `CRON_SECRET` | Recommended | The nightly jobs' key. Needed for the [nightly backup](#nightly-backup). |
+| `PREVIEW_DATABASE_URL`, `PREVIEW_DATABASE_AUTH_TOKEN` | Optional | A separate database for Vercel previews. Previews never use the live one; without these they say they have no database. |
 
 ## Two-step sign-in (optional)
 
@@ -63,3 +71,37 @@ Authenticator, 1Password...) and checks a code from it. Then add the key in Verc
 `TOTP_SECRET` and redeploy: unlocking then asks for the password and a six-digit code, and every
 device signs in again once. To turn it off (a lost phone, say), delete `TOTP_SECRET` and redeploy.
 Code: `src/lib/totp.ts`, `src/app/unlock/route.ts`.
+
+## Nightly backup
+
+The app is the only copy of your collection and decks. Settings › Your data › **Download a backup** saves one by hand (it says when you last did, and Today reminds you after two weeks). The nightly backup also makes one by itself every night and keeps it on GitHub for 90 days, locked with a passphrase only you know (the repository is public, so anyone signed in to GitHub could download the file, but without the passphrase it's unreadable). Everything that's yours is in it: cards, boxes, decks with their history and games, want list, packages, price alerts, vibes, the value chart and settings.
+
+**Turn it on (about 5 minutes)**
+
+1. **In Vercel:** make sure `CRON_SECRET` is set (setup step 2). If you add it now: Settings › Environment Variables › add `CRON_SECRET` with a long random text, then **Redeploy** (Deployments › ⋯ › Redeploy). Copy the value somewhere for the next step.
+2. **Choose a backup passphrase** and save it in your password manager. You need it to open a backup, and it can't be recovered. Make it long (several words).
+3. **In GitHub:** open the repository › **Settings** › **Secrets and variables** › **Actions** › **New repository secret**, and add three:
+   - `BACKUP_URL`: your app's address, like `https://mtg-deck-tutor.vercel.app`
+   - `CRON_SECRET`: the same value as in Vercel
+   - `BACKUP_PASSPHRASE`: the passphrase from step 2
+4. **Try it now:** repository › **Actions** › **Nightly backup** › **Run workflow**. After a minute the run has a green tick.
+
+**Check it's running**
+
+- Settings › Your data says *Last backup: today* the morning after (it counts the nightly copy and your own downloads).
+- Repository › **Actions** › **Nightly backup** lists every night's run; a green tick is a saved backup, and each run's page has the file under **Artifacts**. GitHub emails you when a run fails, with the reason at the top of the run's page (most often a `CRON_SECRET` that doesn't match Vercel's).
+- Without the three secrets the run still shows a green tick but only notes "Nightly backup is off".
+- GitHub pauses scheduled runs in a repository that has had no changes for 60 days, and emails you first: press **Enable workflow** on the Nightly backup page.
+
+**Open and restore a backup**
+
+1. Repository › **Actions** › **Nightly backup** › the night you want › **Artifacts** › download it (you have to be signed in to GitHub). It arrives as a `.zip`; open it to get `mtg-deck-tutor-backup-<date>.json.gz.gpg`.
+2. Unlock it with your passphrase:
+   - **Windows:** install [Gpg4win](https://gpg4win.org), open **Kleopatra**, press **Decrypt/Verify**, choose the file and type the passphrase.
+   - **Mac:** install [GPG Suite](https://gpgtools.org), then right-click the file › **Services** › **OpenPGP: Decrypt File** and type the passphrase. (Or in Terminal, with GnuPG installed: `gpg --decrypt --output backup.json.gz mtg-deck-tutor-backup-<date>.json.gz.gpg`.)
+
+   You get `mtg-deck-tutor-backup-<date>.json.gz`. Leave it as it is: don't unzip it.
+3. In the app: Settings › Your data › **Restore from a backup**, choose that file, check what it holds, and press **Replace with the backup**. It replaces everything that's yours with the backup's, so save a copy of what's there first (the button beside it) if any of it is newer.
+
+The file comes from `/api/cron/backup` (`src/app/api/cron/backup/route.ts`), which answers only a caller with `CRON_SECRET`; the job is `.github/workflows/backup.yml`. A backup is about half a megabyte for 8,000 cards.
+

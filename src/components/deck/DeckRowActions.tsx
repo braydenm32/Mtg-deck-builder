@@ -8,6 +8,7 @@ import { rowOverlay, type Acquire, type Board, type RowPatch } from "@/lib/offli
 import { editsWait, queueDeckEdit, undoDeckEdit, useDeckEdits } from "@/lib/offline/outbox";
 import { ROLE_LABELS, ROLES, type Role } from "@/lib/deck/roles";
 import { SECONDARY } from "../decks/bits";
+import { showDeckToast } from "../shell/Toast";
 import { Sheet } from "./Sheet";
 
 /*
@@ -58,19 +59,8 @@ export type RowPicture = {
   twoFaced?: boolean;
 };
 
-const TOAST_EVENT = "deck-toast";
-/** `local`: the undo goes through the outbox, which redraws the page itself once it's sent. */
-type Toast = { message: string; undo?: () => Promise<unknown>; error?: boolean; local?: boolean };
-
-/** The last toast, so a tab drawn afresh (on the device, when an edit has to wait) still shows it. */
-let last: (Toast & { at: number }) | undefined;
-const RECENT_MS = 8000;
-
-/** Report a save (or a failure) in the deck tabs' toast. */
-export function showDeckToast(t: Toast) {
-  last = { ...t, at: Date.now() };
-  window.dispatchEvent(new CustomEvent<Toast>(TOAST_EVENT, { detail: t }));
-}
+// The app-wide toast lives in src/components/shell/Toast.tsx; re-exported here so older imports keep working.
+export { DeckToast, showDeckToast } from "../shell/Toast";
 const toast = showDeckToast;
 
 /** A saved edit's toast: "Removed Sol Ring", plus where it is when it can't be sent yet. */
@@ -706,71 +696,6 @@ export function DeckAddButtons({ deckId, oracleId, name, onAdded }: { deckId: nu
       <button type="button" onClick={() => add("maybe")} title="Add to the maybeboard" className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-sm text-muted hover:text-foreground disabled:opacity-50">
         Maybe
       </button>
-    </div>
-  );
-}
-
-/** The toast every deck action reports to: "Removed Sol Ring · Undo". Sits above the phone's bottom bar. */
-export function DeckToast() {
-  const router = useRouter();
-  // A toast from just now (this tab was drawn afresh after it was shown) carries on here.
-  const [t, setT] = useState<(Toast & { at: number }) | undefined>(() => (last && Date.now() - last.at < RECENT_MS ? last : undefined));
-  useEffect(() => {
-    const on = (e: Event) => setT(last ?? { ...(e as CustomEvent<Toast>).detail, at: Date.now() });
-    window.addEventListener(TOAST_EVENT, on);
-    return () => window.removeEventListener(TOAST_EVENT, on);
-  }, []);
-  // A plain "saved" goes away by itself; one with Undo stays until you dismiss it or do something else.
-  useEffect(() => {
-    if (!t || t.undo) return;
-    const h = setTimeout(
-      () => {
-        setT(undefined);
-        if (last?.at === t.at) last = undefined;
-      },
-      Math.max(0, 4000 - (Date.now() - t.at)),
-    );
-    return () => clearTimeout(h);
-  }, [t]);
-  async function undo() {
-    const u = t?.undo;
-    const local = t?.local;
-    setT(undefined);
-    last = undefined;
-    if (!u) return;
-    const res = await u().catch(() => undefined);
-    const failed = (res instanceof Response && !res.ok) || res === false;
-    toast(failed ? { message: local ? "That can't be undone here. Change it from its row." : "Couldn't undo that. Try again.", error: true } : { message: "Undone" });
-    if (!local) router.refresh();
-  }
-  return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-[45] mx-auto max-w-md min-[900px]:bottom-6">
-      {t && (
-        <div
-          key={t.at}
-          className={`pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border bg-[var(--panel-2)] py-1 pl-4 pr-1 shadow-xl transition-[translate,opacity] duration-200 starting:translate-y-2 starting:opacity-0 ${t.error ? "border-danger" : "border-line"}`}
-        >
-          <span className={`min-w-0 py-2 text-sm ${t.error ? "text-danger" : ""}`}>{t.message}</span>
-          <span className="flex shrink-0">
-            {t.undo && (
-              <button type="button" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-accent" onClick={undo}>
-                Undo
-              </button>
-            )}
-            <button
-              type="button"
-              className="inline-flex h-11 w-11 items-center justify-center text-muted"
-              onClick={() => {
-                setT(undefined);
-                last = undefined;
-              }}
-              aria-label="Dismiss"
-            >
-              ✕
-            </button>
-          </span>
-        </div>
-      )}
     </div>
   );
 }

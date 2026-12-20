@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { collectionItems, deckCards, decks } from "@/db/schema";
 import { makeBackup, parseBackup, restoreBackup } from "@/lib/backup";
-import { exportCollectionCsv } from "@/lib/collection/export";
+import { collectionCsvRows, exportCollectionCsv, type ExportStack } from "@/lib/collection/export";
 import { importCollection } from "@/lib/collection/import";
 import { addCards, addPrinting } from "@/lib/collection/service";
 import { parseCollectionCsv } from "@/lib/ingest/csv";
@@ -130,5 +130,46 @@ describe("backup", () => {
       ok: false,
       error: expect.stringContaining("damaged"),
     });
+  });
+});
+
+describe("spreadsheet safety", () => {
+  const stack = (over: Partial<ExportStack>): ExportStack => ({
+    quantity: 1,
+    name: "+2 Mace",
+    setCode: "afr",
+    setName: "Adventures in the Forgotten Realms",
+    collectorNumber: "1",
+    rarity: "common",
+    scryfallId: "x",
+    tcgplayerId: null,
+    lang: "en",
+    finish: "nonfoil",
+    condition: "NM",
+    location: "=HYPERLINK(\"http://evil.example\",\"Box\")",
+    altered: false,
+    signed: false,
+    misprint: false,
+    proxy: false,
+    purchasePrice: -1.5,
+    printingConfidence: "exact",
+    tags: ["@trade"],
+    addedAt: "2026-01-01",
+    priceUsd: 2,
+    ...over,
+  });
+
+  it("makes typed text that looks like a formula plain text, and leaves card names and numbers alone", () => {
+    for (const format of ["tutor", "moxfield", "manabox"] as const) {
+      const [row] = collectionCsvRows([stack({})], format);
+      const values = Object.values(row).map(String);
+      expect(values.filter((v) => /^[=@]/.test(v)), format).toEqual([]);
+      expect(values, format).toContain("+2 Mace");
+      expect(values, format).toContain("-1.50");
+    }
+    const [tutor] = collectionCsvRows([stack({ condition: "+LP", location: "-Box 2", tags: ["\tx"] })], "tutor");
+    expect(tutor).toMatchObject({ Condition: "'+LP", Location: "'-Box 2", Tags: "'\tx" });
+    const [plain] = collectionCsvRows([stack({ location: "Binder 1", tags: ["trade"] })], "tutor");
+    expect(plain).toMatchObject({ Location: "Binder 1", Tags: "trade" });
   });
 });

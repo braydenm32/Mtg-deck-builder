@@ -6,7 +6,8 @@ import { TAG_MAX_LENGTH, TAGS_PER_STACK } from "@/lib/collection/limits";
 import { readdRequest } from "@/lib/collection/readd";
 import type { Place } from "@/lib/collection/locations";
 import { convert, currencySymbol, DEFAULT_PRICE_VIEW, toUsd, type PriceView } from "@/lib/money";
-import { cancelCollectionWrite, sendOrQueue, useCollectionOutbox } from "@/lib/offline/collection-outbox";
+import { cancelCollectionWrite, sendOrQueue, stackOf, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
+import { CollectionNotSaved } from "./offline/CollectionNotSaved";
 import { MoveSheet } from "./MoveSheet";
 import { money } from "./ui";
 
@@ -32,6 +33,8 @@ export type Stack = {
   matchNote: string;
   /** Your own labels; "trade" puts the stack on the for-trade list. */
   tags?: string[];
+  /** When the stack last changed (null on a database from before that was kept): sent with each change, see save(). */
+  updatedAt?: string | null;
 };
 
 const FINISH: Record<string, string> = { nonfoil: "Non-foil", foil: "Foil", etched: "Etched" };
@@ -71,8 +74,37 @@ export function StackEditor({
   const [sellNote, setSellNote] = useState("");
 
   const label = (s: Stack) => `${s.setCode.toUpperCase()} #${s.collectorNumber}`;
+
+  /**
+   * Every change to a stack goes through here, one at a time per stack, in the order made. Each says
+   * which version of the stack it was made on (`seen`: its updatedAt on this page), so the server can
+   * turn down a count, tags or price when the stack has changed on another device since. This
+   * device's own earlier changes don't count: the outbox moves `seen` on past them as each one lands
+   * (src/lib/offline/collection-outbox.ts), which is why they have to go in order.
+   */
+  const latest = useRef(stacks);
+  latest.current = stacks;
+  const lines = useRef(new Map<number, Promise<unknown>>());
+  function save(s: Stack, w: Omit<NewCollectionWrite, "body"> & { body: Record<string, unknown> }) {
+    const prev = lines.current.get(s.id) ?? Promise.resolve();
+    const run = prev.then(() => {
+      const at = (latest.current.find((x) => x.id === s.id) ?? s).updatedAt;
+      return sendOrQueue(at === undefined ? w : { ...w, body: { ...w.body, seen: at ?? "" } });
+    });
+    lines.current.set(
+      s.id,
+      run.catch(() => undefined),
+    );
+    return run;
+  }
+  /** The stack changed on another device first: say so, and show it as it is now. */
+  const CHANGED = "That wasn’t saved: these copies were changed on another device first. This shows them as they are now.";
+  const turnedDown = (r: Awaited<ReturnType<typeof sendOrQueue>>) => !r.queued && r.status === 409;
   // Changes made with no connection wait on this device (src/lib/offline/collection-outbox.ts).
-  const waiting = useCollectionOutbox().queue.filter((w) => stacks.some((s) => w.url === `/api/collection/items/${s.id}` || w.url.startsWith(`/api/collection/items/${s.id}/`)));
+  const mine = (w: { url: string }) => stacks.some((s) => stackOf(w.url) === s.id);
+  const outbox = useCollectionOutbox();
+  const waiting = outbox.queue.filter(mine);
+  const notSaved = outbox.failed.filter(mine);
   const WAIT_NOTE = "Saved on this device. It goes through when you’re back online.";
   /** A stack as the waiting changes leave it: the last copy count asked for shows, so + and − carry on from it. */
   const shown = (s: Stack): Stack => {
@@ -96,6 +128,14 @@ export function StackEditor({
     setCounts(next);
   };
   const withCount = (s: Stack): Stack => (counts[s.id] === undefined ? s : { ...s, quantity: counts[s.id] });
+  // A change kept on this device that then wasn't saved: the count shown is the page's again.
+  useEffect(() => {
+    for (const w of notSaved) {
+      const id = stackOf(w.url);
+      if (id !== undefined && !sending.current.has(id) && countsRef.current[id] !== undefined) setCount(id, undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notSaved.length]);
   // Once the page (after its refresh) shows the count asked for, the count is the page's again.
   useEffect(() => {
     for (const s of stacks) if (countsRef.current[s.id] === shown(s).quantity && !sending.current.has(s.id)) setCount(s.id, undefined);
@@ -117,15 +157,17 @@ export function StackEditor({
     setSaved(undefined);
     let sent: number | undefined;
     let ok = true;
+    let changed = false;
     let queued = false;
     try {
       while (countsRef.current[s.id] !== undefined && countsRef.current[s.id] !== sent) {
         const quantity: number = countsRef.current[s.id];
         sent = quantity;
-        const r = await sendOrQueue({ label: `${quantity} of ${label(s)}`, url: `/api/collection/items/${s.id}`, method: "PATCH", body: { quantity } });
+        const r = await save(s, { label: `${quantity} of ${label(s)}`, url: `/api/collection/items/${s.id}`, method: "PATCH", body: { quantity } });
         if (r.queued) queued = true;
         else if (!r.ok) {
           ok = false;
+          changed = turnedDown(r);
           break;
         }
       }
@@ -134,7 +176,7 @@ export function StackEditor({
     }
     if (!ok) {
       setCount(s.id, undefined);
-      setError("Couldn't save that change.");
+      setError(changed ? CHANGED : "Couldn't save that change.");
       router.refresh();
       return;
     }
@@ -148,7 +190,7 @@ export function StackEditor({
     setError(undefined);
     setSaved(undefined);
     setMenu(undefined);
-    const r = await sendOrQueue({
+    const r = await save(s, {
       label: quantity === 0 ? `Remove ${label(s)}` : `${quantity} of ${label(s)}`,
       url: `/api/collection/items/${s.id}`,
       method: "PATCH",
@@ -156,6 +198,7 @@ export function StackEditor({
     });
     setBusy(undefined);
     if (r.queued) return setSaved(WAIT_NOTE);
+    if (turnedDown(r)) return (setError(CHANGED), router.refresh());
     if (!r.ok) return setError("Couldn't save that change.");
     if (quantity === 0) {
       const decks = (r.answer as { decks?: unknown } | undefined)?.decks;
@@ -167,7 +210,7 @@ export function StackEditor({
   async function move(s: Stack, location: string, count: number) {
     setError(undefined);
     setSaved(undefined);
-    const r = await sendOrQueue({
+    const r = await save(s, {
       label: `Move ${count === 1 ? "1 copy" : `${count} copies`} of ${label(s)} to ${location || "no box"}`,
       url: `/api/collection/items/${s.id}`,
       method: "PATCH",
@@ -187,7 +230,7 @@ export function StackEditor({
     if (usd === undefined) return setError("That isn't a price. Type a number, like 4.50.");
     setBusy(s.id);
     setError(undefined);
-    const r = await sendOrQueue({
+    const r = await save(s, {
       label: usd == null ? `Forget what you paid for ${label(s)}` : `Paid ${money(usd, prices)} each for ${label(s)}`,
       url: `/api/collection/items/${s.id}`,
       method: "PATCH",
@@ -196,6 +239,7 @@ export function StackEditor({
     setBusy(undefined);
     setPaying(undefined);
     if (r.queued) return setSaved(WAIT_NOTE);
+    if (turnedDown(r)) return (setError(CHANGED), router.refresh());
     if (!r.ok) return setError("Couldn't save that. Try again.");
     setSaved(usd == null ? "Forgot what you paid." : `Saved: paid ${money(usd, prices)} each.`);
     router.refresh();
@@ -205,10 +249,11 @@ export function StackEditor({
   async function saveTags(s: Stack, tags: string[]) {
     setBusy(s.id);
     setError(undefined);
-    const r = await sendOrQueue({ label: `Tags on ${label(s)}`, url: `/api/collection/items/${s.id}`, method: "PATCH", body: { tags } });
+    const r = await save(s, { label: `Tags on ${label(s)}`, url: `/api/collection/items/${s.id}`, method: "PATCH", body: { tags } });
     setBusy(undefined);
     setTagging(undefined);
     if (r.queued) return setSaved(WAIT_NOTE);
+    if (turnedDown(r)) return (setError(CHANGED), router.refresh());
     if (!r.ok) return setError("Couldn't save the tags. Try again.");
     const wasTrade = (s.tags ?? []).some((t) => t.toLowerCase() === "trade");
     const isTrade = tags.some((t) => t.toLowerCase() === "trade");
@@ -231,7 +276,7 @@ export function StackEditor({
     if (usd === undefined) return setError("That isn't a price. Type a number, like 4.50, or leave it empty.");
     setBusy(s.id);
     setError(undefined);
-    const r = await sendOrQueue({
+    const r = await save(s, {
       label: `Sell ${sellCount} of ${label(s)}`,
       url: `/api/collection/items/${s.id}/sell`,
       method: "POST",
@@ -279,6 +324,7 @@ export function StackEditor({
           {error}
         </p>
       )}
+      <CollectionNotSaved match={mine} />
       {waiting.length > 0 && (
         <section className="space-y-1 rounded-xl border border-line bg-panel p-3" aria-label="Waiting to send">
           <p className="text-sm font-semibold">Waiting to send</p>

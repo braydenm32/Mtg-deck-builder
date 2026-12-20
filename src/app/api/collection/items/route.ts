@@ -4,6 +4,8 @@ import { redeal } from "@/lib/collection/deck-claims";
 import { addCards } from "@/lib/collection/service";
 import { addEntries } from "@/lib/collection/readd";
 import { addRequestSchema } from "@/lib/collection/schemas";
+import { errorResponse } from "@/lib/errors";
+import { once } from "@/lib/idempotency";
 
 export const runtime = "nodejs";
 
@@ -13,6 +15,7 @@ export const runtime = "nodejs";
  *                                   { "identity": { "name": "Sol Ring", "setCode": "c21" }, "quantity": 2 } ],
  *   "reclaim"?: [deckId, ...] }  (undoing a removal: these decks take a copy again)
  * -> { added: [{ index, itemId, printingId, quantity }], unmatched: [{ index, reason }] }
+ * Sent again with the same Idempotency-Key header, it answers as before and adds nothing.
  */
 export async function POST(req: Request) {
   const parsed = addRequestSchema.safeParse(await req.json().catch(() => null));
@@ -20,9 +23,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request", issues: parsed.error.issues }, { status: 400 });
   }
   const entries = addEntries(parsed.data.cards);
-  const db = await getDb();
-  const result = await addCards(db, entries, { source: parsed.data.source });
-  // Undoing a removal: the decks that lost a copy take one again.
-  if (parsed.data.reclaim?.length && result.added.length) await redeal(db, parsed.data.reclaim);
-  return NextResponse.json(result, { status: result.added.length ? 201 : 422 });
+  try {
+    const db = await getDb();
+    return await once(req, db, async (claim) => {
+      const result = await addCards(db, entries, { source: parsed.data.source }, {}, claim);
+      // Undoing a removal: the decks that lost a copy take one again.
+      if (parsed.data.reclaim?.length && result.added.length) await redeal(db, parsed.data.reclaim);
+      return NextResponse.json(result, { status: result.added.length ? 201 : 422 });
+    });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }

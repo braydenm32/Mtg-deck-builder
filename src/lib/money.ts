@@ -3,9 +3,11 @@
  * `formatMoney`, which applies the app settings: hide prices, or show them in Australian dollars.
  * Pure and safe to use in client components; the server builds the PriceView (see lib/settings.ts).
  */
-// Kept free of server imports: client components use this file. Matches lib/prices/currency.ts.
+// Kept free of server imports: client components use this file. The rate itself is fetched and
+// cached by lib/prices/currency.ts.
 export type Currency = "USD" | "AUD";
-const FALLBACK_AUD_PER_USD = 1.55;
+/** Used only before any rate has been fetched. Roughly the 2025-26 range; the UI shows where the rate came from. */
+export const FALLBACK_AUD_PER_USD = 1.55;
 
 export type PriceView = {
   /** Hide every price in the app. */

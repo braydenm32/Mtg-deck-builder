@@ -10,6 +10,7 @@ import { estimateBracket, BRACKETS, type Bracket, type BracketEstimate } from ".
 import type { Combo } from "./combos";
 import { ROLE_LABELS } from "./roles";
 import { deckStats, type DeckStats } from "./stats";
+import { DEFAULT_TARGET_BRACKET } from "./status";
 import type { DeckEntry } from "./types";
 import { validateDeck, type ValidationResult } from "./validate";
 
@@ -28,8 +29,6 @@ export type DeckAnalysis = {
 };
 
 const COLOR_NAMES = { W: "white", U: "blue", B: "black", R: "red", G: "green" } as const;
-/** The bracket new decks aim for unless the deck says otherwise. */
-export const DEFAULT_TARGET_BRACKET: Bracket = 3;
 
 const pct = (p: number) => `${Math.round(p * 100)}%`;
 

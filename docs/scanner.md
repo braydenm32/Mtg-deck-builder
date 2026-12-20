@@ -134,7 +134,7 @@ Brayden's hand-held tilt videos (`scan-real/tilt/`, cards being tilted on purpos
 
 - Skip the text read when a card's artwork exists in only one printing (about half of all cards): the picture alone would name the edition, saving 150-400 ms a card. Needs a safe "unique art" flag per printing and its own false-positive check.
 - Read old-frame cards (no modern collector line) on the phone; they still go to the server (1-3 s).
-- Time it on a real phone, and save cards scanned offline (recognition works offline, the save doesn't).
+- Time it on a real phone. (Cards scanned offline are saved: a card the phone recognised waits in the collection outbox (`src/lib/offline/collection-outbox.ts`), and a picture it couldn't settle waits on the device (`src/lib/offline/scan-store.ts`) and is read once the app can be reached.)
 - A network tuned for cards (foil sheen, glare, sleeves) instead of ImageNet's.
 - Tune on sleeved cards (glare off the sleeve, a second edge around the card).
 - Tune the foil check on more footage, and on the real tower (with and without the torch).

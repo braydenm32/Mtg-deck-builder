@@ -6,7 +6,7 @@
  * suggested for single copies at or above `proxyAbove` (default $30 USD), and, when a budget is set,
  * for the priciest remaining cards until the buy total fits the budget. Everything else is "buy".
  * Proxies in the collection count as owned, so the caller passes only cards with no copy at all.
- * Prices are USD (Scryfall's TCGplayer price); convert for display with lib/prices/currency.ts.
+ * Prices are USD (Scryfall's TCGplayer price); show them with formatMoney (lib/money.ts).
  */
 
 export type MissingCard = { name: string; quantity: number; /** USD per copy, cheapest printing. */ unitPrice: number | null };

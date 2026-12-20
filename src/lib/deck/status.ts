@@ -25,6 +25,7 @@ export type BuildSettings = {
   cut?: string[];
 };
 
+/** The bracket new decks aim for unless the deck says otherwise. */
 export const DEFAULT_TARGET_BRACKET: Bracket = 3;
 export const targetBracketOf = (settings: unknown): Bracket => (settings as BuildSettings | null)?.targetBracket ?? DEFAULT_TARGET_BRACKET;
 

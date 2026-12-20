@@ -47,3 +47,11 @@ export function importModeLabel(mode: string, label: string): string {
   if (mode === "replace") return "Replaced your collection";
   return "Added to your collection";
 }
+
+/** A few card names out of `total`: "Sol Ring, Arcane Signet and 3 more". */
+export function someNames(names: string[], total: number): string {
+  const shown = names.slice(0, 3);
+  const more = total - shown.length;
+  if (more > 0) return `${shown.join(", ")} and ${more} more`;
+  return shown.length <= 1 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}

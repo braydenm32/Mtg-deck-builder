@@ -1,9 +1,10 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { collectionItems, deckCards } from "@/db/schema";
 import { matchIdentities, type MatchOptions, type MatchResult } from "@/lib/cards/match";
 import { normCondition, normLang, type CardEntry, type Finish } from "@/lib/cards/identity";
+import type { Claim } from "@/lib/idempotency";
 import { logEvents } from "./activity";
 import { PLACE_MAX_LENGTH, TAG_MAX_LENGTH, TAGS_PER_STACK } from "./limits";
 import { holdersByStack, holdersOfStack, mustRelease, redeal, runBatch, unlinkStatements, type Holder } from "./deck-claims";
@@ -35,7 +36,32 @@ export type AddContext = {
   /** Where the card came from: "manual", "scanner", "csv:mythic-tools", "text"... */
   source: string;
   batchId?: number;
+  /**
+   * An import: what it does to each stack is noted here as it goes, for its Undo, and every stack it
+   * writes gets `changes.at` as its updatedAt, so Undo can tell which have changed since.
+   */
+  changes?: ImportChanges;
 };
+
+/** A stack's fields an import can change (and Undo puts back), with its id. */
+export type StackBefore = Pick<CollectionItem, "id" | "oracleId" | "quantity" | "purchasePrice" | "tags" | "printingConfidence" | "matchNote" | "batchId">;
+
+/**
+ * What one import did, stack by stack: the stacks it made, how the ones it changed were before, and
+ * the whole rows of the ones it removed. Every stack it made or changed was stamped `at`.
+ */
+export type ImportChanges = { at: string; made: number[]; changed: StackBefore[]; removed: CollectionItem[] };
+
+export const stackBefore = (h: CollectionItem): StackBefore => ({
+  id: h.id,
+  oracleId: h.oracleId,
+  quantity: h.quantity,
+  purchasePrice: h.purchasePrice,
+  tags: h.tags,
+  printingConfidence: h.printingConfidence,
+  matchNote: h.matchNote,
+  batchId: h.batchId,
+});
 
 export type AddResult = {
   added: { index: number; itemId: number; printingId: string; quantity: number; confidence: "exact" | "guessed" }[];
@@ -55,6 +81,7 @@ async function upsertStack(
   ctx: AddContext,
 ): Promise<{ itemId: number; quantity: number }> {
   const quantity = Math.max(1, Math.floor(input.quantity ?? 1));
+  const updatedAt = ctx.changes?.at ?? new Date().toISOString();
   const [row] = await db
     .insert(collectionItems)
     .values({
@@ -76,6 +103,7 @@ async function upsertStack(
       source: ctx.source,
       batchId: ctx.batchId ?? null,
       addedAt: new Date().toISOString(),
+      updatedAt,
     })
     .onConflictDoUpdate({
       target: [
@@ -97,6 +125,7 @@ async function upsertStack(
         tags: sql`COALESCE(${collectionItems.tags}, excluded.tags)`,
         // Once anyone names the exact printing, the stack is no longer a guess.
         printingConfidence: sql`CASE WHEN excluded.printing_confidence = 'exact' THEN 'exact' ELSE ${collectionItems.printingConfidence} END`,
+        updatedAt,
       },
     })
     .returning({ itemId: collectionItems.id, quantity: collectionItems.quantity });
@@ -165,13 +194,23 @@ export async function resolveEntries(
  * Add cards that need matching first (CSV rows, typed names, scanner guesses).
  * Unmatched entries are returned with a reason and nothing is stored for them.
  */
-export async function addCards(db: Db, entries: CardEntry[], ctx: AddContext, opts: MatchOptions = {}): Promise<AddResult> {
+export async function addCards(db: Db, entries: CardEntry[], ctx: AddContext, opts: MatchOptions = {}, claim?: Claim): Promise<AddResult> {
   const { resolved, unmatched } = await resolveEntries(db, entries, opts);
   const result: AddResult = { added: [], unmatched };
+  // An import notes how the stacks it adds to were before (the ones it makes are new).
+  const had = ctx.changes ? await sourceStacks(db, ctx.source, [...new Set(resolved.map((r) => r.stack.scryfallId))]) : new Map<number, CollectionItem>();
+  const noted = new Set<number>();
   await db.transaction(async (tx) => {
+    for (const st of claim?.(tx) ?? []) await st;
     for (const r of resolved) {
       const row = await upsertStack(tx, r.stack, ctx);
       result.added.push({ index: r.index, itemId: row.itemId, printingId: r.stack.scryfallId, quantity: row.quantity, confidence: r.stack.printingConfidence });
+      if (ctx.changes && !noted.has(row.itemId)) {
+        noted.add(row.itemId);
+        const before = had.get(row.itemId);
+        if (before) ctx.changes.changed.push(stackBefore(before));
+        else ctx.changes.made.push(row.itemId);
+      }
     }
   });
   // The activity log: a line per card added by hand or scan, one line for a whole import.
@@ -183,6 +222,19 @@ export async function addCards(db: Db, entries: CardEntry[], ctx: AddContext, op
       resolved.map((r) => ({ kind: "add" as const, oracleId: r.stack.oracleId, printingId: r.stack.scryfallId, quantity: Math.max(1, Math.floor(r.stack.quantity ?? 1)), detail: sourceLabel(ctx.source) })),
     );
   return result;
+}
+
+/** One source's stacks of these printings, by id. */
+async function sourceStacks(db: Db, source: string, printingIds: string[]): Promise<Map<number, CollectionItem>> {
+  const out = new Map<number, CollectionItem>();
+  for (let i = 0; i < printingIds.length; i += 400) {
+    const rows = await db
+      .select()
+      .from(collectionItems)
+      .where(and(eq(collectionItems.source, source), inArray(collectionItems.printingId, printingIds.slice(i, i + 400))));
+    for (const r of rows) out.set(r.id, r);
+  }
+  return out;
 }
 
 /** The fields that make two copies the same stack (plus source). */
@@ -321,6 +373,7 @@ export async function syncSource(
     else if (p.op === "set") release.push(...mustRelease(holders.get(p.h.id) ?? [], p.quantity));
   }
 
+  const changes = ctx.changes;
   await db.transaction(async (tx) => {
     for (const st of unlinkStatements(
       tx,
@@ -328,9 +381,13 @@ export async function syncSource(
     ))
       await st;
     for (const p of plan) {
-      if (p.op === "add") await upsertStack(tx, p.w, ctx);
-      else if (p.op === "remove") await tx.delete(collectionItems).where(eq(collectionItems.id, p.h.id));
-      else {
+      if (p.op === "add") {
+        const row = await upsertStack(tx, p.w, ctx);
+        changes?.made.push(row.itemId);
+      } else if (p.op === "remove") {
+        await tx.delete(collectionItems).where(eq(collectionItems.id, p.h.id));
+        changes?.removed.push(p.h);
+      } else {
         const w = p.w;
         const quantity = p.op === "set" ? p.quantity : p.h.quantity;
         if (p.op === "keep" && (!w || (w.printingConfidence === p.h.printingConfidence && w.matchNote === p.h.matchNote))) continue;
@@ -340,8 +397,10 @@ export async function syncSource(
             quantity,
             ...(w ? { printingConfidence: w.printingConfidence ?? p.h.printingConfidence, matchNote: w.matchNote ?? p.h.matchNote } : {}),
             batchId: ctx.batchId ?? p.h.batchId,
+            ...(changes ? { updatedAt: changes.at } : {}),
           })
           .where(eq(collectionItems.id, p.h.id));
+        changes?.changed.push(stackBefore(p.h));
       }
     }
   });
@@ -388,6 +447,7 @@ async function changeStack(
   db: Db,
   itemId: number,
   plan: (before: CollectionItem) => { left: number; write: BatchItem<"sqlite"> } | undefined,
+  claim?: Claim,
 ): Promise<{ before?: CollectionItem; decks: number[] }> {
   const [[before], holders] = await db.batch([db.select().from(collectionItems).where(eq(collectionItems.id, itemId)), holdersOfStack(db, itemId)]);
   if (!before) return { decks: [] };
@@ -400,6 +460,7 @@ async function changeStack(
       db,
       release.map((h) => h.id),
     ),
+    ...(claim?.(db) ?? []),
   ]);
   const decks = [...new Set(release.map((h) => h.deckId))];
   await redeal(db, decks);
@@ -407,11 +468,14 @@ async function changeStack(
 }
 
 /** Set a stack's quantity; 0 removes it. Returns the decks that lost a copy (they're dealt again). */
-export async function setQuantity(db: Db, itemId: number, quantity: number): Promise<number[]> {
-  if (quantity <= 0) return removeItem(db, itemId);
+export async function setQuantity(db: Db, itemId: number, quantity: number, claim?: Claim): Promise<number[]> {
+  if (quantity <= 0) return removeItem(db, itemId, claim);
   const n = Math.floor(quantity);
-  const { before, decks } = await changeStack(db, itemId, (b) =>
-    n === b.quantity ? undefined : { left: n, write: db.update(collectionItems).set({ quantity: n }).where(eq(collectionItems.id, itemId)) },
+  const { before, decks } = await changeStack(
+    db,
+    itemId,
+    (b) => (n === b.quantity ? undefined : { left: n, write: db.update(collectionItems).set({ quantity: n }).where(eq(collectionItems.id, itemId)) }),
+    claim,
   );
   if (before && n !== before.quantity) await logEvents(db, [{ kind: "count", oracleId: before.oracleId, printingId: before.printingId, quantity: n - before.quantity, detail: before.location }]);
   return decks;
@@ -421,14 +485,19 @@ export async function setQuantity(db: Db, itemId: number, quantity: number): Pro
  * Sell copies of a stack: they leave the collection (as Remove does), and the sale is logged with
  * what each fetched, in US dollars, for the sold-cards total. Returns how many were sold.
  */
-export async function sellItem(db: Db, itemId: number, count: number, priceUsd: number | null, note = ""): Promise<number> {
+export async function sellItem(db: Db, itemId: number, count: number, priceUsd: number | null, note = "", claim?: Claim): Promise<number> {
   let n = 0;
-  const { before: item } = await changeStack(db, itemId, (b) => {
-    n = Math.min(b.quantity, Math.max(1, Math.floor(count)));
-    const write =
-      n === b.quantity ? db.delete(collectionItems).where(eq(collectionItems.id, itemId)) : db.update(collectionItems).set({ quantity: b.quantity - n }).where(eq(collectionItems.id, itemId));
-    return { left: b.quantity - n, write };
-  });
+  const { before: item } = await changeStack(
+    db,
+    itemId,
+    (b) => {
+      n = Math.min(b.quantity, Math.max(1, Math.floor(count)));
+      const write =
+        n === b.quantity ? db.delete(collectionItems).where(eq(collectionItems.id, itemId)) : db.update(collectionItems).set({ quantity: b.quantity - n }).where(eq(collectionItems.id, itemId));
+      return { left: b.quantity - n, write };
+    },
+    claim,
+  );
   if (!item) return 0;
   await logEvents(db, [{ kind: "sold", oracleId: item.oracleId, printingId: item.printingId, quantity: -n, priceUsd: priceUsd == null ? null : Math.round(priceUsd * 100) / 100, detail: note.trim().slice(0, 200) }]);
   return n;
@@ -441,13 +510,13 @@ export function cleanTags(tags: readonly string[] | null | undefined): string[] 
 }
 
 /** Set (or clear) a stack's tags: trimmed, no repeats, at most 12. */
-export async function setItemTags(db: Db, itemId: number, tags: string[]) {
-  await db.update(collectionItems).set({ tags: cleanTags(tags) }).where(eq(collectionItems.id, itemId));
+export async function setItemTags(db: Db, itemId: number, tags: string[], claim?: Claim) {
+  await runBatch(db, [db.update(collectionItems).set({ tags: cleanTags(tags) }).where(eq(collectionItems.id, itemId)), ...(claim?.(db) ?? [])]);
 }
 
 /** Set (or forget) what each copy of a stack cost, in US dollars. */
-export async function setPurchasePrice(db: Db, itemId: number, usd: number | null) {
-  await db.update(collectionItems).set({ purchasePrice: usd == null ? null : Math.round(usd * 100) / 100 }).where(eq(collectionItems.id, itemId));
+export async function setPurchasePrice(db: Db, itemId: number, usd: number | null, claim?: Claim) {
+  await runBatch(db, [db.update(collectionItems).set({ purchasePrice: usd == null ? null : Math.round(usd * 100) / 100 }).where(eq(collectionItems.id, itemId)), ...(claim?.(db) ?? [])]);
 }
 
 /**
@@ -456,7 +525,7 @@ export async function setPurchasePrice(db: Db, itemId: number, usd: number | nul
  * Decks keep their copies: a deck card pointing at the old stack follows the copies it needs.
  * Returns the stack the copies are now in.
  */
-export async function moveItem(db: Db, itemId: number, location: string, quantity?: number): Promise<number | undefined> {
+export async function moveItem(db: Db, itemId: number, location: string, quantity?: number, claim?: Claim): Promise<number | undefined> {
   const src = await getItem(db, itemId);
   if (!src) return undefined;
   const to = location.trim();
@@ -464,6 +533,7 @@ export async function moveItem(db: Db, itemId: number, location: string, quantit
   const n = Math.min(src.quantity, Math.max(1, Math.floor(quantity ?? src.quantity)));
   await logEvents(db, [{ kind: "move", oracleId: src.oracleId, printingId: src.printingId, quantity: n, detail: `${src.location || "No box"} → ${to || "No box"}` }]);
   return db.transaction(async (tx) => {
+    for (const st of claim?.(tx) ?? []) await st;
     const [target] = await tx
       .select()
       .from(collectionItems)
@@ -491,8 +561,9 @@ export async function moveItem(db: Db, itemId: number, location: string, quantit
       await tx.update(collectionItems).set({ quantity: target.quantity + n }).where(eq(collectionItems.id, target.id));
       destId = target.id;
     } else {
-      const { id: _id, ...rest } = src;
+      const { id: _id, updatedAt: _at, ...rest } = src;
       void _id;
+      void _at;
       const [row] = await tx.insert(collectionItems).values({ ...rest, location: to, quantity: n }).returning({ id: collectionItems.id });
       destId = row.id;
     }
@@ -511,8 +582,8 @@ export async function moveItem(db: Db, itemId: number, location: string, quantit
 }
 
 /** Remove a whole stack. Decks that held copies from it are dealt again; returns those decks. */
-export async function removeItem(db: Db, itemId: number): Promise<number[]> {
-  const { before, decks } = await changeStack(db, itemId, () => ({ left: 0, write: db.delete(collectionItems).where(eq(collectionItems.id, itemId)) }));
+export async function removeItem(db: Db, itemId: number, claim?: Claim): Promise<number[]> {
+  const { before, decks } = await changeStack(db, itemId, () => ({ left: 0, write: db.delete(collectionItems).where(eq(collectionItems.id, itemId)) }), claim);
   if (before) await logEvents(db, [{ kind: "remove", oracleId: before.oracleId, printingId: before.printingId, quantity: -before.quantity, detail: before.location }]);
   return decks;
 }

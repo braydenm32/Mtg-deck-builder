@@ -113,7 +113,7 @@ describe("decks let go of copies that leave the collection", () => {
     expect(await solSlot(deckId)).toMatchObject({ itemId: null });
     expect((await solSlot(deckId)).state).not.toBe("placed");
 
-    expect(await undoImport(db, s.batchId)).toBe(true);
+    expect(await undoImport(db, s.batchId)).toBeTruthy();
     expect(await solSlot(deckId)).toMatchObject({ state: "placed", itemId: held });
   });
 
@@ -121,7 +121,7 @@ describe("decks let go of copies that leave the collection", () => {
     const s = await importCollection(db, { text: "Name,Edition,Collector Number,Count\nSol Ring,c21,263,1\n", online: false });
     const deckId = await buildingDeckWithSol();
     expect((await solSlot(deckId)).state).toBe("placed");
-    expect(await undoImport(db, s.batchId)).toBe(true);
+    expect(await undoImport(db, s.batchId)).toBeTruthy();
     const after = await solSlot(deckId);
     expect(after.itemId).toBeNull();
     expect(after.state).not.toBe("placed");
@@ -211,7 +211,7 @@ describe("undoing a removal on the card page", () => {
     await redeal(db, req.reclaim ?? []);
 
     const [after] = await db.select().from(collectionItems).where(eq(collectionItems.id, res.added[0].itemId));
-    const strip = ({ id: _id, addedAt: _at, batchId: _b, ...rest }: typeof before) => (void _id, void _at, void _b, rest);
+    const strip = ({ id: _id, addedAt: _at, batchId: _b, updatedAt: _u, ...rest }: typeof before) => (void _id, void _at, void _b, void _u, rest);
     expect(strip(after)).toEqual(strip(before));
     expect(await solSlot(deckId)).toMatchObject({ state: "placed", itemId: after.id });
   });

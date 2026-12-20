@@ -45,7 +45,7 @@ Turso's free plan bills rows read (500 million a month). "Rows read in full" cou
 | Pages, on a tapped link | Straight from the network as before (only the page's data). Offline, Next falls back to a full load, which the saved copy answers. |
 | API calls and saves | Always the network. |
 
-Five seconds after a page settles, the worker saves Today, Decks, Collection and every deck's tabs (Overview, Cards, Missing, Upgrades, Playtest) in the background, one at a time, skipping any saved in the last 30 minutes, so they open offline even if you haven't visited them lately. A page is only saved together with the code it runs on, and only in the new look. Signing out on a device deletes its saved pages; a page saved under another theme or look is dropped and redrawn.
+Five seconds after a page settles, the worker saves Today, Decks, Collection and every deck's tabs (Overview, Cards, Missing, Upgrades, Playtest) in the background, one at a time, skipping any saved in the last 30 minutes, so they open offline even if you haven't visited them lately. A page is only saved together with the code it runs on. Signing out on a device deletes its saved pages; a page saved under another theme is dropped and redrawn.
 
 When the device is offline, or online but the app doesn't answer (bad signal, the server is down), the page says so above its content, with when the copy was saved, and that changes won't save until it's back. A page that was never saved shows a short note with links to the pages that are.
 
@@ -55,7 +55,7 @@ To start every cache afresh, bump `VERSION` in `public/sw.js`. `/sw.js` is serve
 
 ## Stage 3a: deck edits kept on the device
 
-Every edit on a deck's tabs in the new look (remove, lock, move to or from the maybeboard, buy or proxy, add from Upgrades or the search box, and their Undo) goes through an outbox on the device (`src/lib/offline/outbox.ts`, kept in localStorage) instead of waiting on the server:
+Every edit on a deck's tabs (remove, lock, move to or from the maybeboard, buy or proxy, add from Upgrades or the search box, and their Undo) goes through an outbox on the device (`src/lib/offline/outbox.ts`, kept in localStorage) instead of waiting on the server:
 
 - The page shows the edit at once: a removed or moved row disappears (`src/components/offline/PendingRow.tsx`), a lock shows locked. Online, the edit is sent straight away and the page is redrawn from the server when it lands, so the deck's numbers update as before.
 - Offline, when the app doesn't answer, or when it's locked, edits wait on the device, survive a reload or the app closing, and are listed at the top of the deck's tabs with Undo for each (`DeckPendingEdits.tsx`). They're sent in order when the device comes back online, when the app comes back to the front, and every 20 s while any wait (`OutboxRunner.tsx`; one tab at a time where the browser has Web Locks).
@@ -72,7 +72,7 @@ Checked in Chromium against `next start`: a removal hides its row at once and re
 The deck's "Add a card" search used to ask the server on every keystroke (a trip to Tokyo each time). The device now keeps the list of every card you can put in a deck (`GET /api/cards/names`: 35,069 cards, 1.3 MB gzipped, 3.1 MB on the device), and the search box searches it as you type, offline too:
 
 - Same answers as the server: both use `matchNames` and `fitsIdentity` in `src/lib/cards/name-search.ts` over the same list in the same order (most popular first), checked for a range of names and colours in `tests/card-index.test.ts`.
-- The list is fetched 5 s after a page settles when the device doesn't have it, and checked again once a day after that: the server tags it (`ETag`), and an unchanged list answers 304 with nothing to download. It's built from the name list the server already keeps in memory, so it costs no database reads.
+- The list is fetched 5 s after a page settles when the device doesn't have it, and checked again once a day after that: the server tags it (`ETag`), and an unchanged list answers 304 with nothing to download. It's built from the name list the server keeps in memory, so on a warm server it costs no database reads (a server that has just started reads the list first).
 - It lives in the `tutor-data-v1` cache (`src/lib/offline/card-index.ts`), which the service worker keeps when it starts its own caches afresh. It's opened (about 0.1 to 0.2 s on a phone) when you tap the search box; until it's on the device, the server answers as before.
 
 Checked in Chromium: after the warm-up the list is on the device; typing "sol" shows the same 7 results as the server's search, in about 50 ms, with no request; offline, finding and adding Boros Charm shows at once and it's in the deck once back online.

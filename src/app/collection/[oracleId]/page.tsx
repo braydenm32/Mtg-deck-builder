@@ -57,6 +57,7 @@ export default async function CardPage({ params }: { params: Promise<{ oracleId:
     printingConfidence: String(s.printing_confidence),
     matchNote: String(s.match_note ?? ""),
     tags: s.tags ? (JSON.parse(String(s.tags)) as string[]) : [],
+    updatedAt: s.updated_at == null ? null : String(s.updated_at),
   }));
   const image = (owned.stacks[0]?.image_normal as string) ?? (c.image_normal as string);
   const name = String(c.name);

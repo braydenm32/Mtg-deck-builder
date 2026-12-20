@@ -2,11 +2,12 @@
 
 A personal web app for building Magic: The Gathering **Commander** decks from the cards you own.
 
-- **Your own collection database.** Cards live in a local SQLite database, matched to Scryfall printings. CSV import from other apps, typed lists, manual adds, and the phone scanner all write to the same store.
-- **Deck suggestions** (coming): pick a commander and a theme, get a 99 built from your collection, plus the strong cards you're missing.
-- **Card scanner**: scan cards with your phone camera (or from photos) straight into the collection.
+- **Your own collection database.** Cards live in a SQLite database (a file on your computer, or Turso when hosted), matched to Scryfall printings, with the box or binder each copy is in. CSV import from other apps, typed lists, manual adds, and the phone scanner all write to the same store. Prices daily, with alerts.
+- **Decks built from what you own**: pick a commander and a theme (or a look), get a 99 built from your collection, plus the strong cards you're missing. Bracket, combos, playtesting, a game log and more.
+- **Card scanner**: scan cards with your phone camera (or from photos) straight into the collection or a deck.
+- **Works offline** on the phone: pages you've opened, deck edits and card search (see [`docs/speed.md`](docs/speed.md)).
 
-See [`docs/research.md`](docs/research.md) for data sources and design decisions.
+See [`docs/research.md`](docs/research.md) for data sources and early design decisions. **Changing the code?** Start with [`AGENTS.md`](AGENTS.md).
 
 ## Use it on your phone and computer
 
@@ -31,7 +32,10 @@ If you're behind an HTTP proxy, run Node with `NODE_USE_ENV_PROXY=1` so `fetch` 
 | `npm run dev` | Dev server |
 | `npm test` | Unit tests (Vitest, uses a small Scryfall fixture, no network) |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
-| `npm run db:generate` | New Drizzle migration after changing `src/db/schema.ts` |
+| `npm run smoke` | After `npm run build`: open every page and GET route against a seeded database, with no outside network (CI runs it) |
+| `npm run size:functions` | After `LEAN_FUNCTIONS=1 npm run build`: what each server function carries on Vercel (CI fails over 8 MB a page, 60 MB for the scanner) |
+| `npm run db:generate` | New Drizzle migration after changing `src/db/schema.ts` (never edit the generated files) |
+| `npm run check:migrations -- --base origin/main` | Fails when this branch adds a migration older than main's newest (CI runs it on pull requests) |
 | `npm run fixtures` | Refresh the test fixture from Scryfall |
 | `npx tsx scripts/bench-import.mts 10000` | Time a 10,000-row import against a copy of your database (about 6 s) |
 | `npm run bench:pages` | Time every page as the hosted app would serve it (after `npm run build`; see [`docs/speed.md`](docs/speed.md)) |
@@ -50,7 +54,7 @@ If you're behind an HTTP proxy, run Node with `NODE_USE_ENV_PROXY=1` so `fetch` 
 - **New deck** (`/decks/new`): pick a commander (the ones you own are listed first) and a theme. Themes come from EDHREC for that commander (with deck counts) plus built-in themes that work from rules text alone. The builder fills the 99 from your collection first: role targets (36 lands, 10 ramp, 10 draw, 8 removal, 3 wipes), then your best-scoring cards, then lands and basics split by colour. It only suggests buying or proxying a card when your collection can't fill a slot (you can switch that off or cap the price). Each deck has a target bracket (Bracket 3 by default): the builder keeps to its Game Changer limits (fast-mana ones too), leaves out mass land denial below Bracket 5, and plays at most one extra-turn card below Bracket 4, and the deck page warns when the deck goes over. New decks start as ideas.
 - **Import a decklist** (`/decks/import`): paste a list from Moxfield, Archidekt, MTGO, Arena or plain text. Cards are locked (basics excepted, so a rebuild can re-split them), your copies are placed, and unknown names are listed. If the list doesn't mark a commander you pick one of its legendary cards.
 - **Find a commander** (`/decks/commanders`): pick a theme; commanders you own are ranked by how well they and your cards fit it, then popular EDHREC commanders you don't own.
-- **Deck page** (`/decks/:id`): Overview (a prioritised to-do list, bracket estimate with reasons, legality, role checklist, land advice, mana curve, colour sources, combos and near-combos, pull list by box or binder, exports, rebuild, status), Cards (by role, type or location; lock, maybeboard, buy/proxy, remove with undo, add by search), Missing (every open slot with one reason: free copy, shared, in another deck, not owned) Upgrades (strong cards you don't own, and what they'd replace) and Playtest (sample opening hands with Commander mulligans, and a 1,000-game goldfish summary).
+- **Deck page** (`/decks/:id`): Overview (a prioritised to-do list, bracket estimate with reasons, legality, role checklist, land advice, mana curve, colour sources, combos and near-combos, pull list by box or binder, exports, rebuild, status), Cards (by role, type or location; lock, maybeboard, buy/proxy, remove with undo, add by search), Missing (every open slot with one reason: free copy, shared, in another deck, not owned), Upgrades (strong cards you don't own, and what they'd replace) and Synergy. Under More: Look, Playtest (sample opening hands with Commander mulligans, and a 1,000-game goldfish summary), Playtest board, Games, Life counter, Proxy sheet and History. Every page and where it sits in the menu is in `src/lib/nav.ts`.
 - **Deck status**: *Idea* (the default for new decks) holds none of your copies. *Building* and *Built* hold the copies placed in them, so one physical copy is never in two decks. Proxies in your collection count as owned; a real copy is used first when you have both. *Retired* keeps the list and releases the copies.
 - **Settings** (`/settings`): hide prices everywhere, or show them in Australian dollars (converted from Scryfall's US dollar prices).
 - **Shared cards** (`/decks/shared`): cards more active decks want than you own copies of. The recommended deck is the one where EDHREC says the card has the most synergy with the commander. Under $2 it suggests getting another copy. "Give to" locks the card into that deck and rebuilds decks that are still being built.
@@ -91,31 +95,56 @@ Accuracy on 20 real phone photos (foils, Japanese and Chinese cards, Unlimited t
 ## Code layout
 
 ```
-src/db/              schema.ts (Drizzle tables), client.ts (open + migrate)
-src/lib/scryfall/    rate-limited API client (headers, 10/s and 2/s lanes, 429 backoff)
-src/lib/cards/       bulk sync, lookups, identity normalisation, matching to printings
-src/lib/collection/  the collection store: add, update, remove, stats
-src/lib/edhrec/      cached, rate-limited EDHREC JSON client and parsers
-src/lib/deck/        build.ts (pure builder), store.ts (decks in the DB, copy placement), allocate.ts (shared cards),
-                     suggest.ts (commanders for a theme), themes.ts, plus roles/stats/validation/bracket modules
-src/app/             pages and API routes
-src/scanner/         card recognition: find the card, OCR name + collector line, fuzzy match, pick the printing
-src/components/scanner/  the /scan page (camera, review sheet, session tray)
-scripts/scanner/     scan-eval: accuracy check on simulated phone photos; build-art-index: the picture index
-scanner-data/        the scanner's image network and picture index (rebuild after new sets: npm run scan:index)
-drizzle/             SQL migrations, applied automatically on start
-tests/               Vitest tests and fixtures
+src/app/                 pages (each one listed in src/lib/nav.ts) and API routes (src/app/api)
+src/components/          shell/ (app frame, menu, toast), deck/ (a deck's tabs), decks/, collection/, add/,
+                         cards/, scanner/ (the /scan page), offline/ (pages drawn on the device), share/, ui.tsx
+src/db/                  schema.ts (Drizzle tables), client.ts (open + migrate)
+src/lib/cards/           card data download (checkpointed runs), lookups, names, matching to printings
+src/lib/collection/      the collection: add, update, remove, places, wants, import, export, deck claims
+src/lib/deck/            build.ts (pure builder), store.ts (decks in the DB, copy placement), analysis,
+                         roles, stats, bracket, combos, history, games, packages, share, synergy
+src/lib/offline/         the device side: deck-edit and collection outboxes, the deck model, card search
+src/lib/prices/          daily prices, value history, alerts, the USD/AUD rate
+src/lib/aesthetic/       a deck's look: printing looks and Scryfall art tags
+src/lib/vibes/           vibes: CLIP text model and artwork scores
+src/lib/edhrec/ spellbook/ scryfall/   cached, rate-limited clients for each site
+src/lib/ingest/          CSV and text-list parsers
+src/lib/nav.ts           the menu: every page and where it sits
+src/scanner/             card recognition (server and phone): find the card, picture match, OCR, pick the printing
+public/sw.js             the service worker (pages, images and card data kept on the device)
+scripts/                 card download, benchmarks, CI checks (smoke-pages, function-sizes, check-migrations),
+                         scanner/ and vibes/ index builders
+scanner-data/ vibe-data/ the scanner's network and picture index, the vibes artwork index and CLIP model
+drizzle/                 SQL migrations, applied automatically on start
+tests/                   Vitest tests and fixtures
+docs/                    how each part works (speed, hosting, scanner, vibes, ...); design/ for the design system
 ```
 
 ## Data model
 
-- **`cards`**: one row per gameplay card (Scryfall oracle card). Holds colour identity, Commander legality, commander eligibility, EDHREC rank, and oracle text.
-- **`printings`**: one row per physical printing (Scryfall ID, set, collector number, language, finishes, prices, images).
-- **`collection_items`**: what you own. Each row is a *stack*: a printing in one finish, condition, language and location, plus a quantity. Adding an identical stack bumps the quantity.
-- **`decks` / `deck_cards`**: a deck's commander(s), theme, status and build settings; its cards on the main, maybe, wanted (every copy is in another deck) and upgrade boards. An owned card points at the collection stack it's taken from (`collection_item_id`).
+All in `src/db/schema.ts`. Downloaded data (can be fetched again):
+
+- **`cards`**: one row per gameplay card (Scryfall oracle card): colour identity, Commander legality, commander eligibility, EDHREC rank, oracle text. Your own custom cards live here too (`custom`).
+- **`printings`**: one row per physical printing (Scryfall ID, set, collector number, language, finishes, prices, images, looks).
+- **`price_seen`** / **`price_history`**: the daily price check's last look at each printing you own, and prices on the days they changed.
+- **`art_tags`**: Scryfall's art tags (what a picture shows), for a deck's look.
 - **`edhrec_cache`**: EDHREC pages, cached for 7 days.
-- **`meta`**: bookkeeping such as sync times, and the app settings (`settings`, JSON).
-- **`import_batches` / `unmatched_rows`**: import history and the rows we couldn't match, kept for review.
+- **`meta`**: key/value bookkeeping: download progress, caches, settings (see `AGENTS.md` for the keys).
+- **`request_keys`**: changes from your devices that are already saved, so one sent twice isn't done twice (kept 30 days).
+
+Yours (a backup, `src/lib/backup.ts`, holds all of these; `tests/backup.test.ts` checks no table is forgotten):
+
+- **`collection_items`**: what you own. Each row is a *stack*: a printing in one finish, condition, language and location, plus a quantity. Adding an identical stack bumps the quantity.
+- **`collection_events`**: the activity log (added, removed, moved, sold).
+- **`import_batches`** / **`unmatched_rows`**: import history (with what to undo) and the rows we couldn't match, kept for review.
+- **`wants`**: the want list's own adds.
+- **`value_history`**: the collection's value once a day.
+- **`decks`** / **`deck_cards`**: a deck's commander(s), theme, status and build settings; its cards on the main, maybe, wanted and upgrade boards. An owned card points at the collection stack it's taken from (`collection_item_id`).
+- **`deck_snapshots`**: earlier versions of a deck, for History.
+- **`games`**: games played with a deck.
+- **`packages`** / **`package_cards`**: card packages to drop into any deck.
+- **`price_alerts`**: a price to watch for on one card.
+- **`vibes`**: saved vibes (a phrase scored against card art).
 
 ## Adding cards to the collection
 

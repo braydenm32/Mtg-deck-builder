@@ -1,4 +1,4 @@
-import type { LoadedDeck } from "@/app/decks/[id]/data";
+import type { LoadedDeck } from "@/lib/deck/loaded";
 import { analyzeDeck } from "./analyze";
 import { findCombos, KNOWN_TWO_CARD_COMBOS, nearCombos, type Combo } from "./combos";
 import { deckEntries } from "./entries";

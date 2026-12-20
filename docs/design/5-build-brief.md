@@ -2,13 +2,15 @@
 
 Every builder gets this brief and one area. Read it in full before changing anything.
 
+> Still the design rules for any change to the UI: "How the new look works" and the CALM and IN-APP checklists. The Rules section at the end was for the Phase 4 restyle only; for feature work, follow [`AGENTS.md`](../../AGENTS.md).
+
 ## Read first
 
 - `docs/design/4-information-architecture.md`: the areas, tabs, More, the route map and ⌘K. The menu is `src/lib/nav.ts`.
 - `docs/design/3-numbers-audit.md`, Part B: the definitions every number must follow (R1 to R15) and the per-screen number spec. Show numbers from the named library functions. Never re-derive a number in a page.
 - `docs/design/2-page-forensics.md`: the numbered fix list for your pages.
 - `docs/design/1-usage-audit.md` §3–4: what's used most, on which device. Order and emphasis come from this, not taste.
-- The chosen look is direction C in `docs/design/mockups/commandery-directions.html` (open it and pick "C · Bold product"). The tokens are in `src/app/globals.css` under "The new look".
+- The chosen look is direction C in `docs/design/mockups/commandery-directions.html` (open it and pick "C · Bold product"). The tokens are in `src/app/globals.css` (the default theme in `:root`, Kitchen Table under `html[data-theme="kitchen"]`).
 
 ## How the new look works
 

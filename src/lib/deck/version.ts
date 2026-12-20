@@ -1,4 +1,4 @@
-import type { LoadedDeck } from "@/app/decks/[id]/data";
+import type { LoadedDeck } from "@/lib/deck/loaded";
 
 /**
  * A short tag that changes whenever anything the deck's pages show about its cards changes: its
