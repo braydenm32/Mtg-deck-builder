@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CUT_LIMIT } from "./status";
 
 const status = z.enum(["idea", "building", "built", "retired"]);
 
@@ -27,6 +28,8 @@ export const buildSettingsSchema = z.object({
     .optional(),
   /** Null takes the look off. */
   aesthetic: aestheticSchema.nullable().optional(),
+  /** Cards you cut, which rebuilds leave out; [] lets them all back. */
+  cut: z.array(z.string().min(1).max(64)).max(CUT_LIMIT).optional(),
 });
 
 export const createDeckSchema = z.object({

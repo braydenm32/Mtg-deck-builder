@@ -5,7 +5,8 @@ import { collectionItems, deckCards } from "@/db/schema";
 import { storeScryfallCards } from "@/lib/cards/store";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { moveCardToDeck, sharedCards } from "@/lib/deck/allocate";
-import { addDeckCard, copyDeck, updateDeckCard, importDecklist, createDeck, targetBracketOf, updateDeck, getDeck, listDecks, rebuildDeck, removeDeckCard, restoreDeckCard, setDeckStatus } from "@/lib/deck/store";
+import { addDeckCard, copyDeck, cutOf, updateDeckCard, importDecklist, createDeck, placeCopies, targetBracketOf, updateDeck, getDeck, listDecks, rebuildDeck, removeDeckCard, restoreDeckCard, setDeckStatus } from "@/lib/deck/store";
+import { recordVersion, restoreVersion } from "@/lib/deck/history";
 import { exportDeck } from "@/lib/deck/export";
 import { deckTokens } from "@/lib/deck/tokens";
 import { addWant, removeWant, wantList } from "@/lib/collection/wants";
@@ -143,6 +144,62 @@ describe("deck store", () => {
     await restoreDeckCard(db, removed);
     v = (await getDeck(db, d.id))!;
     expect(v.cards.find((c) => c.name === "Big Staple")?.id).toBe(staple.id);
+  });
+
+  it("keeps cards you cut and Maybe cards out of rebuilds, until you add them back or let them back", async () => {
+    const d = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), status: "building" });
+    await rebuildDeck(db, d.id, { suggestUnowned: false });
+    let v = (await getDeck(db, d.id))!;
+    const row = (name: string) => v.cards.find((c) => c.name === name && c.board === "main")!;
+    const boards = (name: string) => v.cards.filter((c) => c.name === name).map((c) => c.board);
+    const cut = async () => cutOf((await getDeck(db, d.id))!.deck.settings);
+    expect(boards("Grim Altar")).toEqual(["main"]);
+    expect(boards("Blood Pact")).toEqual(["main"]);
+
+    // Cut one card, move another to the Maybe list, and take a basic out: then rebuild.
+    await removeDeckCard(db, d.id, row("Grim Altar").id);
+    await updateDeckCard(db, d.id, row("Blood Pact").id, { board: "maybe" });
+    await removeDeckCard(db, d.id, row("Swamp").id);
+    expect(await cut()).toEqual([id("Grim Altar")]);
+    await rebuildDeck(db, d.id, { suggestUnowned: false });
+    v = (await getDeck(db, d.id))!;
+    expect(boards("Grim Altar")).toEqual([]);
+    expect(boards("Blood Pact")).toEqual(["maybe"]);
+    expect(boards("Swamp")).toEqual(["main"]);
+    expect(v.progress.total).toBe(100);
+
+    // Undoing a removal forgets the cut; so does adding the card back by hand.
+    const blade = (await removeDeckCard(db, d.id, row("Doom Blade Test").id))!;
+    expect(await cut()).toEqual([id("Grim Altar"), id("Doom Blade Test")]);
+    await restoreDeckCard(db, blade);
+    expect(await cut()).toEqual([id("Grim Altar")]);
+    await addDeckCard(db, d.id, id("Grim Altar"));
+    expect(await cut()).toEqual([]);
+
+    // "Let them back" empties the list, and the next rebuild may pick the card again.
+    v = (await getDeck(db, d.id))!;
+    await updateDeckCard(db, d.id, row("Grim Altar").id, { locked: false });
+    await removeDeckCard(db, d.id, row("Grim Altar").id);
+    await updateDeck(db, d.id, { settings: { cut: [] } });
+    await rebuildDeck(db, d.id, { suggestUnowned: false });
+    v = (await getDeck(db, d.id))!;
+    expect(boards("Grim Altar")).toEqual(["main"]);
+  });
+
+  it("restoring an older version takes the cards it puts back off the cut list", async () => {
+    const d = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), status: "building" });
+    await rebuildDeck(db, d.id, { suggestUnowned: false });
+    const v = (await getDeck(db, d.id))!;
+    const withAltar = (await recordVersion(db, d.id, "changes", { rows: v.cards }))!;
+    await removeDeckCard(db, d.id, v.cards.find((c) => c.name === "Grim Altar")!.id);
+    await removeDeckCard(db, d.id, v.cards.find((c) => c.name === "Blood Pact")!.id);
+    // Two hours later, so the cuts make a version of their own.
+    await recordVersion(db, d.id, "changes", { now: new Date(Date.now() + 2 * 60 * 60 * 1000) });
+    expect(cutOf((await getDeck(db, d.id))!.deck.settings)).toHaveLength(2);
+    await restoreVersion(db, d.id, withAltar, placeCopies);
+    const after = (await getDeck(db, d.id))!;
+    expect(after.cards.filter((c) => c.name === "Grim Altar" || c.name === "Blood Pact").map((c) => c.board)).toEqual(["main", "main"]);
+    expect(cutOf(after.deck.settings)).toEqual([]);
   });
 
   it("buy suggestions turn into owned cards once you add a copy", async () => {

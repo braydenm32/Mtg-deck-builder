@@ -31,6 +31,7 @@ export function DeckActions({
   pinned = false,
   folders = [],
   look = null,
+  cut = 0,
 }: {
   deckId: number;
   name: string;
@@ -48,6 +49,8 @@ export function DeckActions({
   folders?: string[];
   /** The deck's look ("Full art", "Prefer"), or null when it has none. */
   look?: { label: string; strength: string } | null;
+  /** How many cards you cut from the deck, which rebuilds leave out. */
+  cut?: number;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string>();
@@ -132,7 +135,7 @@ export function DeckActions({
         <h2 className="font-semibold">Rebuild</h2>
         <p className="text-sm text-muted">Picks the best cards again from what you own. Locked cards and cards you added stay.</p>
         <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="h-5 w-5" checked={buy} onChange={(e) => setBuy(e.target.checked)} />
+          <input type="checkbox" className="h-5 w-5 shrink-0" checked={buy} onChange={(e) => setBuy(e.target.checked)} />
           Suggest cards to buy or proxy when my collection is short
         </label>
         {buy && !prices.hide && (
@@ -152,6 +155,19 @@ export function DeckActions({
           {busy === "rebuild" ? "Rebuilding…" : "Rebuild deck"}
         </Button>
         {note && <p className="text-sm text-muted" role="status">{note}</p>}
+        {cut > 0 && (
+          <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted">
+            <span>{cut === 1 ? "1 card you cut stays out when you rebuild." : `${cut} cards you cut stay out when you rebuild.`}</span>
+            <button
+              type="button"
+              className="-mx-2 inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-accent disabled:opacity-50"
+              onClick={() => patch({ settings: { cut: [] } }, cut === 1 ? "Let back in. A rebuild may pick it again." : "Let back in. A rebuild may pick them again.")}
+              disabled={!!busy}
+            >
+              Let {cut === 1 ? "it" : "them"} back
+            </button>
+          </p>
+        )}
       </section>
 
       <section className="space-y-2">
@@ -190,7 +206,7 @@ export function DeckActions({
         <div className="grid gap-2 sm:grid-cols-2">
           {STATUSES.map((s) => (
             <label key={s.value} className={`flex min-h-11 cursor-pointer gap-3 rounded-md border p-3 text-sm ${s.value === status ? "border-accent" : "border-line"}`}>
-              <input type="radio" name="status" className="mt-0.5 h-5 w-5" checked={s.value === status} onChange={() => patch({ status: s.value }, `Saved: ${s.label}`)} disabled={!!busy} />
+              <input type="radio" name="status" className="mt-0.5 h-5 w-5 shrink-0" checked={s.value === status} onChange={() => patch({ status: s.value }, `Saved: ${s.label}`)} disabled={!!busy} />
               <span>
                 <span className="font-medium">{s.label}</span>
                 <span className="block text-muted">{s.help}</span>
@@ -222,7 +238,7 @@ export function DeckActions({
         <label className="flex min-h-11 items-center gap-3 text-sm">
           <input
             type="checkbox"
-            className="h-5 w-5"
+            className="h-5 w-5 shrink-0"
             checked={pinned}
             onChange={(e) => patch({ pinned: e.target.checked }, e.target.checked ? "Pinned to the top of My decks" : "Unpinned")}
             disabled={!!busy}

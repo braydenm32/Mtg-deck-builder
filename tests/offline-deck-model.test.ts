@@ -5,7 +5,7 @@ import { DETAIL_FIELDS, detailRow } from "@/lib/cards/details";
 import { storeScryfallCards } from "@/lib/cards/store";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { inputsFor } from "@/lib/deck/analysis";
-import { addDeckCard, createDeck, getDeck, ownedSummary, removeDeckCard, restoreDeckCard, setDeckStatus, updateDeckCard } from "@/lib/deck/store";
+import { addDeckCard, createDeck, cutOf, getDeck, ownedSummary, removeDeckCard, restoreDeckCard, setDeckStatus, updateDeckCard } from "@/lib/deck/store";
 import { deckVersion } from "@/lib/deck/version";
 import type { DeckEdit, NewDeckEdit } from "@/lib/offline/deck-edits";
 import { applyDeckEdits, pendingRowId, tabCounts, type CardDetail, type OwnedIndex } from "@/lib/offline/deck-model";
@@ -90,6 +90,7 @@ function shown(v: Awaited<ReturnType<typeof getDeck>> & object) {
     progress: v.progress,
     costToFinish: v.costToFinish,
     counts: tabCounts(v),
+    cut: cutOf(v.deck.settings),
   };
 }
 
@@ -128,6 +129,7 @@ describe("a deck as edits leave it, on the device", () => {
     for (const name of ["Big Staple", "Shared Thing", "Bog Test", "Swamp"]) await addDeckCard(db, d.id, id(name));
     const server = (await getDeck(db, d.id))!;
     expect(shown(device)).toEqual(shown(server));
+    expect(shown(device).cut).toEqual([id("Blood Pact")]);
     expect(device.cards.find((c) => c.name === "Shared Thing")?.inDecks).toEqual([{ id: other.id, name: "Other" }]);
 
     // Putting the removed card back.

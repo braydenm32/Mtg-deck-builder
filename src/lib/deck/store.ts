@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-or
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Db } from "@/db/client";
 import { cards, collectionItems, deckCards, deckSnapshots, decks, games, printings } from "@/db/schema";
+import { NotFoundError } from "@/lib/errors";
 import { recordVersion } from "./history";
 import { cardsByName } from "@/lib/cards/lookup";
 import { colorString, identityWithin, normName } from "@/lib/cards/normalize";
@@ -15,12 +16,12 @@ import { themeLabel, themeParts, themeScore } from "./themes";
 import { lookFitter, type LookFitter } from "@/lib/aesthetic/data";
 import { FITS, hasAesthetic } from "@/lib/aesthetic/settings";
 
-import { CLAIMING, targetBracketOf, type BuildSettings, type DeckStatus } from "./status";
+import { CLAIMING, cutOf, targetBracketOf, withCut, withoutCut, type BuildSettings, type DeckStatus } from "./status";
 
 export type Deck = typeof decks.$inferSelect;
 export type DeckCard = typeof deckCards.$inferSelect;
 export const DECK_STATUSES: DeckStatus[] = ["idea", "building", "built", "retired"];
-export { CLAIMING, DEFAULT_TARGET_BRACKET, STATUS_LABEL, targetBracketOf, type BuildSettings, type DeckStatus } from "./status";
+export { CLAIMING, cutOf, DEFAULT_TARGET_BRACKET, STATUS_LABEL, targetBracketOf, type BuildSettings, type DeckStatus } from "./status";
 
 type CardRow = typeof cards.$inferSelect;
 type Stack = typeof collectionItems.$inferSelect;
@@ -188,6 +189,7 @@ export type PoolOptions = {
  */
 export async function candidatePool(db: Db, identity: string, excludeIds: string[], opts: PoolOptions = {}): Promise<Candidate[]> {
   const include = new Set(opts.include ?? []);
+  const exclude = new Set(excludeIds);
   const rows = await db
     .select()
     .from(cards)
@@ -205,7 +207,7 @@ export async function candidatePool(db: Db, identity: string, excludeIds: string
   const pool: Candidate[] = [];
   for (const c of rows) {
     const forced = include.has(c.oracleId);
-    if (excludeIds.includes(c.oracleId) || (!forced && !identityWithin(c.colorIdentity, identity))) continue;
+    if (exclude.has(c.oracleId) || (!forced && !identityWithin(c.colorIdentity, identity))) continue;
     if (!forced && /^(Token|Card|Emblem)\b/.test(c.typeLine)) continue;
     const o = own.get(c.oracleId);
     const e = edhrec.get(c.normName) ?? edhrec.get(c.normFrontName);
@@ -256,7 +258,7 @@ export type CreateDeckInput = {
 
 export async function createDeck(db: Db, input: CreateDeckInput): Promise<Deck> {
   const cmdrs = await commandersOf(db, { commanderOracleId: input.commanderOracleId, partnerOracleId: input.partnerOracleId ?? null });
-  if (!cmdrs.length) throw new Error("Commander not found");
+  if (!cmdrs.length) throw new NotFoundError("Commander not found");
   const identity = colorString(cmdrs.flatMap((c) => [...c.colorIdentity]));
   const label = input.theme ? themeLabel(input.theme) : "";
   const name = input.name?.trim() || `${cmdrs[0].name.split(",")[0].split(" // ")[0]}${label ? ` ${label}` : ""}`;
@@ -284,25 +286,28 @@ export async function createDeck(db: Db, input: CreateDeckInput): Promise<Deck> 
  */
 export async function rebuildDeck(db: Db, deckId: number, override: BuildSettings = {}): Promise<BuildResult> {
   const [deck] = await db.select().from(decks).where(eq(decks.id, deckId));
-  if (!deck) throw new Error("Deck not found");
+  if (!deck) throw new NotFoundError("Deck not found");
   // Keep the deck as it was, so the rebuild can be undone from its history.
   await recordVersion(db, deckId, "before-rebuild");
   const settings: BuildSettings = { ...(deck.settings as BuildSettings), ...override };
   const cmdrs = await commandersOf(db, deck);
-  if (!cmdrs.length) throw new Error("Commander not found");
+  if (!cmdrs.length) throw new NotFoundError("Commander not found");
   const [edh, existing, look] = await Promise.all([
     deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme),
     db.select().from(deckCards).where(eq(deckCards.deckId, deckId)),
     lookFitter(db, settings.aesthetic),
   ]);
-  const pool = await candidatePool(db, deck.colorIdentity, cmdrs.map((c) => c.oracleId), {
+  const locked = existing.filter((c) => c.board === "main" && c.locked);
+  const lockedIds = new Set(locked.map((l) => l.oracleId));
+  // Cards you cut stay out, and a card on the Maybe list isn't picked for the main deck as well.
+  const leftOut = [...cutOf(settings), ...existing.filter((c) => c.board === "maybe").map((c) => c.oracleId)].filter((id) => !lockedIds.has(id));
+  const pool = await candidatePool(db, deck.colorIdentity, [...cmdrs.map((c) => c.oracleId), ...leftOut], {
     excludeDeckId: deckId,
     theme: deck.theme,
     edhrec: edh?.cards,
-    include: existing.filter((c) => c.board === "main" && c.locked).map((c) => c.oracleId),
+    include: [...lockedIds],
     look,
   });
-  const locked = existing.filter((c) => c.board === "main" && c.locked);
   const build = (lands?: number) =>
     buildDeck({
       commander: { name: cmdrs.map((c) => c.name).join(" + "), colorIdentity: deck.colorIdentity, gameChangers: cmdrs.filter((c) => c.gameChanger).length },
@@ -325,7 +330,6 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
 
   const basicIds = await basicOracleIds(db);
   const synergyOf = new Map(pool.map((c) => [c.oracleId, c.edhrec?.synergy ?? null]));
-  const lockedIds = new Set(locked.map((l) => l.oracleId));
   const deckOracleId = (id: string) => (id.startsWith("basic:") ? (basicIds.get(id.slice(6)) ?? id) : id);
   // In a deck with a look, a card to buy shows the printing in the look, and a basic your copy in it.
   const pictures = look ? await lookPictures(db, look, result.cards.filter((c) => !lockedIds.has(c.oracleId)), deckOracleId) : new Map<string, string>();
@@ -605,15 +609,20 @@ export async function deleteDeck(db: Db, deckId: number) {
 
 /** Add a card by hand. Hand-added cards are locked so rebuilding keeps them. */
 export async function addDeckCard(db: Db, deckId: number, oracleId: string, opts: { board?: "main" | "maybe"; acquire?: "buy" | "proxy" | null } = {}) {
-  const [card] = await db.select().from(cards).where(eq(cards.oracleId, oracleId));
-  if (!card) throw new Error("Card not found");
+  // One round trip for the card, the deck's row for it, and the deck (for its cut list).
+  const [[card], [existing], [deck]] = await db.batch([
+    db.select().from(cards).where(eq(cards.oracleId, oracleId)),
+    db
+      .select()
+      .from(deckCards)
+      .where(and(eq(deckCards.deckId, deckId), eq(deckCards.oracleId, oracleId), inArray(deckCards.board, ["main", "maybe", "wanted", "upgrade"]))),
+    db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, deckId)),
+  ]);
+  if (!card) throw new NotFoundError("Card not found");
+  if (!deck) throw new NotFoundError("Deck not found");
   const board = opts.board ?? "main";
   // A card you made up can't be bought: it goes in as a proxy.
   if (card.custom) opts = { ...opts, acquire: "proxy" };
-  const [existing] = await db
-    .select()
-    .from(deckCards)
-    .where(and(eq(deckCards.deckId, deckId), eq(deckCards.oracleId, oracleId), inArray(deckCards.board, ["main", "maybe", "wanted", "upgrade"])));
   const anyNumber = isBasicLand(card.name) || /a deck can have any number of cards named/i.test(card.oracleText);
   if (existing && existing.board === board && anyNumber) {
     await db.update(deckCards).set({ quantity: existing.quantity + 1, locked: true }).where(eq(deckCards.id, existing.id));
@@ -632,7 +641,9 @@ export async function addDeckCard(db: Db, deckId: number, oracleId: string, opts
       reason: "Added by you",
     });
   }
-  await db.update(decks).set({ updatedAt: now() }).where(eq(decks.id, deckId));
+  // Adding a card you cut lets it back into rebuilds.
+  const settings = withoutCut(deck.settings, [oracleId]);
+  await db.update(decks).set({ updatedAt: now(), ...(settings ? { settings } : {}) }).where(eq(decks.id, deckId));
   await placeCopies(db, deckId);
 }
 
@@ -680,16 +691,39 @@ export async function updateDeckCard(
   await placeCopies(db, deckId);
 }
 
+/** Taking a card out of the main deck or the Maybe list counts as cutting it (basics come and go with the mana base). */
+const cutsCard = (row: Pick<DeckCard, "board">, name: string | null) => (row.board === "main" || row.board === "maybe") && !(name && isBasicLand(name));
+
+/** Remove a row. A card you cut stays out of the deck's rebuilds until you add it back (or undo). */
 export async function removeDeckCard(db: Db, deckId: number, cardId: number) {
-  const [row] = await db.select().from(deckCards).where(and(eq(deckCards.id, cardId), eq(deckCards.deckId, deckId), ne(deckCards.board, "commander")));
-  if (!row) return undefined;
-  await db.delete(deckCards).where(eq(deckCards.id, cardId));
+  const [[found], [deck]] = await db.batch([
+    db
+      .select({ dc: deckCards, name: cards.name })
+      .from(deckCards)
+      .leftJoin(cards, eq(cards.oracleId, deckCards.oracleId))
+      .where(and(eq(deckCards.id, cardId), eq(deckCards.deckId, deckId), ne(deckCards.board, "commander"))),
+    db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, deckId)),
+  ]);
+  if (!found) return undefined;
+  const row = found.dc;
+  const settings = deck && cutsCard(row, found.name) ? withCut(deck.settings, row.oracleId) : undefined;
+  await db.batch([db.delete(deckCards).where(eq(deckCards.id, cardId)), ...(settings ? [db.update(decks).set({ settings }).where(eq(decks.id, deckId))] : [])]);
   return row;
 }
 
-/** Put a removed row back exactly (for undo). */
+/** Let cards you cut back into a deck's rebuilds (you added them some other way: a package, a shared-card move). */
+export async function forgetCuts(db: Db, deckId: number, oracleIds: string[]) {
+  if (!oracleIds.length) return;
+  const [deck] = await db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, deckId));
+  const settings = deck ? withoutCut(deck.settings, oracleIds) : undefined;
+  if (settings) await db.update(decks).set({ settings }).where(eq(decks.id, deckId));
+}
+
+/** Put a removed row back exactly (for undo); the card is no longer cut. */
 export async function restoreDeckCard(db: Db, row: DeckCard) {
-  await db.insert(deckCards).values(row).onConflictDoNothing();
+  const [deck] = await db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, row.deckId));
+  const settings = deck ? withoutCut(deck.settings, [row.oracleId]) : undefined;
+  await db.batch([db.insert(deckCards).values(row).onConflictDoNothing(), ...(settings ? [db.update(decks).set({ settings }).where(eq(decks.id, row.deckId))] : [])]);
   await placeCopies(db, row.deckId);
 }
 

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cards, deckCards, deckSnapshots, decks, type SnapshotRow } from "@/db/schema";
+import { withoutCut } from "./status";
 
 /**
  * Deck history: the main deck and Maybe list as they were, so any version can be put back.
@@ -165,14 +166,19 @@ export async function listVersions(db: Db, deckId: number, currentHash?: string)
  * builder's suggestions stay). The deck as it was is kept first; its id is returned for Undo.
  */
 export async function restoreVersion(db: Db, deckId: number, versionId: number, placeCopies: (db: Db, deckId: number) => Promise<unknown>): Promise<number | undefined> {
-  const [snap] = await db.select().from(deckSnapshots).where(and(eq(deckSnapshots.id, versionId), eq(deckSnapshots.deckId, deckId)));
-  if (!snap) return undefined;
+  const [[snap], [deck]] = await db.batch([
+    db.select().from(deckSnapshots).where(and(eq(deckSnapshots.id, versionId), eq(deckSnapshots.deckId, deckId))),
+    db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, deckId)),
+  ]);
+  if (!snap || !deck) return undefined;
   const before = await recordVersion(db, deckId, "before-restore");
   const known = new Set(
     (snap.rows.length ? await db.select({ id: cards.oracleId }).from(cards).where(inArray(cards.oracleId, [...new Set(snap.rows.map((r) => r.oracleId))])) : []).map((r) => r.id),
   );
   const rows = snap.rows.filter((r) => known.has(r.oracleId));
   const ids = rows.map((r) => r.oracleId);
+  // A card the version puts back is no longer one you cut.
+  const settings = withoutCut(deck.settings, ids);
   await db.batch([
     db.delete(deckCards).where(and(eq(deckCards.deckId, deckId), inArray(deckCards.board, BOARDS))),
     ...(rows.length
@@ -196,7 +202,10 @@ export async function restoreVersion(db: Db, deckId: number, versionId: number, 
           ),
         ]
       : []),
-    db.update(decks).set({ updatedAt: new Date().toISOString() }).where(eq(decks.id, deckId)),
+    db
+      .update(decks)
+      .set({ updatedAt: new Date().toISOString(), ...(settings ? { settings } : {}) })
+      .where(eq(decks.id, deckId)),
   ]);
   await placeCopies(db, deckId);
   // The restored version is now the deck: mark it current by keeping it as a fresh version.
