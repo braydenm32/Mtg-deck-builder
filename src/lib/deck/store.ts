@@ -11,6 +11,8 @@ import { NON_DECK_LAYOUTS } from "@/lib/cards/rows";
 import { commanderData, edhrecEnabled, type EdhrecCard } from "@/lib/edhrec/client";
 import { buildDeck, isBasicLand, type BuildResult, type Candidate, type Role } from "./build";
 import { parseDecklist } from "./decklist";
+import { deckEntries } from "./entries";
+import { prefetchDeckCombos } from "@/lib/spellbook/client";
 import { cardRoles } from "./roles";
 import { recommendedLands } from "./stats";
 import { themeLabel, themeParts, themeScore } from "./themes";
@@ -32,7 +34,7 @@ const now = () => new Date().toISOString();
 const chunks = <T,>(list: T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 /** Roles for a card, from the shared role tagger (a cards row is a DeckCardInput). */
-function rolesOf(c: CardRow): Role[] {
+function rolesOf(c: Parameters<typeof cardRoles>[0]): Role[] {
   return cardRoles(c);
 }
 
@@ -174,6 +176,39 @@ export function mergeEdhrecPages<P extends { numDecks: number; cards: EdhrecCard
   return { ...pages[0], numDecks: pages.reduce((n, p) => n + p.numDecks, 0), cards: [...byName.values()] };
 }
 
+/**
+ * Every colour identity within `identity`, as stored (WUBRG order, "" for colourless): "WB" gives
+ * "", "W", "B", "WB". At most 32.
+ */
+export function identitySubsets(identity: string): string[] {
+  let out = [""];
+  for (const letter of colorString([...identity])) out = [...out, ...out.map((s) => s + letter)];
+  return out;
+}
+
+/** What candidatePool, the role tagger, the theme score and the look fit read of a card. */
+const POOL_COLUMNS = {
+  oracleId: cards.oracleId,
+  name: cards.name,
+  normName: cards.normName,
+  normFrontName: cards.normFrontName,
+  manaCost: cards.manaCost,
+  cmc: cards.cmc,
+  typeLine: cards.typeLine,
+  oracleText: cards.oracleText,
+  colors: cards.colors,
+  colorIdentity: cards.colorIdentity,
+  keywords: cards.keywords,
+  layout: cards.layout,
+  legalCommander: cards.legalCommander,
+  canBeCommander: cards.canBeCommander,
+  edhrecRank: cards.edhrecRank,
+  gameChanger: cards.gameChanger,
+  cardFaces: cards.cardFaces,
+  priceUsd: cards.priceUsd,
+  looks: cards.looks,
+};
+
 export type PoolOptions = {
   excludeDeckId?: number;
   theme?: string | null;
@@ -191,17 +226,21 @@ export type PoolOptions = {
 export async function candidatePool(db: Db, identity: string, excludeIds: string[], opts: PoolOptions = {}): Promise<Candidate[]> {
   const include = new Set(opts.include ?? []);
   const exclude = new Set(excludeIds);
-  const rows = await db
-    .select()
-    .from(cards)
-    .where(
-      or(
-        and(eq(cards.legalCommander, "legal"), eq(cards.paper, true)),
-        include.size ? inArray(cards.oracleId, [...include]) : undefined,
+  // Only cards within the identity (through cards_color_identity_idx) and only the columns used:
+  // the whole legal catalogue with every column was ~32 MB from the hosted database per build.
+  const [rows, own, { byCard, byStack }] = await Promise.all([
+    db
+      .select(POOL_COLUMNS)
+      .from(cards)
+      .where(
+        or(
+          and(eq(cards.legalCommander, "legal"), eq(cards.paper, true), inArray(cards.colorIdentity, identitySubsets(identity))),
+          include.size ? inArray(cards.oracleId, [...include]) : undefined,
+        ),
       ),
-    );
-  const own = await ownership(db);
-  const { byCard, byStack } = await placements(db, { excludeDeckId: opts.excludeDeckId });
+    ownership(db),
+    placements(db, { excludeDeckId: opts.excludeDeckId }),
+  ]);
   const edhrec = new Map<string, EdhrecCard>();
   for (const e of opts.edhrec ?? []) edhrec.set(normName(e.name), e);
 
@@ -288,16 +327,18 @@ export async function createDeck(db: Db, input: CreateDeckInput): Promise<Deck> 
 export async function rebuildDeck(db: Db, deckId: number, override: BuildSettings = {}): Promise<BuildResult> {
   const [deck] = await db.select().from(decks).where(eq(decks.id, deckId));
   if (!deck) throw new NotFoundError("Deck not found");
-  // Keep the deck as it was, so the rebuild can be undone from its history.
-  await recordVersion(db, deckId, "before-rebuild");
   const settings: BuildSettings = { ...(deck.settings as BuildSettings), ...override };
-  const cmdrs = await commandersOf(db, deck);
-  if (!cmdrs.length) throw new NotFoundError("Commander not found");
-  const [edh, existing, look] = await Promise.all([
-    deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme),
+  // Keep the deck as it was, so the rebuild can be undone from its history; it only writes the
+  // history, so the reads the build needs go alongside it.
+  const [, cmdrs, existing, look, basicIds] = await Promise.all([
+    recordVersion(db, deckId, "before-rebuild"),
+    commandersOf(db, deck),
     db.select().from(deckCards).where(eq(deckCards.deckId, deckId)),
     lookFitter(db, settings.aesthetic),
+    basicOracleIds(db),
   ]);
+  if (!cmdrs.length) throw new NotFoundError("Commander not found");
+  const edh = await deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme);
   const locked = existing.filter((c) => c.board === "main" && c.locked);
   const lockedIds = new Set(locked.map((l) => l.oracleId));
   // Cards you cut stay out, and a card on the Maybe list isn't picked for the main deck as well.
@@ -329,7 +370,6 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
     if (Math.abs(lands - result.counts.lands) > 1) result = build(lands);
   }
 
-  const basicIds = await basicOracleIds(db);
   const synergyOf = new Map(pool.map((c) => [c.oracleId, c.edhrec?.synergy ?? null]));
   const deckOracleId = (id: string) => (id.startsWith("basic:") ? (basicIds.get(id.slice(6)) ?? id) : id);
   // In a deck with a look, a card to buy shows the printing in the look, and a basic your copy in it.
@@ -392,6 +432,11 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
     db.update(decks).set({ updatedAt: now(), settings }).where(eq(decks.id, deckId)),
   ]);
   await placeCopies(db, deckId);
+  // The new list's combos, asked for now so the Overview you land on doesn't wait for Spellbook.
+  prefetchDeckCombos(db, deckId, async () => {
+    const v = await getDeck(db, deckId);
+    return v ? deckEntries(v) : undefined;
+  });
   return result;
 }
 
@@ -466,27 +511,33 @@ async function basicOracleIds(db: Db): Promise<Map<string, string>> {
  * The commander(s) are placed first: a deck holds its commander's copy like any card in the 99.
  */
 export async function placeCopies(db: Db, deckId: number) {
-  const [deck] = await db.select().from(decks).where(eq(decks.id, deckId));
-  if (!deck) return;
-  await syncCommanderRows(db, deck);
-  const rows = (
-    await db
+  // Two rounds of reads: the deck with its rows, then what you own of those cards with what other
+  // decks hold (each read used to wait for the one before).
+  const readRows = () =>
+    db
       .select({ dc: deckCards, name: cards.name })
       .from(deckCards)
       .leftJoin(cards, eq(cards.oracleId, deckCards.oracleId))
-      .where(and(eq(deckCards.deckId, deckId), inArray(deckCards.board, ["commander", "main"])))
-  ).sort((a, b) => Number(b.dc.board === "commander") - Number(a.dc.board === "commander"));
+      .where(and(eq(deckCards.deckId, deckId), inArray(deckCards.board, ["commander", "main"])));
+  const [[deck], firstRows] = await db.batch([db.select().from(decks).where(eq(decks.id, deckId)), readRows()]);
+  if (!deck) return;
+  const commanderRows = firstRows.filter((r) => r.dc.board === "commander").map((r) => r.dc);
+  const rows = ((await syncCommanderRows(db, deck, commanderRows)) ? await readRows() : firstRows).sort(
+    (a, b) => Number(b.dc.board === "commander") - Number(a.dc.board === "commander"),
+  );
   if (!CLAIMING.includes(deck.status)) {
     // Ideas and retired decks hold no copies.
     const held = rows.filter((r) => r.dc.collectionItemId !== null).map((r) => r.dc.id);
     if (held.length) await db.update(deckCards).set({ collectionItemId: null }).where(inArray(deckCards.id, held));
     return;
   }
-  const own = await ownership(
-    db,
-    rows.map((r) => r.dc.oracleId),
-  );
-  const { byStack } = await placements(db, { excludeDeckId: deckId });
+  const [own, { byStack }] = await Promise.all([
+    ownership(
+      db,
+      rows.map((r) => r.dc.oracleId),
+    ),
+    placements(db, { excludeDeckId: deckId }),
+  ]);
   // A deck with a look takes your copies in the look first (a full-art copy over a plain one).
   const aesthetic = (deck.settings as BuildSettings | null)?.aesthetic;
   const look = hasAesthetic(aesthetic) ? await lookFitter(db, aesthetic, [...own.values()].flatMap((o) => o.stacks)) : undefined;
@@ -523,16 +574,19 @@ export async function placeCopies(db: Db, deckId: number) {
  * like the rest of the deck. Adds missing rows and drops ones for a commander the deck no longer has.
  * Returns true when it changed anything.
  */
-async function syncCommanderRows(db: Db, deck: Pick<Deck, "id" | "commanderOracleId" | "partnerOracleId">): Promise<boolean> {
+async function syncCommanderRows(db: Db, deck: Pick<Deck, "id" | "commanderOracleId" | "partnerOracleId">, have: readonly DeckCard[]): Promise<boolean> {
   const want = [deck.commanderOracleId, deck.partnerOracleId].filter((x): x is string => !!x);
-  const have = await db.select().from(deckCards).where(and(eq(deckCards.deckId, deck.id), eq(deckCards.board, "commander")));
   const stale = have.filter((r) => !want.includes(r.oracleId)).map((r) => r.id);
   const missing = want.filter((id) => !have.some((r) => r.oracleId === id));
-  if (stale.length) await db.delete(deckCards).where(inArray(deckCards.id, stale));
-  if (missing.length) {
-    await db.insert(deckCards).values(missing.map((oracleId) => ({ deckId: deck.id, oracleId, board: "commander", role: "other", locked: true, addedBy: "user", reason: "Commander" })));
-  }
-  return stale.length > 0 || missing.length > 0;
+  const writes = [
+    ...(stale.length ? [db.delete(deckCards).where(inArray(deckCards.id, stale))] : []),
+    ...(missing.length
+      ? [db.insert(deckCards).values(missing.map((oracleId) => ({ deckId: deck.id, oracleId, board: "commander", role: "other", locked: true, addedBy: "user", reason: "Commander" })))]
+      : []),
+  ];
+  const [first, ...rest] = writes;
+  if (first) await db.batch([first, ...rest]);
+  return writes.length > 0;
 }
 
 export async function setDeckStatus(db: Db, deckId: number, status: DeckStatus) {
@@ -601,7 +655,7 @@ export async function copyDeck(db: Db, deckId: number, name?: string): Promise<D
       .returning(),
     ...chunks(values, 100).map((part) => db.insert(deckCards).values(part.map((v) => ({ ...v, deckId: newId })))),
   ]);
-  await syncCommanderRows(db, copy);
+  await syncCommanderRows(db, copy, await db.select().from(deckCards).where(and(eq(deckCards.deckId, copy.id), eq(deckCards.board, "commander"))));
   return copy;
 }
 
@@ -698,26 +752,25 @@ export async function addDeckCard(db: Db, deckId: number, oracleId: string, opts
   // A card you made up can't be bought: it goes in as a proxy.
   if (card.custom) opts = { ...opts, acquire: "proxy" };
   const anyNumber = isBasicLand(card.name) || /a deck can have any number of cards named/i.test(card.oracleText);
-  if (existing && existing.board === board && anyNumber) {
-    await db.update(deckCards).set({ quantity: existing.quantity + 1, locked: true }).where(eq(deckCards.id, existing.id));
-  } else if (existing) {
-    await db.update(deckCards).set({ board, locked: true, addedBy: "user", acquire: opts.acquire ?? existing.acquire }).where(eq(deckCards.id, existing.id));
-  } else {
-    await db.insert(deckCards).values({
-      deckId,
-      oracleId,
-      quantity: 1,
-      board,
-      role: primaryRoleOf(card),
-      acquire: opts.acquire ?? null,
-      locked: true,
-      addedBy: "user",
-      reason: "Added by you",
-    });
-  }
-  // Adding a card you cut lets it back into rebuilds.
+  const write =
+    existing && existing.board === board && anyNumber
+      ? db.update(deckCards).set({ quantity: existing.quantity + 1, locked: true }).where(eq(deckCards.id, existing.id))
+      : existing
+        ? db.update(deckCards).set({ board, locked: true, addedBy: "user", acquire: opts.acquire ?? existing.acquire }).where(eq(deckCards.id, existing.id))
+        : db.insert(deckCards).values({
+            deckId,
+            oracleId,
+            quantity: 1,
+            board,
+            role: primaryRoleOf(card),
+            acquire: opts.acquire ?? null,
+            locked: true,
+            addedBy: "user",
+            reason: "Added by you",
+          });
+  // Adding a card you cut lets it back into rebuilds. The row and the deck's time go in one batch.
   const settings = withoutCut(deck.settings, [oracleId]);
-  await db.update(decks).set({ updatedAt: now(), ...(settings ? { settings } : {}) }).where(eq(decks.id, deckId));
+  await db.batch([write, db.update(decks).set({ updatedAt: now(), ...(settings ? { settings } : {}) }).where(eq(decks.id, deckId))]);
   await placeCopies(db, deckId);
 }
 
@@ -750,8 +803,8 @@ export async function updateDeckCard(
     if (patch.tags !== undefined) set.tags = patch.tags.length ? [...new Set(patch.tags.map((t) => t.trim()).filter(Boolean))] : null;
     if (patch.roles !== undefined) {
       set.roles = patch.roles;
-      const [row] = await db.select({ oracleId: deckCards.oracleId }).from(deckCards).where(eq(deckCards.id, cardId));
-      const [card] = row ? await db.select().from(cards).where(eq(cards.oracleId, row.oracleId)) : [];
+      const [found] = await db.select({ card: cards }).from(deckCards).innerJoin(cards, eq(cards.oracleId, deckCards.oracleId)).where(eq(deckCards.id, cardId));
+      const card = found?.card;
       // The row's main role (how the Cards tab groups it) follows what you chose, or the automatic one.
       set.role = card ? (cardRoles({ ...card, roleOverride: patch.roles })[0] ?? "other") : "other";
     }
@@ -762,7 +815,9 @@ export async function updateDeckCard(
   if (patch.quantity !== undefined) set.quantity = Math.max(1, patch.quantity);
   // A commander's row only tracks its copy; it can't be moved, unlocked or resized.
   await db.update(deckCards).set(set).where(and(eq(deckCards.id, cardId), eq(deckCards.deckId, deckId), ne(deckCards.board, "commander")));
-  await placeCopies(db, deckId);
+  // Which copies the deck holds depends on its cards, their counts and boards, and buy/proxy marks;
+  // a lock, tags or roles change none of those, so there is nothing to deal again.
+  if (patch.board !== undefined || patch.quantity !== undefined || patch.acquire !== undefined) await placeCopies(db, deckId);
 }
 
 /** Taking a card out of the main deck or the Maybe list counts as cutting it (basics come and go with the mana base). */
