@@ -5,7 +5,8 @@ import { normName } from "@/lib/cards/normalize";
  * Scryfall-style search over your collection: `t:creature id:bg mv<=3 -is:foil o:"draw a card"`.
  *
  * Supported: t/type, o/oracle, n/name, c/color, id/identity, mv/cmc, r/rarity, s/set/e, usd, loc, tag,
- * and is:commander / foil / proxy / gamechanger / legendary / nohome / guessed / banned. A leading
+ * deck, and is:commander / foil / proxy / gamechanger / legendary / nohome / guessed / banned / trade /
+ * indeck (a deck holds copies of it) / free (at least one copy is in no deck). A leading
  * "-" negates a term; quotes keep spaces. Every term must match (there's no "or" yet). Words without
  * a key match the name, type or rules text, as the plain search does.
  *
@@ -101,7 +102,18 @@ const IS: Record<string, SQL> = {
   guessed: sql`ci.printing_confidence = 'guessed'`,
   banned: sql`c.legal_commander = 'banned'`,
   trade: sql`EXISTS (SELECT 1 FROM json_each(COALESCE(ci.tags, '[]')) WHERE lower(json_each.value) = 'trade')`,
+  // Copies a deck holds (deck_cards.collection_item_id, set only while the deck claims copies). Each
+  // is one lookup over the held deck cards (deck_cards_item_idx), made once for the whole search.
+  indeck: sql`ci.id IN (SELECT dc.collection_item_id FROM deck_cards dc WHERE dc.collection_item_id IS NOT NULL)`,
+  /** At least one copy of the stack is in no deck (the "1 free" on a row). */
+  free: sql`ci.id NOT IN (SELECT dc.collection_item_id FROM deck_cards dc JOIN collection_items h ON h.id = dc.collection_item_id
+    WHERE dc.collection_item_id IS NOT NULL GROUP BY dc.collection_item_id HAVING SUM(dc.quantity) >= MAX(h.quantity))`,
 };
+
+/** Copies held by a deck whose name has these words: deck:krenko, deck:"pod night". The few decks first, then their cards. */
+const inDeckNamed = (v: string) =>
+  sql`ci.id IN (SELECT dc.collection_item_id FROM decks d CROSS JOIN deck_cards dc ON dc.deck_id = d.id
+    WHERE dc.collection_item_id IS NOT NULL AND lower(d.name) LIKE ${like(v.toLowerCase())})`;
 
 const like = (v: string) => `%${v}%`;
 
@@ -142,6 +154,7 @@ export function parseSearch(q: string, price: SQL): ParsedSearch {
     // Your own tags on a stack (a JSON list): tag:cube, tag:"lent to sam". Case doesn't matter.
     else if (key === "tag" || key === "tags")
       cond = op === ":" || op === "=" ? sql`EXISTS (SELECT 1 FROM json_each(COALESCE(ci.tags, '[]')) WHERE lower(json_each.value) = ${value.toLowerCase()})` : undefined;
+    else if (key === "deck") cond = op === ":" || op === "=" ? inDeckNamed(value) : undefined;
     else if (key === "is" || key === "not") {
       const c = IS[value.toLowerCase()];
       cond = c && (op === ":" || op === "=") ? (key === "not" ? sql`NOT ${c}` : c) : undefined;

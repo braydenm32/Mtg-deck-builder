@@ -65,7 +65,7 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
             </li>
           )}
         </ul>
-        {!undone && <ImportOutcome result={result.result} />}
+        {!undone && <ImportOutcome result={result.result} batchId={batch.id} />}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted">From</dt>
           <dd className="min-w-0 break-words">
@@ -114,8 +114,8 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
               Import a file
             </Link>
           ) : (
-            <Link href="/collection?sort=added" className="inline-flex min-h-12 items-center rounded-md bg-accent px-5 text-base font-medium text-accent-fg">
-              See your collection
+            <Link href={`/collection?batch=${batch.id}&sort=added`} className="inline-flex min-h-12 items-center rounded-md bg-accent px-5 text-base font-medium text-accent-fg">
+              See these cards
             </Link>
           )}
           {undoable && <UndoImportButton batchId={batch.id} label={label} when={when} />}

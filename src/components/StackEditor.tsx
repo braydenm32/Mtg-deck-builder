@@ -7,6 +7,7 @@ import { readdRequest } from "@/lib/collection/readd";
 import type { Place } from "@/lib/collection/locations";
 import { convert, currencySymbol, DEFAULT_PRICE_VIEW, toUsd, type PriceView } from "@/lib/money";
 import { cancelCollectionWrite, sendOrQueue, stackOf, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
+import { CorrectSheet, type CopyChange } from "./collection/CorrectSheet";
 import { CollectionNotSaved } from "./offline/CollectionNotSaved";
 import { MoveSheet } from "./MoveSheet";
 import { money } from "./ui";
@@ -50,10 +51,13 @@ export function StackEditor({
   stacks,
   prices = DEFAULT_PRICE_VIEW,
   places = [],
+  name = "",
 }: {
   stacks: Stack[];
   prices?: PriceView;
   places?: Place[];
+  /** The card's name, for the list of its printings when correcting copies. */
+  name?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<number>();
@@ -68,6 +72,9 @@ export function StackEditor({
   const [tagging, setTagging] = useState<Stack>();
   const [tagText, setTagText] = useState("");
   const [tagProblem, setTagProblem] = useState<string>();
+  const [correcting, setCorrecting] = useState<Stack>();
+  /** Copies just corrected: the stack they're in now, and how to put them back (Undo). */
+  const [corrected, setCorrected] = useState<{ to: number; count: number; before: Record<string, unknown>; text: string }>();
   const [selling, setSelling] = useState<Stack>();
   const [sellCount, setSellCount] = useState(1);
   const [sellPrice, setSellPrice] = useState("");
@@ -290,6 +297,36 @@ export function StackEditor({
     router.refresh();
   }
 
+  /** Correct what copies are (printing, finish, condition, language, proxy); Undo sends it back. */
+  async function correct(s: Stack, change: CopyChange, count: number) {
+    setError(undefined);
+    setSaved(undefined);
+    setCorrected(undefined);
+    const some = count < s.quantity ? count : undefined;
+    const copies = count === 1 ? "1 copy" : `${count} copies`;
+    const r = await save(s, { label: `Correct ${copies} of ${label(s)}`, url: `/api/collection/items/${s.id}`, method: "PATCH", body: { change, count: some } });
+    setCorrecting(undefined);
+    if (r.queued) return setSaved(WAIT_NOTE);
+    if (turnedDown(r)) return (setError(CHANGED), router.refresh());
+    if (!r.ok) return setError("Couldn't save that correction. Try again.");
+    const a = r.answer as { id?: number; changed?: number; before?: Record<string, unknown> } | undefined;
+    if (a?.id && a.before && a.changed) setCorrected({ to: a.id, count: a.changed, before: a.before, text: `Corrected ${a.changed === 1 ? "1 copy" : `${a.changed} copies`} of ${label(s)}.` });
+    else setSaved("Saved.");
+    router.refresh();
+  }
+
+  /** Undo a correction: the same change the other way, on the stack the copies are in now. */
+  async function undoCorrect() {
+    if (!corrected) return;
+    const { to, count, before } = corrected;
+    setCorrected(undefined);
+    const r = await sendOrQueue({ label: "Undo a correction", url: `/api/collection/items/${to}`, method: "PATCH", body: { change: before, count } });
+    if (r.queued) return setSaved(WAIT_NOTE);
+    if (!r.ok) return setError("Couldn't undo.");
+    setSaved("Put back as they were.");
+    router.refresh();
+  }
+
   /** Put a removed stack back as it was (all it carried but its added date), and give its decks their copy again. */
   async function undo() {
     if (!removed) return;
@@ -315,6 +352,14 @@ export function StackEditor({
             Removed {removed.stack.quantity}× {removed.stack.setCode.toUpperCase()} #{removed.stack.collectorNumber}.
           </span>
           <button className="min-h-11 px-2 font-semibold underline" onClick={undo}>
+            Undo
+          </button>
+        </div>
+      )}
+      {corrected && (
+        <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-(--panel-2) px-3 text-sm" role="status">
+          <span>{corrected.text}</span>
+          <button className="min-h-11 px-2 font-semibold underline" onClick={undoCorrect}>
             Undo
           </button>
         </div>
@@ -377,7 +422,10 @@ export function StackEditor({
                 )}
                 {s.printingConfidence === "guessed" && (
                   <div className="mt-1 text-[13px] text-warn">
-                    Printing guessed{s.matchNote ? `: ${s.matchNote}` : " from the name"}. Its value uses the cheapest printing.
+                    Printing guessed{s.matchNote ? `: ${s.matchNote}` : " from the name"}. Its value uses the cheapest printing.{" "}
+                    <button type="button" className="-my-3 inline-flex min-h-11 items-center font-medium underline" disabled={busy === s.id} onClick={() => setCorrecting(s)}>
+                      Pick the printing
+                    </button>
                   </div>
                 )}
                 {s.printingConfidence !== "guessed" && s.matchNote && <div className="mt-1 text-[13px] text-warn">{s.matchNote}</div>}
@@ -451,6 +499,16 @@ export function StackEditor({
               }}
             >
               {menu.location ? "Move to another box or binder" : "Give it a home"}
+            </button>
+            <button
+              type="button"
+              className="sheet-link"
+              onClick={() => {
+                setMenu(undefined);
+                setCorrecting(menu);
+              }}
+            >
+              {menu.printingConfidence === "guessed" ? "Fix the printing, finish or condition" : "Correct the printing, finish or condition"}
             </button>
             {!prices.hide && (
               <button
@@ -657,6 +715,7 @@ export function StackEditor({
           </div>
         </>
       )}
+      {correcting && <CorrectSheet name={name} copies={correcting} onSave={(change, count) => correct(correcting, change, count)} onClose={() => setCorrecting(undefined)} />}
       {moving && (
         <MoveSheet
           title={moving.location ? "Move to another box or binder" : `Give ${moving.quantity === 1 ? "it" : "them"} a home`}

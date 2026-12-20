@@ -11,6 +11,10 @@ import { knownLocations } from "@/lib/collection/locations";
 import { viewTotals } from "@/lib/collection/summary";
 import { money } from "@/components/ui";
 import { getPriceView } from "@/lib/settings";
+import { importBatches } from "@/db/schema";
+import { sourceLabel } from "@/lib/collection/import";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -42,17 +46,23 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
   const f = parseFilters(sp);
   const db = await getDb();
   // The set list for the filters loads when they open (/api/collection/sets); here only the chosen set's name.
-  const [result, pv, places, set] = await Promise.all([
+  const [result, pv, places, set, batch] = await Promise.all([
     queryCollection(db, f, { totals: viewTotals }),
     getPriceView(),
     knownLocations(db),
     f.set ? setName(db, f.set).then((name) => ({ code: f.set!, name: name ?? f.set!.toUpperCase() })) : undefined,
+    f.batch ? db.select({ source: importBatches.source, createdAt: importBatches.createdAt }).from(importBatches).where(eq(importBatches.id, f.batch)) : undefined,
   ]);
+  // "What just came in": which import, or since when the scan session ran.
+  const cameIn = {
+    batch: batch?.[0] ? `From the ${sourceLabel(batch[0].source)} import, ${formatDate(batch[0].createdAt)}` : "From one import",
+    scanned: f.scanned ? `Scanned since ${formatDateTime(f.scanned)}` : "",
+  };
   const { cards, totals, page, pages, summary: t } = result;
 
   // The top bar carries the title, so the page opens on the search.
   const availability = await cardAvailability(db, cards.map((c) => c.oracleId));
-  const narrowed = Boolean(f.ci || f.type || f.rarity || f.set || f.commander || f.loc || f.nohome);
+  const narrowed = Boolean(f.ci || f.type || f.rarity || f.set || f.commander || f.loc || f.nohome || f.batch || f.scanned);
   const filtered = Boolean(f.q) || narrowed;
   const value = money(t.value, pv);
   const approx = t.estimated > 0 || t.unpriced > 0;
@@ -90,7 +100,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
         };
 
   return (
-    <CollectionSearch f={f} params={params} set={set} places={places.map((p) => p.location)} hidePrices={pv.hide} summary={summary}>
+    <CollectionSearch f={f} params={params} set={set} places={places.map((p) => p.location)} hidePrices={pv.hide} summary={summary} cameIn={cameIn}>
       {unknown.length > 0 && (
         <p className="mb-3 text-[13px] text-muted">
           Left out of the search, as it isn&rsquo;t something it understands: {unknown.map((u) => `“${u}”`).join(", ")}. The filters button has search tips.

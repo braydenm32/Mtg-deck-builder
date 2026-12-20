@@ -13,7 +13,8 @@
  *   u32 card[count]      index into header.cards (0xffffffff: not in the card database)
  *   u16 set[count]       index into header.sets
  *   u16 released[count]  days since 1990-01-01 (0: unknown)
- *   u8  flags[count]     bit 0 nonfoil, 1 foil, 2 etched, 3 promo set, 4-6 rarity
+ *   u8  flags[count]     bit 0 nonfoil, 1 foil, 2 etched, 3 promo set, 4-6 rarity, 7 the only printing
+ *                        with its artwork (lists made before 20 Dec 2026 never set it)
  *   u8  rank[count]      variant rank (0 = a regular printing)
  *   u8  lang[count]      index into header.langs
  *
@@ -55,6 +56,8 @@ export interface DeviceCardRow {
   releasedAt: string | null;
   variantRank: number;
   promo: boolean;
+  /** No other printing in the card database has this artwork (by illustration id). */
+  uniqueArt?: boolean;
 }
 
 const RARITIES = ['common', 'uncommon', 'rare', 'mythic', 'special', 'bonus'];
@@ -114,6 +117,7 @@ export function encodeDeviceCards(rows: (DeviceCardRow | null)[], index: string,
     });
     if (r.promo) f |= 8;
     f |= Math.max(0, RARITIES.indexOf(r.rarity)) << 4;
+    if (r.uniqueArt) f |= 128;
     flags[i] = f;
     rank[i] = Math.min(255, Math.max(0, r.variantRank));
     let l = langs.indexOf(r.lang);
@@ -281,6 +285,7 @@ export class DeviceCards implements CardLookup {
       finishes: FINISHES.filter((_, bit) => f & (1 << bit)),
       variantRank: this.rank[row],
       promo: !!(f & 8),
+      uniqueArt: !!(f & 128),
       imageSmall: scryfallImage(id, 'small'),
       imageNormal: scryfallImage(id, 'normal'),
     };

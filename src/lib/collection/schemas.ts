@@ -53,6 +53,8 @@ export const addRequestSchema = z.object({
   cards: z.array(z.union([addPrintingSchema, addEntrySchema])).min(1).max(5000),
   /** Undoing a removal: the decks that lost a copy (from the removal's answer) take one again. */
   reclaim: z.array(z.number().int().positive()).max(50).optional(),
+  /** Putting copies back (Undo of a removal): the want list isn't touched. Other adds take what you get off it. */
+  restore: z.boolean().optional(),
 });
 
 /**
@@ -69,6 +71,25 @@ export const updateItemSchema = z.union([
   z.object({ purchasePrice: z.number().min(0).max(1_000_000).nullable(), seen }),
   /** Your own labels for the stack; "trade" puts it on the for-trade list. */
   z.object({ tags, seen }),
+  /**
+   * Correct what the copies are (src/lib/collection/correct.ts): all of them, or `count`. Undo sends
+   * the change back with `printingConfidence` "guessed" and the note, to put a guess back as it was.
+   */
+  z.object({
+    change: z
+      .object({
+        printingId: z.string().uuid().optional(),
+        finish: finish.optional(),
+        condition: z.string().max(40).optional(),
+        lang: z.string().max(5).optional(),
+        proxy: z.boolean().optional(),
+        printingConfidence: z.enum(["exact", "guessed"]).optional(),
+        matchNote: z.string().max(300).optional(),
+      })
+      .refine((c) => Object.keys(c).length > 0, "Nothing to change"),
+    count: z.number().int().min(1).max(1000).optional(),
+    seen,
+  }),
 ]);
 
 /** Sell copies of a stack: how many, what each fetched (US dollars), and a note (who bought them). */

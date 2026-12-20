@@ -39,7 +39,7 @@ export async function wholeCollectionTotals(db: Db): Promise<CollectionTotals> {
 
 /** Filters that narrow what a view shows (sorting, grouping and paging don't). */
 export function narrows(f: CollectionFilters): boolean {
-  return Boolean(f.q || f.ci || f.type || f.rarity || f.set || f.commander || f.loc || f.nohome);
+  return Boolean(f.q || f.ci || f.type || f.rarity || f.set || f.commander || f.loc || f.nohome || f.batch || f.scanned);
 }
 
 /** The totals for a view of the collection: the kept summary when it's the whole collection. */

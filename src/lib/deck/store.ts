@@ -9,12 +9,14 @@ import { cardsByName } from "@/lib/cards/lookup";
 import { colorString, identityWithin, normName } from "@/lib/cards/normalize";
 import { NON_DECK_LAYOUTS } from "@/lib/cards/rows";
 import { commanderData, edhrecEnabled, type EdhrecCard } from "@/lib/edhrec/client";
-import { buildDeck, isBasicLand, type BuildResult, type Candidate, type Role } from "./build";
+import { buildDeck, DEFAULT_TARGETS, isBasicLand, type BuildResult, type Candidate, type Role } from "./build";
+import { fillAnyNumber } from "./any-number";
+import type { Bracket } from "./bracket";
 import { parseDecklist } from "./decklist";
 import { deckEntries } from "./entries";
-import { prefetchDeckCombos } from "@/lib/spellbook/client";
+import { cachedDeckCombos } from "@/lib/spellbook/client";
+import { buildNote, checkCombosAfterBuild, comboPairs, landPlanFor } from "./build-notes";
 import { cardRoles } from "./roles";
-import { recommendedLands } from "./stats";
 import { themeLabel, themeParts, themeScore } from "./themes";
 import { lookFitter, type LookFitter } from "@/lib/aesthetic/data";
 import { FITS, hasAesthetic } from "@/lib/aesthetic/settings";
@@ -148,18 +150,19 @@ export async function commandersOf(db: Db, deck: Pick<Deck, "commanderOracleId" 
 
 /**
  * EDHREC data for a deck: the theme page if there is one, else the general commander page. For a
- * mix of themes, the commander's page for each theme it has, merged (each card at its best).
+ * mix of themes, the commander's page for each theme it has, merged (each card at its best). With a
+ * bracket, the pages built from that bracket's decks when they're cached (see commanderData).
  */
-export async function deckEdhrec(db: Db, commander: string, partner?: string, theme?: string | null) {
+export async function deckEdhrec(db: Db, commander: string, partner?: string, theme?: string | null, bracket?: Bracket) {
   if (!edhrecEnabled()) return undefined;
   try {
     const parts = themeParts(theme);
     if (parts.length) {
-      const pages = (await Promise.all(parts.map((t) => commanderData(db, commander, { partner, theme: t }).catch(() => undefined)))).filter((p) => !!p?.cards.length);
+      const pages = (await Promise.all(parts.map((t) => commanderData(db, commander, { partner, theme: t, bracket }).catch(() => undefined)))).filter((p) => !!p?.cards.length);
       if (pages.length === 1) return pages[0];
       if (pages.length > 1) return mergeEdhrecPages(pages as NonNullable<(typeof pages)[number]>[]);
     }
-    return await commanderData(db, commander, { partner });
+    return await commanderData(db, commander, { partner, bracket });
   } catch {
     return undefined;
   }
@@ -171,7 +174,12 @@ export function mergeEdhrecPages<P extends { numDecks: number; cards: EdhrecCard
   for (const page of pages)
     for (const c of page.cards) {
       const had = byName.get(c.name);
-      byName.set(c.name, had ? { ...had, synergy: Math.max(had.synergy, c.synergy), inclusion: Math.max(had.inclusion, c.inclusion), numDecks: had.numDecks + c.numDecks } : c);
+      byName.set(
+        c.name,
+        had
+          ? { ...had, synergy: Math.max(had.synergy, c.synergy), ...(c.lift !== undefined ? { lift: Math.max(had.lift ?? 0, c.lift) } : {}), inclusion: Math.max(had.inclusion, c.inclusion), numDecks: had.numDecks + c.numDecks }
+          : c,
+      );
     }
   return { ...pages[0], numDecks: pages.reduce((n, p) => n + p.numDecks, 0), cards: [...byName.values()] };
 }
@@ -277,7 +285,7 @@ export async function candidatePool(db: Db, identity: string, excludeIds: string
       owned: o?.owned ?? 0,
       available: Math.max(0, (o?.owned ?? 0) - (placed?.copies ?? 0)),
       usedIn: placed?.decks.map((d) => d.name),
-      edhrec: e ? { synergy: e.synergy, inclusion: e.inclusion } : undefined,
+      edhrec: e ? { synergy: e.synergy, inclusion: e.inclusion, ...(e.lift !== undefined ? { lift: e.lift, numDecks: e.numDecks } : {}) } : undefined,
       roles: rolesOf(c),
       theme,
       anyNumber: /a deck can have any number of cards named/i.test(c.oracleText),
@@ -328,17 +336,20 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
   const [deck] = await db.select().from(decks).where(eq(decks.id, deckId));
   if (!deck) throw new NotFoundError("Deck not found");
   const settings: BuildSettings = { ...(deck.settings as BuildSettings), ...override };
+  const target = targetBracketOf(settings);
   // Keep the deck as it was, so the rebuild can be undone from its history; it only writes the
   // history, so the reads the build needs go alongside it.
-  const [, cmdrs, existing, look, basicIds] = await Promise.all([
+  const [, cmdrs, existing, look, basicIds, spellbookCombos] = await Promise.all([
     recordVersion(db, deckId, "before-rebuild"),
     commandersOf(db, deck),
     db.select().from(deckCards).where(eq(deckCards.deckId, deckId)),
     lookFitter(db, settings.aesthetic),
     basicOracleIds(db),
+    // Combos Spellbook found for this deck before, from the cache only: the build never waits on it.
+    target <= 3 ? cachedDeckCombos(db, deckId) : Promise.resolve([]),
   ]);
   if (!cmdrs.length) throw new NotFoundError("Commander not found");
-  const edh = await deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme);
+  const edh = await deckEdhrec(db, cmdrs[0].name, cmdrs[1]?.name, deck.theme, target);
   const locked = existing.filter((c) => c.board === "main" && c.locked);
   const lockedIds = new Set(locked.map((l) => l.oracleId));
   // Cards you cut stay out, and a card on the Maybe list isn't picked for the main deck as well.
@@ -352,7 +363,12 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
   });
   const build = (lands?: number) =>
     buildDeck({
-      commander: { name: cmdrs.map((c) => c.name).join(" + "), colorIdentity: deck.colorIdentity, gameChangers: cmdrs.filter((c) => c.gameChanger).length },
+      commander: {
+        name: cmdrs.map((c) => c.name).join(" + "),
+        colorIdentity: deck.colorIdentity,
+        gameChangers: cmdrs.filter((c) => c.gameChanger).length,
+        manaCost: cmdrs.map((c) => c.manaCost ?? "").join(""),
+      },
       themeLabel: deck.theme ? themeLabel(deck.theme) : undefined,
       pool,
       locked: locked.map((l) => ({ oracleId: l.oracleId, quantity: l.quantity, acquire: (l.acquire as "buy" | "proxy" | null) ?? null })),
@@ -360,15 +376,18 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
       size: 100 - cmdrs.length,
       suggestUnowned: settings.suggestUnowned,
       maxPrice: settings.maxPrice,
-      targetBracket: targetBracketOf(settings),
+      targetBracket: target,
       aesthetic: look ? { label: look.label, strength: look.strength } : undefined,
+      avoidCombos: target <= 3 ? comboPairs(spellbookCombos, edh) : undefined,
     });
   let result = build();
-  // Unless you set a land count, size the mana base to the curve we actually built (Karsten's formula).
-  if (settings.targets?.lands === undefined) {
-    const lands = landsFor(result, pool);
-    if (Math.abs(lands - result.counts.lands) > 1) result = build(lands);
-  }
+  // Unless you set a land count, size the mana base to the curve we built, EDHREC's typical count and the ramp (lands.ts).
+  const plan = settings.targets?.lands === undefined ? landPlanFor(result, pool, edh, settings.targets?.ramp ?? DEFAULT_TARGETS.ramp) : undefined;
+  if (plan && plan.lands !== result.counts.lands) result = build(plan.lands);
+  // A theme card a deck can run any number of (Relentless Rats) gets all your free copies.
+  result = fillAnyNumber(result, pool);
+  const builtAt = now();
+  const lastBuild = buildNote(result, { at: builtAt, plan, commander: cmdrs[0].name, edhrec: edh });
 
   const synergyOf = new Map(pool.map((c) => [c.oracleId, c.edhrec?.synergy ?? null]));
   const deckOracleId = (id: string) => (id.startsWith("basic:") ? (basicIds.get(id.slice(6)) ?? id) : id);
@@ -418,7 +437,8 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
     addedBy: "builder",
     score: c.score,
     synergy: synergyOf.get(c.oracleId) ?? null,
-    reason: c.replaces ? `${c.reason}${c.reason ? " · " : ""}Would replace ${c.replaces}` : c.reason,
+    // Which card it would replace is worked out on the page, job for job (src/lib/deck/upgrade-pairs.ts).
+    reason: c.reason,
   }));
 
   // One batch (a single round trip, all or nothing) rather than a transaction of one trip per statement.
@@ -429,11 +449,12 @@ export async function rebuildDeck(db: Db, deckId: number, override: BuildSetting
       .delete(deckCards)
       .where(and(eq(deckCards.deckId, deckId), sql`NOT (${deckCards.board} = 'main' AND ${deckCards.locked} = 1)`, notInArray(deckCards.board, ["maybe", "commander"]))),
     ...chunks(rows, 100).map((part) => db.insert(deckCards).values(part)),
-    db.update(decks).set({ updatedAt: now(), settings }).where(eq(decks.id, deckId)),
+    db.update(decks).set({ updatedAt: builtAt, settings: { ...settings, lastBuild } }).where(eq(decks.id, deckId)),
   ]);
   await placeCopies(db, deckId);
-  // The new list's combos, asked for now so the Overview you land on doesn't wait for Spellbook.
-  prefetchDeckCombos(db, deckId, async () => {
+  // The new list's combos, asked for now so the Overview you land on doesn't wait for Spellbook; a
+  // two-card combo it finds goes into the build's notes (and the next rebuild leaves it out).
+  checkCombosAfterBuild(db, deckId, target, builtAt, async () => {
     const v = await getDeck(db, deckId);
     return v ? deckEntries(v) : undefined;
   });
@@ -471,22 +492,6 @@ async function lookPictures(db: Db, look: LookFitter, built: BuildResult["cards"
     }
   }
   return out;
-}
-
-/** Recommended lands for a built list: Karsten's formula on its average mana value and cheap ramp/draw. */
-function landsFor(result: BuildResult, pool: Candidate[]): number {
-  const byId = new Map(pool.map((c) => [c.oracleId, c]));
-  let n = 0;
-  let mv = 0;
-  let cheap = 0;
-  for (const b of result.cards) {
-    const c = byId.get(b.oracleId);
-    if (!c || b.role === "land") continue;
-    n += b.quantity;
-    mv += c.cmc * b.quantity;
-    if (c.cmc <= 2 && (c.roles.includes("ramp") || c.roles.includes("draw"))) cheap += b.quantity;
-  }
-  return Math.min(40, Math.max(33, recommendedLands(n ? mv / n : 3, cheap)));
 }
 
 async function basicOracleIds(db: Db): Promise<Map<string, string>> {

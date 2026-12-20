@@ -84,6 +84,19 @@ describe("goldfish", () => {
     expect(r.commanderOnTurn!.medianTurn).toBeLessThanOrEqual(5);
   });
 
+  it("plays a spell with a land back as the land drop when there's no land", () => {
+    const mdfc = { "Agadeem's Awakening": 10, "Bala Ged Recovery": 10, "Shatterskull Smashing": 10 };
+    // 30 lands, or 30 lands plus 30 spells that can be played as one.
+    const plain = deck(["Atraxa, Praetors' Voice"], { "Grizzly Bears": 69 - 30 + 30 }, { basics: B });
+    const backs = deck(["Atraxa, Praetors' Voice"], { ...mdfc, "Grizzly Bears": 69 - 30 }, { basics: B });
+    const a = goldfish(plain, { games: 1500, seed: 3 });
+    const b = goldfish(backs, { games: 1500, seed: 3 });
+    expect(b.landDropsHit[4]).toBeGreaterThan(a.landDropsHit[4] + 0.1);
+    expect(b.averageMana[4]).toBeGreaterThan(a.averageMana[4]);
+    // A hand with two lands' worth of land backs is a keep.
+    expect(defaultKeep([card("Agadeem's Awakening"), card("Bala Ged Recovery"), ...Array(5).fill(card("Grizzly Bears"))], 0)).toBe(true);
+  });
+
   it("is reproducible with a seed", () => {
     expect(goldfish(atraxa(36), { games: 300, seed: 11 })).toEqual(goldfish(atraxa(36), { games: 300, seed: 11 }));
   });

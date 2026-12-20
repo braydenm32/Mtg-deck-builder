@@ -7,6 +7,7 @@ import type { ScryfallCard } from "@/lib/scryfall/client";
 import { inputsFor } from "@/lib/deck/analysis";
 import { addDeckCard, createDeck, cutOf, getDeck, ownedSummary, removeDeckCard, restoreDeckCard, setDeckStatus, updateDeckCard } from "@/lib/deck/store";
 import { deckVersion } from "@/lib/deck/version";
+import { applySwap } from "@/lib/deck/swaps";
 import { undoEdits, type DeckEdit, type NewDeckEdit } from "@/lib/offline/deck-edits";
 import { applyDeckEdits, pendingRowId, tabCounts, type CardDetail, type OwnedIndex } from "@/lib/offline/deck-model";
 import { tempDb } from "./helpers";
@@ -205,6 +206,37 @@ describe("a deck as edits leave it, on the device", () => {
     expect(shown(server)).toEqual(shown(base));
     // On the device, from the copy fetched before the adds (the new card's row is still the device's own).
     expect(shown(applyDeckEdits(base, [...adds, ...undo], await deviceData()))).toEqual(shown(server));
+  });
+
+  it("agrees with the server after a one-tap swap (a suggestion in, a builder pick out) and after its one Undo", async () => {
+    const d = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), status: "building" });
+    await addDeckCard(db, d.id, id("Swamp"));
+    // A builder pick (unlocked), and the builder's upgrade suggestion that would replace it.
+    await db.insert(deckCards).values([
+      { deckId: d.id, oracleId: id("Doom Blade Test"), board: "main", role: "removal", locked: false, addedBy: "builder", reason: "Removal", score: 1 },
+      { deckId: d.id, oracleId: id("Blood Pact"), board: "upgrade", role: "draw", acquire: "buy", locked: false, addedBy: "builder", reason: "Upgrade", score: 3 },
+    ]);
+    const base = (await getDeck(db, d.id))!;
+    const out = base.cards.find((c) => c.name === "Doom Blade Test")!;
+    const swap = edit({ kind: "swap", deckId: d.id, outRowId: out.id, out: { oracleId: out.oracleId, name: out.name, board: "main", locked: false, acquire: null }, oracleId: id("Blood Pact"), name: "Blood Pact" });
+    const device = applyDeckEdits(base, [swap], await deviceData());
+    const answer = await applySwap(db, d.id, out.id, id("Blood Pact"));
+    const server = (await getDeck(db, d.id))!;
+    expect(shown(device)).toEqual(shown(server));
+    // The card swapped out is cut (a rebuild leaves it out), and the one swapped in is locked in the deck.
+    expect(shown(server).cut).toEqual([id("Doom Blade Test")]);
+    expect(server.cards.find((c) => c.name === "Blood Pact")).toMatchObject({ board: "main", locked: true });
+
+    // One Undo: the edits that reverse both halves, from the server's answer.
+    const undo = undoEdits(swap, answer).map(edit);
+    expect(undo.map((u) => u.kind)).toEqual(["remove", "restore", "restore"]);
+    for (const u of undo) {
+      if (u.kind === "remove") await removeDeckCard(db, d.id, u.rowId, { cut: u.cut });
+      else if (u.kind === "restore") await restoreDeckCard(db, u.removed as never);
+    }
+    const undone = (await getDeck(db, d.id))!;
+    expect(shown(undone)).toEqual(shown(base));
+    expect(shown(applyDeckEdits(base, [swap, ...undo], await deviceData()))).toEqual(shown(undone));
   });
 
   it("changes the deck's version when its cards change, and only then", async () => {

@@ -23,6 +23,7 @@ import { DeviceCards } from "../../src/scanner/devicecards";
 import { CANON_HEIGHT, CANON_WIDTH, guideRect, warpQuad, type CardDetection } from "../../src/scanner/geometry";
 import { extractCard, identifyCard, identifyQuick, type RecognizerDeps, type ScanResult } from "../../src/scanner/identify";
 import type { RGBAImage } from "../../src/scanner/image";
+import { NameIndex } from "../../src/scanner/names";
 import { decodeImage, getRecognizerDeps } from "../../src/scanner/server";
 
 interface Expected { file: string; name: string; set: string; cn: string; lang: string; finish: string }
@@ -43,8 +44,10 @@ const deps = await getRecognizerDeps(db);
 if (args.includes("--no-art")) delete deps.art;
 // The phone's side: the same network, index and reader, with its own card list instead of the database.
 const cardsFile = path.join("scanner-data", "art-cards.bin");
-const phone: RecognizerDeps | null = device
-  ? { ...deps, lookup: new DeviceCards(fs.readFileSync(cardsFile), artIndexIds(fs.readFileSync(path.join("scanner-data", "art-index.bin"))).ids), names: async () => Promise.reject(new Error("the phone has no name list")) }
+const phoneCards = device ? new DeviceCards(fs.readFileSync(cardsFile), artIndexIds(fs.readFileSync(path.join("scanner-data", "art-index.bin"))).ids) : null;
+// The phone's name list is the card list's own names (device.ts).
+const phone: RecognizerDeps | null = phoneCards
+  ? { ...deps, lookup: phoneCards, names: new NameIndex(new Set(phoneCards.header.cards.map(([, name]) => name))), loadImage: () => Promise.reject(new Error("the phone downloads no card images")) }
   : null;
 
 let reads = 0;
@@ -96,7 +99,8 @@ for (const e of expected) {
     if (detection.usedGuide) s.noCard++;
     card = warpQuad(frame, scaleQuad(detection.quad, 1 / workScale), CANON_WIDTH, CANON_HEIGHT);
     reads = 0;
-    const quick = phone ? await identifyQuick(card, phone) : undefined;
+    // As the scan page's first look at a steady card: the collector line read alongside the picture, and the title read when the picture isn't sure.
+    const quick = phone ? await identifyQuick(card, phone, { early: true, readTitle: true }) : undefined;
     const quickMs = Date.now() - t;
     if (quick?.result) {
       res = quick.result;

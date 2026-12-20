@@ -2,7 +2,7 @@
  * Builds the picture index the scanner recognises cards with
  * (scanner-data/art-index.bin, see src/scanner/artindex.ts).
  *
- *   NODE_USE_ENV_PROXY=1 npm run scan:index -- [--dims=128] [--threads=4]
+ *   NODE_USE_ENV_PROXY=1 npm run scan:index -- [--dims=128] [--threads=4] [--append]
  *
  * 1. Downloads Scryfall's small image of every printing in the local card
  *    database (data/mtg.db; run the card sync first) to data/art-thumbs/.
@@ -18,6 +18,14 @@
  * About 25 minutes from scratch on 4 cores (1.7 GB of thumbnails), a minute
  * after a new set. Scryfall's image host has no rate limit, but asks for a
  * User-Agent.
+ *
+ * --append (the weekly job, .github/workflows/scanner-index.yml): only printings
+ * the index doesn't have yet are downloaded and embedded, with the index's own
+ * whitening, and added to it. They're also kept on their own in
+ * scanner-data/art-added.bin, so phones fetch those rows instead of the whole
+ * index again (src/components/scanner/scan-data.ts). Needs no thumbnails or
+ * feature cache from earlier runs. Writes nothing when there's nothing new.
+ * A full build (without --append) computes a new whitening and empties that file.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -26,7 +34,17 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { createClient } from "@libsql/client";
 import { ArtNet } from "../../src/scanner/artnet";
-import { encodeArtIndex, uuidBytes } from "../../src/scanner/artindex";
+import {
+  artIndexBasis,
+  decodeArtRows,
+  encodeArtIndex,
+  encodeArtRows,
+  mergeArtIndex,
+  projectFeatures,
+  quantize,
+  uuidBytes,
+  whiteningOf,
+} from "../../src/scanner/artindex";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=") as [string, string]));
 const DIMS = Number(args.dims ?? 128);
@@ -36,6 +54,8 @@ const THUMBS = path.join("data", "art-thumbs");
 const FEATURES = args.features ?? path.join("data", "art-features.bin");
 const NET = path.join("scanner-data", "art-net.bin");
 const OUT = args.out ?? path.join("scanner-data", "art-index.bin");
+const ADDED = path.join(path.dirname(OUT), "art-added.bin");
+const APPEND = "append" in args;
 const UA = "mtg-deck-builder/0.1 (personal collection app)";
 
 const net = new ArtNet(fs.readFileSync(NET));
@@ -48,6 +68,16 @@ const rows = (await db.execute("select id, image_small from printings where imag
   .map((r) => ({ id: String(r.id), url: String(r.image_small) }))
   .slice(0, args.limit ? Number(args.limit) : undefined);
 console.log(`${rows.length} printings with a picture`);
+const basis = APPEND ? artIndexBasis(new Uint8Array(fs.readFileSync(OUT))) : null;
+if (basis) {
+  const before = rows.length;
+  rows.splice(0, rows.length, ...rows.filter((r) => !basis.has(r.id)));
+  console.log(`${before - rows.length} already in the index (built ${basis.header.builtAt}), ${rows.length} to add`);
+  if (!rows.length) {
+    console.log("nothing new: the index is left as it is");
+    process.exit(0);
+  }
+}
 
 // ---------------------------------------------------------------- thumbnails
 fs.mkdirSync(THUMBS, { recursive: true });
@@ -138,6 +168,34 @@ if (todo.length) {
   fs.writeFileSync(FEATURES, Buffer.concat(recs));
 }
 
+// ---------------------------------------------------------------- append (keeps the whitening)
+if (basis) {
+  const { header, mean, projection } = basis;
+  const fresh = rows.filter((r) => cache.has(r.id));
+  const vectors = new Float32Array(fresh.length * header.dims);
+  fresh.forEach((r, k) => vectors.set(projectFeatures(cache.get(r.id)!, mean, projection, header.dims), k * header.dims));
+  const whitening = whiteningOf(header);
+  // Every row added since that whitening was computed, the earlier weeks' too (a phone may have any of those indexes).
+  const earlier = fs.existsSync(ADDED) ? decodeArtRows(new Uint8Array(fs.readFileSync(ADDED))) : null;
+  const ids = fresh.map((r) => r.id);
+  let all = quantize(vectors, header.scale);
+  if (earlier && earlier.whitening === whitening) {
+    const old = earlier.ids.length / 16;
+    for (let k = 0; k < old; k++) ids.push([...earlier.ids.subarray(k * 16, k * 16 + 16)].map((b) => b.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-"));
+    const both = new Int8Array(all.length + earlier.vectors.length);
+    both.set(all);
+    both.set(earlier.vectors, all.length);
+    all = both;
+  }
+  const added = encodeArtRows({ whitening, dims: header.dims, ids, vectors: all });
+  const merged = mergeArtIndex(new Uint8Array(fs.readFileSync(OUT)), decodeArtRows(added), new Date().toISOString());
+  fs.writeFileSync(ADDED, added);
+  fs.writeFileSync(OUT, merged);
+  console.log(`added ${fresh.length} printings to ${OUT} (${(merged.length / 1e6).toFixed(1)} MB); ${ADDED} holds the ${ids.length} added since ${whitening} (${(added.length / 1e3).toFixed(0)} kB)`);
+  if (!args.out) execFileSync(process.execPath, [...process.execArgv, path.join("scripts", "scanner", "build-device-cards.mts"), `--db=${DB_URL}`], { stdio: "inherit" });
+  process.exit(0);
+}
+
 // ---------------------------------------------------------------- whitening
 const included = rows.filter((r) => cache.has(r.id));
 const N = included.length;
@@ -193,6 +251,8 @@ included.forEach((r, k) => {
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, encodeArtIndex({ net: netName, mean: mean32, projection, ids: included.map((r) => r.id), vectors: vecs }));
 console.log(`wrote ${OUT}: ${N} printings, ${DIMS} numbers each, ${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB`);
+// A new whitening: rows added to the last one mean nothing to it.
+if (!args.out) fs.rmSync(ADDED, { force: true });
 // The phone's card list says what each row of this index is: the two are only good as a pair.
 if (!args.out) {
   execFileSync(process.execPath, [...process.execArgv, path.join("scripts", "scanner", "build-device-cards.mts"), `--db=${DB_URL}`], { stdio: "inherit" });

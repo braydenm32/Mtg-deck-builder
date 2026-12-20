@@ -1,3 +1,4 @@
+import type { LookupAnswer } from "@/lib/collection/scan-owned";
 import type { Finish, Printing, ScanResult } from "./types";
 
 export class ApiError extends Error {}
@@ -71,7 +72,7 @@ export function addBody(o: AddOptions) {
  * ApiError. `key`: the add's Idempotency-Key, which the copy kept on the device reuses if this fails,
  * so an add the server did but couldn't answer isn't added twice.
  */
-export async function addToCollection(o: AddOptions, key?: string): Promise<{ itemId: number; quantity: number }> {
+export async function addToCollection(o: AddOptions, key?: string): Promise<{ itemId: number; quantity: number; wanted?: number }> {
   const res = await fetch("/api/collection/items", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) },
@@ -81,15 +82,15 @@ export async function addToCollection(o: AddOptions, key?: string): Promise<{ it
   if (!res.ok) throw new ApiError(await errorText(res));
   const body = await res.json();
   if (!body.added?.length) throw new ApiError(body.unmatched?.[0]?.reason ?? "Couldn't add that card");
-  return { itemId: body.added[0].itemId, quantity: body.added[0].quantity };
+  return { itemId: body.added[0].itemId, quantity: body.added[0].quantity, wanted: body.wanted?.[0]?.quantity };
 }
 
 /** Takes back one copy added by a scan (removes the stack when it reaches 0). */
-export async function undoAdd(itemId: number, quantity = 1): Promise<void> {
+export async function undoAdd(itemId: number, quantity = 1, wanted?: number): Promise<void> {
   const res = await fetch("/api/scan/undo", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ itemId, quantity }),
+    body: JSON.stringify({ itemId, quantity, wanted }),
   });
   if (!res.ok) throw new ApiError(await errorText(res));
 }
@@ -151,4 +152,15 @@ export async function sendInto(body: { kind: "deck"; deckId: number; oracleId: s
 export async function undoInto(body: { kind: "deck"; deckId: number; cardId: number } | { kind: "wants"; oracleId: string; previous: number }) {
   const res = await fetch("/api/scan/into", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok) throw new ApiError(await errorText(res));
+}
+
+/**
+ * Where your copies of a scanned card are and which decks hold one (Scan, "Cards I own"). A network
+ * failure throws a TypeError, not an ApiError.
+ */
+export async function lookUpOwned(oracleId: string, printingId: string): Promise<LookupAnswer> {
+  const res = await fetch(`/api/scan/owned?oracleId=${encodeURIComponent(oracleId)}&printingId=${encodeURIComponent(printingId)}`);
+  if (res.status >= 500) throw new TypeError(`Server error ${res.status}`);
+  if (!res.ok) throw new ApiError(await errorText(res));
+  return res.json();
 }

@@ -25,13 +25,18 @@ export type DeckEdit =
   | (Base & { kind: "add"; oracleId: string; name: string; board: Board; acquire?: Acquire })
   | (Base & { kind: "patch"; rowId: number; card: RowSnapshot; patch: RowPatch })
   | (Base & { kind: "remove"; rowId: number; card: RowSnapshot; cut?: false; undoes?: string })
-  | (Base & { kind: "restore"; removed: RemovedRow; name: string });
+  | (Base & { kind: "restore"; removed: RemovedRow; name: string })
+  /** One tap on a suggestion: `oracleId` goes into the deck and the row `outRowId` (`out`) comes out, as one call. */
+  | (Base & { kind: "swap"; outRowId: number; out: RowSnapshot; oracleId: string; name: string });
 
 /**
  * The server's answer to an add (POST /api/decks/:id/cards): the row the card went to, that row as it
  * was before (null when the add made a new one) and whether the card had been cut.
  */
 export type AddAnswer = { rowId: number; before: RemovedRow | null; wasCut: boolean };
+
+/** The server's answer to a swap (POST /api/decks/:id/swaps): the row taken out, and the add's answer. */
+export type SwapAnswer = { removed: RemovedRow; added: AddAnswer };
 
 /** Spread-safe "omit key/at": what a caller passes to queue an edit. */
 export type NewDeckEdit = DeckEdit extends infer E ? (E extends DeckEdit ? Omit<E, "key" | "at"> : never) : never;
@@ -48,6 +53,8 @@ export function editRequest(e: DeckEdit): { url: string; method: string; body?: 
       return { url: `${base}/${e.rowId}${e.cut === false ? "?cut=0" : ""}`, method: "DELETE" };
     case "restore":
       return { url: `${base}/restore`, method: "POST", body: { removed: e.removed } };
+    case "swap":
+      return { url: `/api/decks/${e.deckId}/swaps`, method: "POST", body: { outId: e.outRowId, inOracleId: e.oracleId } };
   }
 }
 
@@ -79,6 +86,7 @@ export function rowOverlay(edits: DeckEdit[], row: { id: number; oracleId: strin
   const out: RowOverlay = { hidden: false };
   for (const e of edits) {
     if (e.kind === "remove" && e.rowId === row.id) out.hidden = true;
+    else if (e.kind === "swap" && (e.outRowId === row.id || (e.oracleId === row.oracleId && (row.board === "upgrade" || row.board === "wanted")))) out.hidden = true;
     else if (e.kind === "patch" && e.rowId === row.id) {
       if (e.patch.board !== undefined) out.board = e.patch.board;
       if (e.patch.locked !== undefined) out.locked = e.patch.locked;
@@ -102,6 +110,8 @@ export function describeEdit(e: DeckEdit): string {
       return `Removed ${e.card.name}`;
     case "restore":
       return `Put ${e.name} back`;
+    case "swap":
+      return `Swapped ${e.out.name} for ${e.name}`;
     case "patch": {
       const { board, locked, acquire, roles, tags } = e.patch;
       if (board !== undefined) return board === "maybe" ? `Moved ${e.card.name} to the maybeboard` : `Moved ${e.card.name} into the deck`;
@@ -143,6 +153,13 @@ export function inverseEdit(e: DeckEdit, answer?: unknown): NewDeckEdit | undefi
  * removed and put back as it was.
  */
 export function undoEdits(e: DeckEdit, answer?: unknown): NewDeckEdit[] {
+  if (e.kind === "swap") {
+    // Both halves: the card that went in comes out again (as an undone add), and the old row goes back.
+    const a = answer as Partial<SwapAnswer> | undefined;
+    if (!a?.removed || typeof a.added?.rowId !== "number") return [];
+    const add = { kind: "add", key: e.key, at: e.at, deckId: e.deckId, oracleId: e.oracleId, name: e.name, board: "main" } as DeckEdit;
+    return [...undoEdits(add, a.added), { kind: "restore", deckId: e.deckId, removed: a.removed, name: e.out.name }];
+  }
   if (e.kind !== "add") {
     const back = inverseEdit(e, answer);
     return back ? [back] : [];

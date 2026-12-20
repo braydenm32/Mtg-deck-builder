@@ -523,7 +523,8 @@ function PrintingForm({
         return;
       }
       setQuantity(1);
-      onSaved({ key: Date.now(), oracleId: printing.oracleId, text });
+      // A card you'd put on the want list comes off it by itself; say so.
+      onSaved({ key: Date.now(), oracleId: printing.oracleId, text: body.wanted?.length ? `${text} · off your want list` : text });
     } catch {
       setError("Not saved: couldn't reach the app. Check your connection and try again.");
     } finally {

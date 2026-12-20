@@ -23,6 +23,28 @@ export type BuildSettings = {
   aesthetic?: Aesthetic | null;
   /** Cards you took out of the deck (oracle IDs, oldest first): rebuilds leave them out until you add them back. */
   cut?: string[];
+  /** What the last build did and why, shown on the Overview (written by rebuildDeck). */
+  lastBuild?: BuildNote;
+};
+
+/** The builder's notes on its last build of a deck. */
+export type BuildNote = {
+  /** When it was built (ISO). */
+  at: string;
+  /** The builder's warnings: roles it couldn't fill, cards left out for the bracket. */
+  warnings: string[];
+  /** Spells picked only to fill a slot (no EDHREC play rate with this commander, no theme fit). */
+  filler: number;
+  /** How the land count was chosen, in a sentence. */
+  lands?: string;
+  /** EDHREC's typical land count for the commander, which the Overview's land advice leans on too. */
+  typicalLands?: number;
+  /** Ramp cards in the build. */
+  ramp?: number;
+  /** The EDHREC page the build used, when it was a bracket's own ("upgraded" for Bracket 3). */
+  edhrec?: string;
+  /** Two-card combos Commander Spellbook found after the build (it's asked after the build is saved). */
+  found?: string[];
 };
 
 /** The bracket new decks aim for unless the deck says otherwise. */

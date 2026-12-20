@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ArtIndex, artInput, encodeArtIndex, projectFeatures } from "@/scanner/artindex";
+import { ArtIndex, artIndexBasis, artInput, decodeArtRows, encodeArtIndex, encodeArtRows, mergeArtIndex, projectFeatures, quantize } from "@/scanner/artindex";
 import { ArtNet } from "@/scanner/artnet";
 import { resizeRGBA } from "@/scanner/image";
 import { identifyCard, type RecognizerDeps } from "@/scanner/identify";
@@ -84,6 +84,53 @@ describe("picture index", () => {
     const v = projectFeatures(Float32Array.from([4, 9, 0, 1, 0, 0, 0, 0]), new Float32Array(F), projection, D);
     expect(Math.hypot(...v)).toBeCloseTo(1, 5);
     expect(v[1]).toBeGreaterThan(v[0]); // square roots: 3 > 2
+  });
+});
+
+describe("adding new printings to the picture index (the weekly update)", () => {
+  const F = 8;
+  const D = 4;
+  const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+  const unit = (v: number[]) => {
+    const n = Math.hypot(...v);
+    return v.map((x) => x / n);
+  };
+  const projection = new Float32Array(F * D);
+  for (let i = 0; i < D; i++) projection[i * D + i] = 1;
+  const base = encodeArtIndex({
+    net: "test",
+    mean: new Float32Array(F),
+    projection,
+    ids: [id(2), id(5), id(9)],
+    vectors: Float32Array.from([...unit([1, 0, 0, 0]), ...unit([0, 1, 0, 0]), ...unit([0, 0, 1, 0])]),
+    builtAt: "2026-11-16T00:00:00Z",
+  });
+  const basis = artIndexBasis(base);
+  const rows = (ids: number[], vecs: number[][]) =>
+    decodeArtRows(encodeArtRows({ whitening: "2026-11-16T00:00:00Z", dims: D, ids: ids.map(id), vectors: quantize(Float32Array.from(vecs.flatMap(unit)), basis.header.scale) }));
+
+  it("slots the new rows in among the old in id order, keeping the whitening and each row's vector", () => {
+    const merged = new ArtIndex(mergeArtIndex(base, rows([7, 1], [[0, 0, 0, 1], [1, 1, 0, 0]]), "2026-12-19T00:00:00Z"));
+    expect(merged.header).toMatchObject({ count: 5, builtAt: "2026-12-19T00:00:00Z", whitening: "2026-11-16T00:00:00Z", scale: basis.header.scale });
+    expect([0, 1, 2, 3, 4].map((r) => merged.id(r))).toEqual([id(1), id(2), id(5), id(7), id(9)]);
+    // The new printing is found by its picture, and the old ones still are.
+    expect(merged.search(Float32Array.from(unit([0, 0, 0, 1])), 1)[0].id).toBe(id(7));
+    expect(merged.search(Float32Array.from(unit([0, 1, 0, 0])), 1)[0].id).toBe(id(5));
+    expect(basis.has(id(5)) && !basis.has(id(7))).toBe(true);
+  });
+
+  it("rebuilds the same file from any earlier index of that whitening (how a phone skips the full download)", () => {
+    const week1 = rows([7], [[0, 0, 0, 1]]);
+    const both = rows([7, 11], [[0, 0, 0, 1], [0, 1, 1, 0]]);
+    const after1 = mergeArtIndex(base, week1, "2026-12-12T00:00:00Z");
+    const fromBase = mergeArtIndex(base, both, "2026-12-19T00:00:00Z");
+    const fromWeek1 = mergeArtIndex(after1, both, "2026-12-19T00:00:00Z");
+    expect(Buffer.from(fromWeek1).equals(Buffer.from(fromBase))).toBe(true);
+  });
+
+  it("refuses rows made with another whitening", () => {
+    const other = decodeArtRows(encodeArtRows({ whitening: "2027-01-01T00:00:00Z", dims: D, ids: [id(3)], vectors: new Int8Array(D) }));
+    expect(() => mergeArtIndex(base, other, "2027-01-02T00:00:00Z")).toThrow(/whitening/);
   });
 });
 

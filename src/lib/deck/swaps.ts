@@ -113,17 +113,21 @@ export async function collectionSwaps(db: Db, deckId: number): Promise<Swap[] | 
   );
 }
 
-/** Make a swap: the deck card out, your card in (locked, like any card you add). Returns the row taken out, for Undo. */
+/**
+ * Make a swap: the deck card out (cut, so a rebuild leaves it out), your card in (locked, like any card
+ * you add). Returns the row taken out and the add's answer ({ rowId, before, wasCut }), so the device
+ * can undo both (undoEdits in src/lib/offline/deck-edits.ts); undefined when the row isn't in the deck.
+ */
 export async function applySwap(db: Db, deckId: number, outId: number, inOracleId: string) {
   const removed = await removeDeckCard(db, deckId, outId);
   if (!removed) return undefined;
   try {
-    await addDeckCard(db, deckId, inOracleId);
+    const added = await addDeckCard(db, deckId, inOracleId);
+    return { removed, added };
   } catch (e) {
     await restoreDeckCard(db, removed);
     throw e;
   }
-  return removed;
 }
 
 /** Undo a swap: take your card back out and put the old row back as it was. */

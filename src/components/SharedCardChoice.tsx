@@ -4,7 +4,8 @@ import { Badge } from "./ui";
 import { CheckIcon, synergyPoints } from "./decks/bits";
 import { GiveStatus, useGiveShared } from "./SharedCardActions";
 
-type ChoiceDeck = { deckId: number; deckName: string; recommended: boolean; holds: boolean; synergy: number | null };
+/** `note`: how hard the card is to replace in that deck ("one of 8 removal, aim for 8", "easy to replace"). */
+type ChoiceDeck = { deckId: number; deckName: string; recommended: boolean; holds: boolean; synergy: number | null; note?: string };
 
 /**
  * One shared card on the Shared cards page: a box per deck that wants it, with its EDHREC synergy,
@@ -41,6 +42,7 @@ export function SharedCardChoice({
                     "No EDHREC data"
                   )}
                 </p>
+                {d.note && <p className="text-xs text-muted">{d.note[0].toUpperCase() + d.note.slice(1)}</p>}
                 {d.recommended && <Badge tone="ok">{fitLabel}</Badge>}
               </div>
               <div className="mt-auto">

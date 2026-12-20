@@ -1,7 +1,7 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
-import { collectionItems, deckCards } from "@/db/schema";
+import { collectionItems, deckCards, wants } from "@/db/schema";
 import { matchIdentities, type MatchOptions, type MatchResult } from "@/lib/cards/match";
 import { normCondition, normLang, type CardEntry, type Finish } from "@/lib/cards/identity";
 import type { Claim } from "@/lib/idempotency";
@@ -41,7 +41,15 @@ export type AddContext = {
    * writes gets `changes.at` as its updatedAt, so Undo can tell which have changed since.
    */
   changes?: ImportChanges;
+  /**
+   * Putting copies back (undoing a removal): the want list stays as it is. Any other add takes the
+   * copies you get off the want list (see wantsStatements).
+   */
+  restore?: boolean;
 };
+
+/** Copies of a card taken off the want list by an add, for its Undo: how many, and when the card was first wanted. */
+export type WantTaken = { oracleId: string; quantity: number; addedAt: string };
 
 /** A stack's fields an import can change (and Undo puts back), with its id. */
 export type StackBefore = Pick<CollectionItem, "id" | "oracleId" | "quantity" | "purchasePrice" | "tags" | "printingConfidence" | "matchNote" | "batchId">;
@@ -50,7 +58,7 @@ export type StackBefore = Pick<CollectionItem, "id" | "oracleId" | "quantity" | 
  * What one import did, stack by stack: the stacks it made, how the ones it changed were before, and
  * the whole rows of the ones it removed. Every stack it made or changed was stamped `at`.
  */
-export type ImportChanges = { at: string; made: number[]; changed: StackBefore[]; removed: CollectionItem[] };
+export type ImportChanges = { at: string; made: number[]; changed: StackBefore[]; removed: CollectionItem[]; wants?: WantTaken[] };
 
 export const stackBefore = (h: CollectionItem): StackBefore => ({
   id: h.id,
@@ -66,7 +74,67 @@ export const stackBefore = (h: CollectionItem): StackBefore => ({
 export type AddResult = {
   added: { index: number; itemId: number; printingId: string; quantity: number; confidence: "exact" | "guessed" }[];
   unmatched: { index: number; reason: string }[];
+  /** Cards the add took off the want list (left out when none). */
+  wanted?: WantTaken[];
 };
+
+/**
+ * The want list keeps itself: copies you get of a card you added to the want list come off it (the
+ * row goes once you have them all). Only real copies count: a proxy stands in for a card, it isn't
+ * the card you wanted. Decks' needs aren't touched here; they follow what you own by themselves.
+ *
+ * Two statements for any number of cards, sent in the same batch or transaction as the copies (no
+ * read first): one removes the wants the copies meet, answering how many each wanted; one lowers the
+ * rest by the copies. `taken` turns their answers into what came off, for the add's Undo.
+ */
+const WANT_CHUNK = 2000;
+export function wantsStatements(db: Pick<Db, "all">, copies: Map<string, number>) {
+  const list = [...copies].filter(([, n]) => n > 0);
+  const out: BatchItem<"sqlite">[] = [];
+  for (let i = 0; i < list.length; i += WANT_CHUNK) {
+    const v = sql.join(
+      list.slice(i, i + WANT_CHUNK).map(([o, n]) => sql`(${o}, ${n})`),
+      sql`, `,
+    );
+    const got = sql`(SELECT v.n FROM v WHERE v.o = wants.oracle_id)`;
+    out.push(
+      db.all(sql`WITH v(o, n) AS (VALUES ${v}) DELETE FROM wants WHERE oracle_id IN (SELECT o FROM v) AND quantity <= ${got} RETURNING oracle_id, quantity, added_at`),
+      db.all(sql`WITH v(o, n) AS (VALUES ${v}) UPDATE wants SET quantity = quantity - ${got} WHERE oracle_id IN (SELECT o FROM v) AND quantity > ${got} RETURNING oracle_id, quantity, added_at`),
+    );
+  }
+  return out;
+}
+
+type WantRow = { oracle_id: string; quantity: number; added_at: string };
+/** What wantsStatements took off, from their answers (in the same order). */
+export function wantsTaken(answers: unknown[], copies: Map<string, number>): WantTaken[] {
+  const out: WantTaken[] = [];
+  answers.forEach((rows, i) => {
+    for (const r of rows as WantRow[])
+      out.push({ oracleId: r.oracle_id, quantity: i % 2 === 0 ? Number(r.quantity) : (copies.get(r.oracle_id) ?? 0), addedAt: r.added_at });
+  });
+  return out;
+}
+
+/** Undo of an add: what it took off the want list goes back on (up to 99 a card). */
+export function rewantStatements(db: Pick<Db, "insert">, taken: readonly WantTaken[]): BatchItem<"sqlite">[] {
+  return taken
+    .filter((t) => t.quantity > 0)
+    .map((t) =>
+      db
+        .insert(wants)
+        .values({ oracleId: t.oracleId, quantity: Math.min(99, t.quantity), addedAt: t.addedAt })
+        .onConflictDoUpdate({ target: wants.oracleId, set: { quantity: sql`min(99, ${wants.quantity} + excluded.quantity)` } }),
+    );
+}
+
+/** Real (not proxy) copies by card; none for a put-back, which leaves the want list alone. */
+function realCopies(stacks: readonly { oracleId: string; quantity?: number; proxy?: boolean }[], ctx: AddContext): Map<string, number> {
+  const m = new Map<string, number>();
+  if (ctx.restore) return m;
+  for (const s of stacks) if (!s.proxy) m.set(s.oracleId, (m.get(s.oracleId) ?? 0) + Math.max(1, Math.floor(s.quantity ?? 1)));
+  return m;
+}
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -85,7 +153,7 @@ async function upsertStack(
 }
 
 /** upsertStack's statement, to send in a batch: it answers [{ itemId, quantity }]. */
-function upsertStackStatement(
+export function upsertStackStatement(
   db: Db | Tx,
   input: Required<Pick<AddPrintingInput, "scryfallId">> &
     AddPrintingInput & { oracleId: string; printingConfidence?: "exact" | "guessed"; matchNote?: string },
@@ -134,6 +202,8 @@ function upsertStackStatement(
         purchasePrice: sql`COALESCE(excluded.purchase_price, ${collectionItems.purchasePrice})`,
         // A stack that already has tags keeps them; one without takes the new copies' tags.
         tags: sql`COALESCE(${collectionItems.tags}, excluded.tags)`,
+        // An import marks the stacks it adds to as well as those it makes ("what just came in").
+        batchId: sql`COALESCE(excluded.batch_id, ${collectionItems.batchId})`,
         // Once anyone names the exact printing, the stack is no longer a guess.
         printingConfidence: sql`CASE WHEN excluded.printing_confidence = 'exact' THEN 'exact' ELSE ${collectionItems.printingConfidence} END`,
         updatedAt,
@@ -210,6 +280,16 @@ export async function resolveEntries(
 export async function addCards(db: Db, entries: CardEntry[], ctx: AddContext, opts: MatchOptions = {}, claim?: Claim): Promise<AddResult> {
   const { resolved, unmatched } = await resolveEntries(db, entries, opts);
   const result: AddResult = { added: [], unmatched };
+  const got = realCopies(
+    resolved.map((r) => r.stack),
+    ctx,
+  );
+  const noteWants = (answers: unknown[]) => {
+    const taken = wantsTaken(answers, got);
+    if (!taken.length) return;
+    result.wanted = taken;
+    if (ctx.changes) ctx.changes.wants = taken;
+  };
   // An import notes how the stacks it adds to were before (the ones it makes are new).
   const had = ctx.changes ? await sourceStacks(db, ctx.source, [...new Set(resolved.map((r) => r.stack.scryfallId))]) : new Map<number, CollectionItem>();
   const noted = new Set<number>();
@@ -236,17 +316,22 @@ export async function addCards(db: Db, entries: CardEntry[], ctx: AddContext, op
     // (all or nothing, one round trip) instead of a transaction of one trip per statement.
     const claims = claim?.(db) ?? [];
     const logged = eventsStatement(db, events);
-    const statements: BatchItem<"sqlite">[] = [...claims, ...resolved.map((r) => upsertStackStatement(db, r.stack, ctx)), ...(logged ? [logged] : [])];
+    const wanted = wantsStatements(db, got);
+    const statements: BatchItem<"sqlite">[] = [...claims, ...resolved.map((r) => upsertStackStatement(db, r.stack, ctx)), ...(logged ? [logged] : []), ...wanted];
     const [first, ...rest] = statements;
     if (first) {
       const out = await db.batch([first, ...rest]);
       resolved.forEach((r, i) => note(r, (out[claims.length + i] as { itemId: number; quantity: number }[])[0]));
+      noteWants(out.slice(out.length - wanted.length));
     }
     return result;
   }
   await db.transaction(async (tx) => {
     for (const st of claim?.(tx) ?? []) await st;
     for (const r of resolved) note(r, await upsertStack(tx, r.stack, ctx));
+    const answers: unknown[] = [];
+    for (const st of wantsStatements(tx, got)) answers.push(await st);
+    noteWants(answers);
   });
   await logEvents(db, events);
   return result;
@@ -390,6 +475,14 @@ export async function syncSource(
     copiesRemoved: plan.reduce((n, p) => n + (p.op === "remove" ? p.h.quantity : p.op === "set" ? Math.max(0, p.h.quantity - p.quantity) : 0), 0),
   };
   if (opts.dryRun) return diff;
+  // Copies the update brings in (new stacks, and counts going up) come off the want list.
+  const gained = realCopies(
+    plan.flatMap((p) =>
+      p.op === "add" ? [{ oracleId: p.w.oracleId, quantity: p.w.quantity, proxy: p.w.proxy }] : p.op === "set" && p.quantity > p.h.quantity ? [{ oracleId: p.h.oracleId, quantity: p.quantity - p.h.quantity, proxy: p.h.proxy }] : [],
+    ),
+    ctx,
+  );
+
   const net = diff.copiesAfter - diff.copiesBefore;
   await logEvents(db, [{ kind: "import", quantity: net, detail: `${sourceLabel(source)}, synced: ${diff.added} new, ${diff.changed} changed, ${diff.removed} gone` }]);
 
@@ -431,6 +524,10 @@ export async function syncSource(
         changes?.changed.push(stackBefore(p.h));
       }
     }
+    const answers: unknown[] = [];
+    for (const st of wantsStatements(tx, gained)) answers.push(await st);
+    const taken = wantsTaken(answers, gained);
+    if (changes && taken.length) changes.wants = taken;
   });
   const decks = [...new Set(release.map((h) => h.deckId))];
   await redeal(db, decks);

@@ -11,6 +11,11 @@
  * Index file: "MTGI", u32 header length, JSON header, padding to 4 bytes,
  * then float32 mean[features], float32 projection[features x dims],
  * 16-byte Scryfall ids [count], int8 vectors [count x dims].
+ *
+ * Rows added since the whitening was computed (a new set, `npm run scan:index -- --append`) are also
+ * kept on their own (scanner-data/art-added.bin, "MTGA": u32 header length, JSON header, padding,
+ * 16-byte ids [count], int8 vectors [count x dims]), so a phone that has an earlier index of the same
+ * whitening rebuilds the new one from that small file instead of downloading 16 MB again.
  */
 import type { ArtNet } from './artnet';
 import { cropFraction, resizeRGBA, type RGBAImage } from './image';
@@ -30,6 +35,11 @@ export interface ArtIndexHeader {
   /** int8 value = round(component * scale). */
   scale: number;
   builtAt: string;
+  /**
+   * When the whitening (mean, projection, scale) was computed: rows added later with the same
+   * whitening (`mergeArtIndex`) keep it. Missing on an index never added to: then it's `builtAt`.
+   */
+  whitening?: string;
 }
 
 export interface ArtMatch {
@@ -132,6 +142,144 @@ export function artIndexIds(buffer: ArrayBuffer | Uint8Array): { header: ArtInde
   at += (header.features + header.features * header.dims) * 4;
   if (src.length < at + header.count * 16) throw new Error("Art index file is cut short");
   return { header, ids: src.slice(at, at + header.count * 16) };
+}
+
+/** Rows to add to an index: ids (16 bytes each) and int8 vectors, both in id order. */
+export interface ArtRows {
+  /** The whitening these vectors were made with (the index's `whitening`, else its `builtAt`). */
+  whitening: string;
+  dims: number;
+  ids: Uint8Array;
+  vectors: Int8Array;
+}
+
+/** Where an index file's parts start. */
+function layout(src: Uint8Array): { header: ArtIndexHeader; headEnd: number; idsAt: number; vecAt: number } {
+  if (String.fromCharCode(...src.subarray(0, 4)) !== "MTGI") throw new Error("Not an art index file");
+  const len = new DataView(src.buffer, src.byteOffset, src.byteLength).getUint32(4, true);
+  const header = JSON.parse(new TextDecoder().decode(src.subarray(8, 8 + len))) as ArtIndexHeader;
+  let at = 8 + len;
+  at += (4 - (at % 4)) % 4;
+  const headEnd = at;
+  const idsAt = at + (header.features + header.features * header.dims) * 4;
+  const vecAt = idsAt + header.count * 16;
+  if (src.length < vecAt + header.count * header.dims) throw new Error("Art index file is cut short");
+  return { header, headEnd, idsAt, vecAt };
+}
+
+/** The whitening an index's vectors were made with. */
+export const whiteningOf = (h: ArtIndexHeader) => h.whitening ?? h.builtAt;
+
+/**
+ * An index with `rows` added (those it doesn't have yet), in id order, under a new `builtAt`. The
+ * vectors must have been made with the index's own whitening. The same rows added to any earlier
+ * index of that whitening give the same bytes, which is how a phone checks its rebuilt copy.
+ */
+export function mergeArtIndex(index: Uint8Array, rows: ArtRows, builtAt: string): Uint8Array {
+  const { header, headEnd, idsAt, vecAt } = layout(index);
+  if (rows.whitening !== whiteningOf(header) || rows.dims !== header.dims) throw new Error("These rows were made with another whitening");
+  const { dims } = header;
+  const oldCount = header.count;
+  const addCount = rows.ids.length / 16;
+  // Walk both id lists in order; an id in both is kept once (the index's own copy).
+  const order: number[] = []; // >= 0: row of the index; < 0: -(row of `rows`) - 1
+  let i = 0;
+  let j = 0;
+  while (i < oldCount || j < addCount) {
+    const c = i >= oldCount ? 1 : j >= addCount ? -1 : compareBytes(index, idsAt + i * 16, rows.ids, j * 16);
+    if (c < 0) order.push(i++);
+    else if (c > 0) order.push(-(j++) - 1);
+    else {
+      order.push(i++);
+      j++;
+    }
+  }
+  const count = order.length;
+  const next: ArtIndexHeader = { version: header.version, net: header.net, features: header.features, dims, count, scale: header.scale, builtAt, whitening: whiteningOf(header) };
+  const head = new TextEncoder().encode(JSON.stringify(next));
+  let at = 8 + head.length;
+  at += (4 - (at % 4)) % 4;
+  const floats = idsAt - headEnd;
+  const out = new Uint8Array(at + floats + count * (16 + dims));
+  out.set([77, 84, 71, 73]); // "MTGI"
+  new DataView(out.buffer).setUint32(4, head.length, true);
+  out.set(head, 8);
+  out.set(index.subarray(headEnd, idsAt), at);
+  const outIds = at + floats;
+  const outVec = outIds + count * 16;
+  const added = new Uint8Array(rows.vectors.buffer, rows.vectors.byteOffset, rows.vectors.byteLength);
+  order.forEach((r, k) => {
+    if (r >= 0) {
+      out.set(index.subarray(idsAt + r * 16, idsAt + r * 16 + 16), outIds + k * 16);
+      out.set(index.subarray(vecAt + r * dims, vecAt + (r + 1) * dims), outVec + k * dims);
+    } else {
+      const a = -r - 1;
+      out.set(rows.ids.subarray(a * 16, a * 16 + 16), outIds + k * 16);
+      out.set(added.subarray(a * dims, (a + 1) * dims), outVec + k * dims);
+    }
+  });
+  return out;
+}
+
+/** The whitening, scale and network of an index, to make vectors for rows to add to it. */
+export function artIndexBasis(index: Uint8Array): { header: ArtIndexHeader; mean: Float32Array; projection: Float32Array; has: (id: string) => boolean } {
+  const { header, headEnd, idsAt } = layout(index);
+  const floats = (from: number, n: number) => {
+    const out = new Float32Array(n);
+    new Uint8Array(out.buffer).set(index.subarray(from, from + n * 4));
+    return out;
+  };
+  const mean = floats(headEnd, header.features);
+  const projection = floats(headEnd + header.features * 4, header.features * header.dims);
+  const ids = new Set<string>();
+  for (let r = 0; r < header.count; r++) ids.add(hex(index, idsAt + r * 16));
+  return { header, mean, projection, has: (id) => ids.has(id) };
+}
+
+/** Unit vectors (count x dims) as int8 at an index's scale (anything beyond it is clipped). */
+export function quantize(vectors: Float32Array, scale: number): Int8Array {
+  return Int8Array.from(vectors, (v) => Math.max(-127, Math.min(127, Math.round(v * scale))));
+}
+
+/** Writes rows to add (see the top of this file). `ids` in any order: they're sorted here. */
+export function encodeArtRows(rows: { whitening: string; dims: number; ids: string[]; vectors: Int8Array }): Uint8Array {
+  const order = rows.ids.map((id, k) => ({ id: uuidBytes(id), k })).sort((a, b) => compareBytes(a.id, 0, b.id, 0));
+  const header = { version: 1, whitening: rows.whitening, dims: rows.dims, count: order.length };
+  const head = new TextEncoder().encode(JSON.stringify(header));
+  let at = 8 + head.length;
+  at += (4 - (at % 4)) % 4;
+  const out = new Uint8Array(at + order.length * (16 + rows.dims));
+  out.set([77, 84, 71, 65]); // "MTGA"
+  new DataView(out.buffer).setUint32(4, head.length, true);
+  out.set(head, 8);
+  const vecAt = at + order.length * 16;
+  order.forEach(({ id, k }, n) => {
+    out.set(id, at + n * 16);
+    out.set(new Uint8Array(rows.vectors.buffer, rows.vectors.byteOffset + k * rows.dims, rows.dims), vecAt + n * rows.dims);
+  });
+  return out;
+}
+
+export function decodeArtRows(buffer: ArrayBuffer | Uint8Array): ArtRows {
+  const src = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (String.fromCharCode(...src.subarray(0, 4)) !== "MTGA") throw new Error("Not an added-rows file");
+  const len = new DataView(src.buffer, src.byteOffset, src.byteLength).getUint32(4, true);
+  const header = JSON.parse(new TextDecoder().decode(src.subarray(8, 8 + len))) as { whitening: string; dims: number; count: number };
+  let at = 8 + len;
+  at += (4 - (at % 4)) % 4;
+  if (src.length < at + header.count * (16 + header.dims)) throw new Error("Added-rows file is cut short");
+  const ids = src.slice(at, at + header.count * 16);
+  const vectors = new Int8Array(header.count * header.dims);
+  new Uint8Array(vectors.buffer).set(src.subarray(at + header.count * 16, at + header.count * (16 + header.dims)));
+  return { whitening: header.whitening, dims: header.dims, ids, vectors };
+}
+
+function compareBytes(a: Uint8Array, ai: number, b: Uint8Array, bi: number): number {
+  for (let k = 0; k < 16; k++) {
+    const d = a[ai + k] - b[bi + k];
+    if (d) return d;
+  }
+  return 0;
 }
 
 export class ArtIndex {

@@ -233,7 +233,7 @@ export default async function CardPage({ params }: { params: Promise<{ oracleId:
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{stacks.length === 1 && stacks[0].quantity === 1 ? "Your copy" : "Your copies"}</h2>
             {stacks.length === 0 && <p className="text-sm text-muted">You don&rsquo;t own {name} any more.</p>}
-            <StackEditor stacks={stacks} prices={pv} places={places} />
+            <StackEditor stacks={stacks} prices={pv} places={places} name={name} />
           </section>
 
           <details className="group">

@@ -109,6 +109,11 @@ function comboFloor(c: Combo, twoCard: boolean): 2 | 4 {
   return tag !== undefined && tag <= 2 ? 2 : 4;
 }
 
+/** A combo the bracket rules hold to Bracket 4 and up: a two-card combo Spellbook doesn't rate Core or lower. */
+export function bracketFourCombo(c: Combo): boolean {
+  return comboFloor(c, isTwoCardCombo(c)) === 4;
+}
+
 export type BracketEstimate = {
   /** The lowest bracket the deck's cards fit. 2 when nothing pushes it up. */
   bracket: Bracket;

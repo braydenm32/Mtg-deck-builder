@@ -35,3 +35,37 @@ export function addLine(lines: readonly TradeLine[], card: Omit<TradeLine, "quan
   if (at < 0) return [...lines, { ...card, quantity: 1 }];
   return lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1 } : l));
 }
+
+/** A card's stacks for the trade sheet: where each is, how many, how many no deck is using, and its price. */
+export type TradeStack = {
+  id: number;
+  oracleId: string;
+  setCode: string;
+  collectorNumber: string;
+  finish: string;
+  location: string;
+  quantity: number;
+  free: number;
+  forTrade: boolean;
+  priceUsd: number | null;
+};
+
+/** Copies to give for each card, taken from its stacks in order (the first stack is the one picked). */
+export function planGive(stacks: TradeStack[], lines: { oracleId: string; quantity: number }[], first: Record<string, number> = {}): { give: { itemId: number; quantity: number }[]; short: string[] } {
+  const give: { itemId: number; quantity: number }[] = [];
+  const short: string[] = [];
+  for (const l of lines) {
+    const mine = stacks.filter((s) => s.oracleId === l.oracleId);
+    const pick = first[l.oracleId];
+    const order = pick ? [...mine.filter((s) => s.id === pick), ...mine.filter((s) => s.id !== pick)] : mine;
+    let need = l.quantity;
+    for (const s of order) {
+      if (need <= 0) break;
+      const n = Math.min(need, s.quantity);
+      give.push({ itemId: s.id, quantity: n });
+      need -= n;
+    }
+    if (need > 0) short.push(l.oracleId);
+  }
+  return { give, short };
+}

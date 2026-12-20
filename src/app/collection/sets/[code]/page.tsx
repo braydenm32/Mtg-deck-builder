@@ -2,7 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/client";
-import { setCards } from "@/lib/collection/sets";
+import { DeckToast } from "@/components/shell/Toast";
+import { WantAll } from "@/components/collection/WantControls";
+import { cardsToWant, setCards } from "@/lib/collection/sets";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,7 @@ export default async function SetPage({ params, searchParams }: { params: Promis
   const have = set.cards.filter((c) => c.owned > 0).length;
   const list = show === "missing" ? set.cards.filter((c) => !c.owned) : show === "owned" ? set.cards.filter((c) => c.owned) : set.cards;
   const base = `/collection/sets/${code}`;
+  const toWant = cardsToWant(set.cards);
   return (
     <div className="space-y-3">
       <section className="space-y-1 rounded-2xl border border-line bg-panel p-4">
@@ -25,6 +28,12 @@ export default async function SetPage({ params, searchParams }: { params: Promis
         <p className="text-sm text-muted tabular-nums">
           You have {have} of {set.cards.length} ({Math.round((have / set.cards.length) * 100)}%). {set.cards.length - have} to go.
         </p>
+        {toWant.length > 0 && (
+          <WantAll
+            oracleIds={toWant.map((c) => c.oracleId)}
+            label={toWant.length === 1 ? `Add ${toWant[0].name} to your want list` : `Add the ${toWant.length} cards you don’t own in any printing to your want list`}
+          />
+        )}
       </section>
       <nav aria-label="Show" className="flex gap-2">
         {[
@@ -52,6 +61,7 @@ export default async function SetPage({ params, searchParams }: { params: Promis
           </li>
         ))}
       </ul>
+      <DeckToast />
     </div>
   );
 }

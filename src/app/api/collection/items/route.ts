@@ -14,7 +14,9 @@ export const runtime = "nodejs";
  * { "source": "scanner", "cards": [ { "scryfallId": "...", "quantity": 1, "finish": "foil" },
  *                                   { "identity": { "name": "Sol Ring", "setCode": "c21" }, "quantity": 2 } ],
  *   "reclaim"?: [deckId, ...] }  (undoing a removal: these decks take a copy again)
- * -> { added: [{ index, itemId, printingId, quantity }], unmatched: [{ index, reason }] }
+ *   "restore"?: true }  (putting copies back: the want list stays as it is)
+ * -> { added: [{ index, itemId, printingId, quantity }], unmatched: [{ index, reason }],
+ *      wanted?: [{ oracleId, quantity, addedAt }] }  (copies that came off the want list)
  * Sent again with the same Idempotency-Key header, it answers as before and adds nothing.
  */
 export async function POST(req: Request) {
@@ -26,7 +28,7 @@ export async function POST(req: Request) {
   try {
     const db = await getDb();
     return await once(req, db, async (claim) => {
-      const result = await addCards(db, entries, { source: parsed.data.source }, {}, claim);
+      const result = await addCards(db, entries, { source: parsed.data.source, restore: parsed.data.restore }, {}, claim);
       // Undoing a removal: the decks that lost a copy take one again.
       if (parsed.data.reclaim?.length && result.added.length) await redeal(db, parsed.data.reclaim);
       return NextResponse.json(result, { status: result.added.length ? 201 : 422 });

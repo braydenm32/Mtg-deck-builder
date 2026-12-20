@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ImportResult } from "@/lib/collection/import";
 import { plural } from "./text";
 
@@ -5,7 +6,7 @@ import { plural } from "./text";
  * "What this import did", from the result the import stored with its batch. Imports made before
  * results were kept have none, so the line is left out.
  */
-export function ImportOutcome({ result }: { result: ImportResult | null }) {
+export function ImportOutcome({ result, batchId }: { result: ImportResult | null; /** Links the guessed printings, to fix them. */ batchId?: number }) {
   if (!result) return null;
   const d = result.diff;
   return (
@@ -22,7 +23,17 @@ export function ImportOutcome({ result }: { result: ImportResult | null }) {
       ) : (
         `added ${plural(result.copies, "copy", "copies")}`
       )}
-      {result.guessed > 0 && <span className="text-muted"> · {plural(result.guessed, "printing", "printings")} guessed from the name</span>}
+      {result.guessed > 0 &&
+        (batchId ? (
+          <>
+            <span className="text-muted"> · </span>
+            <Link href={`/collection?batch=${batchId}&q=${encodeURIComponent("is:guessed")}`} className="font-medium text-accent">
+              {plural(result.guessed, "printing", "printings")} guessed from the name
+            </Link>
+          </>
+        ) : (
+          <span className="text-muted"> · {plural(result.guessed, "printing", "printings")} guessed from the name</span>
+        ))}
       {result.skipped > 0 && <span className="text-muted"> · {plural(result.skipped, "row", "rows")} skipped</span>}
     </p>
   );

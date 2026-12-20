@@ -43,7 +43,13 @@ export function OfflineSupport() {
   // offline), and fetch the code for drawing a deck's tabs on the device.
   useEffect(() => {
     const t = window.setTimeout(() => {
-      void refreshCardIndex().then(() => refreshCardDetails());
+      void refreshCardIndex()
+        .then(() => refreshCardDetails())
+        // ...then, on a phone or tablet on Wi-Fi, what fast scanning needs, so the first scan doesn't
+        // wait for it. A laptop (a mouse, no touch) rarely scans: it fetches them if Scan is opened.
+        .then(() => (window.matchMedia?.("(pointer: coarse)").matches ? import("@/components/scanner/scan-data") : undefined))
+        .then((m) => m?.prefetchScanData("roomy"))
+        .catch(() => {});
       import("@/components/offline/DeviceTabs").catch(() => {});
     }, 5000);
     return () => window.clearTimeout(t);

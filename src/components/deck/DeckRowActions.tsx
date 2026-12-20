@@ -675,8 +675,35 @@ function RolesAndTags({
   );
 }
 
-/** "Add" and "Maybe" for a suggested card (the Upgrades tab). */
-export function DeckAddButtons({ deckId, oracleId, name, onAdded }: { deckId: number; oracleId: string; name: string; onAdded?: (board: Board) => void }) {
+/** The deck card a suggestion would replace (see pairUpgrades in src/lib/deck/upgrade-pairs.ts). */
+export type SwapOut = { id: number; oracleId: string; name: string; board: string; locked: boolean; acquire: Acquire };
+
+/**
+ * "Add" and "Maybe" for a suggested card (the Upgrades tab), and "Swap" when it names a card to
+ * replace: one tap puts it in and takes that card out, with one Undo for both.
+ */
+export function DeckAddButtons({
+  deckId,
+  oracleId,
+  name,
+  onAdded,
+  swapFor,
+  className = "",
+}: {
+  deckId: number;
+  oracleId: string;
+  name: string;
+  onAdded?: (board: Board) => void;
+  swapFor?: SwapOut;
+  /** Extra classes for the buttons' row (Upgrades puts it on its own line on a phone). */
+  className?: string;
+}) {
+  function swap(out: SwapOut) {
+    onAdded?.("main");
+    const card = { oracleId: out.oracleId, name: out.name, board: out.board, locked: out.locked, acquire: out.acquire };
+    const key = queueDeckEdit({ kind: "swap", deckId, outRowId: out.id, out: card, oracleId, name });
+    toast({ message: saved(`Swapped ${out.name} for ${name}`), undo: undoing(key), local: true });
+  }
   function add(board: Board) {
     onAdded?.(board);
     const key = queueDeckEdit({ kind: "add", deckId, oracleId, name, board });
@@ -689,7 +716,17 @@ export function DeckAddButtons({ deckId, oracleId, name, onAdded }: { deckId: nu
     });
   }
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className={`flex shrink-0 items-center gap-1 ${className}`}>
+      {swapFor && (
+        <button
+          type="button"
+          onClick={() => swap(swapFor)}
+          aria-label={`Swap ${name} in for ${swapFor.name}`}
+          className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-accent hover:bg-background disabled:opacity-50"
+        >
+          Swap
+        </button>
+      )}
       <button type="button" onClick={() => add("main")} className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm font-medium hover:bg-background disabled:opacity-50">
         Add
       </button>

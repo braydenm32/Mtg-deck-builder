@@ -6,16 +6,24 @@
  * Mulligans follow Commander rules: London mulligan (draw 7, bottom one card per mulligan), and in
  * multiplayer the first mulligan is free (Comprehensive Rules 103.5c).
  *
- * The play model is deliberately simple: play a land each turn if you have one, then cast ramp you can
+ * The play model is deliberately simple: play a land each turn if you have one (a spell with a land
+ * back, like Agadeem's Awakening, when it's the only land drop you have), then cast ramp you can
  * afford (cheapest first). Each ramp permanent or land-fetch spell adds one mana from the next turn
  * (Sol Ring and other "{C}{C}" rocks add two). Treasure makers, rituals and draw spells aren't modelled.
  */
 import { cardRoles } from "./roles";
-import { frontType, isLand, rulesText } from "./text";
+import { frontType, isLand, isMdfcLand, rulesText } from "./text";
 import type { DeckCardInput, DeckEntry } from "./types";
 
 const rampCache = new WeakMap<DeckCardInput, boolean>();
 const landCache = new WeakMap<DeckCardInput, boolean>();
+const backCache = new WeakMap<DeckCardInput, boolean>();
+/** A spell whose back is a land (modal double-faced): it can be the turn's land drop. */
+function hasLandBack(c: DeckCardInput): boolean {
+  let v = backCache.get(c);
+  if (v === undefined) backCache.set(c, (v = isMdfcLand(c)));
+  return v;
+}
 /** Cached per card object: the simulation asks the same questions thousands of times. */
 function isRampCard(c: DeckCardInput): boolean {
   let v = rampCache.get(c);
@@ -64,7 +72,8 @@ export type KeepRule = (hand: readonly DeckCardInput[], mulligansTaken: number) 
 /** Default keep rule: 2 to 5 lands in a 7-card hand; after a mulligan, accept 2 to 5 too (or anything at 3+ mulligans). */
 export const defaultKeep: KeepRule = (hand, mulligansTaken) => {
   if (mulligansTaken >= 3) return true;
-  const lands = hand.filter(isLandCard).length;
+  // A spell with a land back counts as a land when keeping: it can be played as one.
+  const lands = hand.filter((c) => isLandCard(c) || hasLandBack(c)).length;
   const ramp = hand.filter((c) => c.cmc <= 2 && isRampCard(c)).length;
   return (lands >= 2 && lands <= 5) || (lands === 1 && ramp >= 2 && mulligansTaken >= 1);
 };
@@ -175,7 +184,9 @@ export function goldfish(entries: readonly DeckEntry[], opts: { games?: number; 
         const c = lib.shift();
         if (c) hand.push(c);
       }
-      const landIdx = hand.findIndex(isLandCard);
+      // A real land first; a spell with a land back only when there's no land.
+      let landIdx = hand.findIndex(isLandCard);
+      if (landIdx < 0) landIdx = hand.findIndex(hasLandBack);
       if (landIdx >= 0) {
         hand.splice(landIdx, 1);
         landsInPlay++;

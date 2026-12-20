@@ -36,7 +36,17 @@ export async function setProgress(db: Db, opts: { all?: boolean } = {}): Promise
     .sort((a, b) => b.share - a.share || b.owned - a.owned || a.name.localeCompare(b.name));
 }
 
-export type SetCard = { collectorNumber: string; name: string; oracleId: string; rarity: string; imageSmall: string | null; owned: number };
+export type SetCard = {
+  collectorNumber: string;
+  name: string;
+  oracleId: string;
+  rarity: string;
+  imageSmall: string | null;
+  /** Copies of this printing (proxies left out). */
+  owned: number;
+  /** Copies of the card in any printing, proxies included (the want list's rule). */
+  ownedAny: number;
+};
 
 /** "12" < "12a" < "100" < "★1": by the number, then the rest. */
 export function byCollectorNumber(a: string, b: string): number {
@@ -48,17 +58,27 @@ export function byCollectorNumber(a: string, b: string): number {
 
 /** Every card in a set, in collector-number order, with how many copies you own of each. */
 export async function setCards(db: Db, code: string): Promise<{ name: string; cards: SetCard[] } | undefined> {
-  const rows = await db.all<{ collector_number: string; name: string; oracle_id: string; rarity: string; image_small: string | null; set_name: string; lang: string; owned: number }>(sql`
+  const rows = await db.all<{ collector_number: string; name: string; oracle_id: string; rarity: string; image_small: string | null; set_name: string; lang: string; owned: number; owned_any: number }>(sql`
     SELECT p.collector_number, p.name, p.oracle_id, p.rarity, p.image_small, p.set_name, p.lang,
       (SELECT COALESCE(SUM(ci.quantity), 0) FROM collection_items ci JOIN printings q ON q.id = ci.printing_id
-       WHERE q.set_code = p.set_code AND q.collector_number = p.collector_number AND ci.proxy = 0) AS owned
+       WHERE q.set_code = p.set_code AND q.collector_number = p.collector_number AND ci.proxy = 0) AS owned,
+      (SELECT COALESCE(SUM(ca.quantity), 0) FROM collection_items ca WHERE ca.oracle_id = p.oracle_id) AS owned_any
     FROM printings p WHERE p.set_code = ${code.toLowerCase()}`);
   if (!rows.length) return undefined;
   // One row per collector number, English first.
   const by = new Map<string, (typeof rows)[number]>();
   for (const r of rows) if (!by.has(r.collector_number) || r.lang === "en") by.set(r.collector_number, r);
   const cards = [...by.values()]
-    .map((r) => ({ collectorNumber: r.collector_number, name: r.name, oracleId: r.oracle_id, rarity: r.rarity, imageSmall: r.image_small, owned: Number(r.owned) }))
+    .map((r) => ({ collectorNumber: r.collector_number, name: r.name, oracleId: r.oracle_id, rarity: r.rarity, imageSmall: r.image_small, owned: Number(r.owned), ownedAny: Number(r.owned_any) }))
     .sort((a, b) => byCollectorNumber(a.collectorNumber, b.collectorNumber));
   return { name: rows[0].set_name, cards };
+}
+
+const BASICS = new Set(["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"]);
+
+/** A set's cards you don't own in any printing (basic lands left out), once each: what "want the rest" adds. */
+export function cardsToWant(list: SetCard[]): { oracleId: string; name: string }[] {
+  const seen = new Map<string, string>();
+  for (const c of list) if (!c.ownedAny && !BASICS.has(c.name) && !c.name.startsWith("Snow-Covered ")) seen.set(c.oracleId, c.name);
+  return [...seen].map(([oracleId, name]) => ({ oracleId, name }));
 }

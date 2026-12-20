@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { LoadedDeck } from "@/app/decks/[id]/data";
 import type { PriceView } from "@/lib/money";
+import type { BuildSettings } from "@/lib/deck/status";
+import { pairUpgrades } from "@/lib/deck/upgrade-pairs";
 import { AverageCompare } from "./AverageCompare";
 import { BudgetUpgrades } from "./BudgetUpgrades";
 import { CollectionSwaps } from "./CollectionSwaps";
@@ -36,16 +38,18 @@ export function UpgradesView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
     );
   }
   const owned = free.length > 0 || elsewhere.length > 0;
+  // Each suggestion with the deck card it would replace, job for job (worked out from the deck as it is now).
+  const pairs = pairUpgrades(v.cards, (v.deck.settings as BuildSettings | null)?.targets);
   return (
     <div className="space-y-4">
       <CollectionSwaps deckId={v.deck.id} />
-      <p className="text-sm text-muted">Cards that would beat your weakest picks. Adding one locks it in; rebuild to make room.</p>
+      <p className="text-sm text-muted">Cards that would beat your weakest picks. Swap puts one in for the card it names, doing the same job; Add locks it in on top.</p>
       <div className={`grid min-w-0 gap-6 ${owned && toGet.length ? "min-[900px]:grid-cols-2 min-[900px]:items-start" : ""}`}>
         {owned && (
           <div className="min-w-0 space-y-6">
             {free.length > 0 && (
               <RowGroup title="Free in your collection" count={free.length}>
-                <DeckRows deckId={v.deck.id} rows={free} thumbs chip={false} />
+                <DeckRows deckId={v.deck.id} rows={free} thumbs chip={false} pairs={pairs} />
               </RowGroup>
             )}
             {elsewhere.length > 0 && (
@@ -59,7 +63,7 @@ export function UpgradesView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
                   </Link>
                 }
               >
-                <DeckRows deckId={v.deck.id} rows={elsewhere} thumbs />
+                <DeckRows deckId={v.deck.id} rows={elsewhere} thumbs pairs={pairs} />
               </RowGroup>
             )}
           </div>
@@ -67,7 +71,7 @@ export function UpgradesView({ v, pv }: { v: LoadedDeck; pv: PriceView }) {
         {toGet.length > 0 && (
           <div className="min-w-0">
             <RowGroup title="To buy or proxy" count={toGet.length} help={pv.hide ? undefined : "Cheapest printing for each."}>
-              <DeckRows deckId={v.deck.id} rows={toGet} prices={pv} thumbs chip={false} />
+              <DeckRows deckId={v.deck.id} rows={toGet} prices={pv} thumbs chip={false} pairs={pairs} />
             </RowGroup>
             <div className="mt-4">
               <BudgetUpgrades cards={toGet.map((c) => ({ oracleId: c.oracleId, name: c.name, priceUsd: c.priceUsd, score: c.score }))} pv={pv} />

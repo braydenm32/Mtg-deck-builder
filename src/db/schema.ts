@@ -216,8 +216,8 @@ export const collectionEvents = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     at: text("at").notNull(),
-    /** add, import, remove, count, move, sold */
-    kind: text("kind").$type<"add" | "import" | "remove" | "count" | "move" | "sold">().notNull(),
+    /** add, import, remove, count, move, sold, change (printing, finish, condition, language or proxy corrected), trade */
+    kind: text("kind").$type<"add" | "import" | "remove" | "count" | "move" | "sold" | "change" | "trade">().notNull(),
     /** Null for an import (it covers many cards). */
     oracleId: text("oracle_id"),
     printingId: text("printing_id"),
@@ -420,7 +420,13 @@ export const deckCards = sqliteTable(
     /** The printing whose picture the deck shows for this card (null: the card's usual picture). */
     printingId: text("printing_id"),
   },
-  (t) => [index("deck_cards_deck_idx").on(t.deckId), index("deck_cards_oracle_idx").on(t.oracleId)],
+  (t) => [
+    index("deck_cards_deck_idx").on(t.deckId),
+    index("deck_cards_oracle_idx").on(t.oracleId),
+    // The copies decks hold, by stack: the Collection's is:free / is:indeck / deck: searches read only
+    // these rows, not every deck card.
+    index("deck_cards_item_idx").on(t.collectionItemId),
+  ],
 );
 
 /** One row of a deck as it was, for its history (src/lib/deck/history.ts). */

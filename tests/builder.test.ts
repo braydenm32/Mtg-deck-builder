@@ -37,11 +37,12 @@ describe("buildDeck", () => {
       ...Array.from({ length: 80 }, () => card({ theme: 0.4, edhrecRank: 8000 })),
     ];
     const r = buildDeck({ commander, pool, suggestUnowned: false });
-    expect(r.counts.roles.ramp).toBe(15);
+    // Ramp stops at two over its target (10) while theme cards are left.
+    expect(r.counts.roles.ramp).toBe(12);
     expect(r.counts.total).toBe(99);
   });
 
-  it("builds exactly 99 from owned cards, with basics split by colour", () => {
+  it("builds exactly 99 from owned cards, with basics split by the colours the spells use", () => {
     const pool = [
       ...Array.from({ length: 70 }, () => card()),
       ...Array.from({ length: 10 }, () => card({ roles: ["ramp"], manaCost: "{1}{G}", colorIdentity: "G" })),
@@ -52,7 +53,8 @@ describe("buildDeck", () => {
     expect(r.counts.toAcquire).toBe(0);
     expect(r.counts.lands).toBe(36);
     const basics = r.cards.filter((c) => c.oracleId.startsWith("basic:"));
-    expect(basics.map((b) => b.name).sort()).toEqual(["Forest", "Mountain", "Swamp"]);
+    // No spell asks for red, and the five duals make some anyway: no Mountains.
+    expect(basics.map((b) => b.name).sort()).toEqual(["Forest", "Swamp"]);
     expect(basics.find((b) => b.name === "Swamp")!.quantity).toBeGreaterThan(basics.find((b) => b.name === "Forest")!.quantity);
   });
 
