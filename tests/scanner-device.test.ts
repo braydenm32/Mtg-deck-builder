@@ -9,6 +9,7 @@ import { guideRect, type Quad } from "@/scanner/geometry";
 import { identifyQuick, type RecognizerDeps } from "@/scanner/identify";
 import { createRGBA, type RGBAImage } from "@/scanner/image";
 import { detectCardAnywhere } from "@/scanner/locate";
+import { NameIndex } from "@/scanner/names";
 import type { CardLookup, Printing } from "@/scanner/lookup";
 import type { OcrEngine, OcrOptions } from "@/scanner/ocr";
 import { fakeCard, placeCard } from "./scanner-helpers";
@@ -42,7 +43,7 @@ describe("the card list kept on the phone", () => {
     null, // a picture the card database doesn't know
     row({ set: "cmm", setName: "Commander Masters", collectorNumber: "703", releasedAt: "2023-08-04", finishes: ["foil", "etched"], variantRank: 2 }),
     row({ set: "sld", setName: "Secret Lair Drop", collectorNumber: "1011★", releasedAt: "2022-01-01", lang: "ja", promo: true }),
-    row({ oracleId: "o-delver", cardName: "Delver of Secrets // Insectile Aberration", name: "Delver of Secrets // Insectile Aberration", set: "isd", setName: "Innistrad", collectorNumber: "51", releasedAt: "2011-09-30" }),
+    row({ oracleId: "o-delver", cardName: "Delver of Secrets // Insectile Aberration", name: "Delver of Secrets // Insectile Aberration", set: "isd", setName: "Innistrad", collectorNumber: "51", releasedAt: "2011-09-30", uniqueArt: true }),
     row({ oracleId: "o-rev", cardName: "Propaganda", name: "Propaganda // Propaganda", set: "sld", setName: "Secret Lair Drop", collectorNumber: "381", releasedAt: "2021-06-01" }),
   ];
   const ids = rows.map((_, i) => ID(i + 1));
@@ -71,6 +72,10 @@ describe("the card list kept on the phone", () => {
     });
     expect(cards.printing(3)).toMatchObject({ finishes: ["foil", "etched"], variantRank: 2 });
     expect(cards.printing(4)).toMatchObject({ lang: "ja", promo: true, collectorNumber: "1011★" });
+    // Whether its artwork was printed only once (the old-frame quick path settles those by picture).
+    expect(cards.printing(5)?.uniqueArt).toBe(true);
+    expect(cards.printing(1)?.uniqueArt).toBe(false);
+    expect(cards.printing(1)?.rarity).toBe("mythic");
     // A reversible card's printing keeps its own name.
     expect(cards.printing(6)?.name).toBe("Propaganda // Propaganda");
     // Images are addressed by id, so none need storing.
@@ -119,8 +124,8 @@ describe("the files shipped to the phone", () => {
 
 // ---------------------------------------------------------------- the quick path
 
-function fakeOcr(title: string, collector: string | string[]) {
-  const calls = { title: 0, collector: 0 };
+function fakeOcr(title: string, collector: string | string[], copyright = "") {
+  const calls = { title: 0, collector: 0, copyright: 0 };
   const ocr: OcrEngine = {
     async recognize(_img, opts: OcrOptions) {
       const isCopyright = !!opts.whitelist?.includes("&") && !opts.whitelist.includes("'");
@@ -130,8 +135,9 @@ function fakeOcr(title: string, collector: string | string[]) {
         calls.collector++;
         return { text, confidence: 80 };
       }
-      if (!isCopyright) calls.title++;
-      return { text: isCopyright ? "" : title, confidence: 80 };
+      if (isCopyright) calls.copyright++;
+      else calls.title++;
+      return { text: isCopyright ? copyright : title, confidence: 80 };
     },
     async terminate() {},
   };
@@ -160,7 +166,24 @@ describe("identifyQuick (what the phone settles by itself)", () => {
     p("j", "Sol Ring", "c21", "263", { lang: "ja" }),
     p("m", "Mind Stone", "c21", "250"),
     p("w", "Worship", "usg", "57", { releasedAt: "1998-10-12" }),
+    // Older cards: art printed once; art shared by several printings (with a ★ foil and a List copy).
+    p("cy", "Ashnod's Cylix", "all", "117", { releasedAt: "1996-06-10", uniqueArt: true }),
+    p("i1", "Icy Manipulator", "leb", "249", { releasedAt: "1993-10-04" }),
+    p("i2", "Icy Manipulator", "2ed", "249", { releasedAt: "1993-12-01" }),
+    p("u1", "Undead Warchief", "scg", "78", { releasedAt: "2003-05-26" }),
+    p("u2", "Undead Warchief", "tsb", "52", { releasedAt: "2006-10-06" }),
+    p("u3", "Undead Warchief", "plst", "TSB-52", { releasedAt: "2020-03-13" }),
+    p("u4", "Undead Warchief", "fdc", "131", { releasedAt: "2026-10-02" }),
+    p("l1", "Lord of the Undead", "8ed", "141", { releasedAt: "2003-07-28" }),
+    p("l2", "Lord of the Undead", "8ed", "141★", { releasedAt: "2003-07-28" }),
+    p("l3", "Lord of the Undead", "10e", "155", { releasedAt: "2007-07-13" }),
+    // A foil whose picture may not be recognised, with a second printing in the same set.
+    p("x1", "Exhibition Tidecaller", "sos", "48", { releasedAt: "2026-04-24" }),
+    p("x2", "Exhibition Tidecaller", "sos", "316", { releasedAt: "2026-04-24" }),
+    p("g1", "Gandalf of the Secret Fire", "ltc", "507", { releasedAt: "2023-11-03", rarity: "mythic" }),
+    p("g2", "Gandalf of the Secret Fire", "ltc", "508", { releasedAt: "2023-11-03", rarity: "mythic" }),
   ];
+  const everyName = new NameIndex(new Set(prints.map((x) => x.name)));
   const lookup: CardLookup = {
     async printingsByName(name, opts) {
       const all = prints.filter((x) => x.name === name);
@@ -174,11 +197,11 @@ describe("identifyQuick (what the phone settles by itself)", () => {
       return prints.filter((x) => ids.includes(x.scryfallId));
     },
   };
-  const deps = (opts: { title?: string; collector?: string | string[]; sims: Record<string, number> }) => {
-    const { ocr, calls } = fakeOcr(opts.title ?? "", opts.collector ?? "");
+  const deps = (opts: { title?: string; collector?: string | string[]; copyright?: string; sims: Record<string, number>; names?: boolean }) => {
+    const { ocr, calls } = fakeOcr(opts.title ?? "", opts.collector ?? "", opts.copyright);
     const d: RecognizerDeps = {
       ocr,
-      names: () => Promise.reject(new Error("the phone has no list of every name")),
+      names: opts.names ? everyName : () => Promise.reject(new Error("no list of every name here")),
       lookup,
       art: () => Object.entries(opts.sims).map(([id, similarity]) => ({ id, similarity })).sort((x, y) => y.similarity - x.similarity),
       loadImage: () => Promise.reject(new Error("the phone downloads no card images")),
@@ -194,7 +217,7 @@ describe("identifyQuick (what the phone settles by itself)", () => {
     expect(out.why).toBeUndefined();
     expect(out.result).toMatchObject({ status: "matched", lang: "en" });
     expect(out.result?.best?.printing.scryfallId).toBe("b");
-    expect(calls).toEqual({ title: 0, collector: 1 });
+    expect(calls).toEqual({ title: 0, collector: 1, copyright: 0 });
   });
 
   it("leaves a card whose picture isn't clear-cut, without reading anything", async () => {
@@ -242,11 +265,91 @@ describe("identifyQuick (what the phone settles by itself)", () => {
     expect((await identifyQuick(card, d)).why).toBe("disagrees");
   });
 
-  it("hands an old card with no collector line straight on, unread", async () => {
-    const { d, calls } = deps({ collector: "", sims: { w: 0.8, m: 0.4 } });
+  it("hands an old card on when nothing settles its edition (art printed more than once, no number read)", async () => {
+    const { d, calls } = deps({ collector: "", title: "Worship", sims: { w: 0.8, m: 0.4 } });
     const out = await identifyQuick(card, d);
     expect(out.why).toBe("old-frame");
-    expect(calls).toEqual({ title: 0, collector: 0 });
+    // The bottom lines are looked at, but no title is read for a card that can't be settled anyway.
+    expect(calls).toEqual({ title: 0, collector: 1, copyright: 1 });
+  });
+
+  it("doesn't read a card from before collector numbers whose art was printed more than once (nothing on it tells them apart)", async () => {
+    const { d, calls } = deps({ collector: "", copyright: "© 1993 249/302", title: "Icy Manipulator", sims: { i1: 0.8, i2: 0.79, m: 0.4 } });
+    const out = await identifyQuick(card, d);
+    expect(out.why).toBe("old-frame");
+    expect(calls).toEqual({ title: 0, collector: 0, copyright: 0 });
+  });
+
+  it("settles an old card whose artwork was printed only once, when the title reads as its English name", async () => {
+    const { d, calls } = deps({ collector: "Illus. Mark Tedin", title: "Ashnod's Cylix  3", sims: { cy: 0.8, m: 0.45 } });
+    const out = await identifyQuick(card, d);
+    expect(out.result).toMatchObject({ status: "matched", lang: "en" });
+    expect(out.result?.best?.printing.scryfallId).toBe("cy");
+    // No copyright line needed: the picture names the edition.
+    expect(calls.copyright).toBe(0);
+  });
+
+  it("leaves an old card whose title isn't the English name (its language must be asked)", async () => {
+    const { d } = deps({ collector: "", title: "アシュノッドの", sims: { cy: 0.8, m: 0.45 } });
+    expect((await identifyQuick(card, d)).why).toBe("old-frame");
+  });
+
+  it("leaves an old card when a modern collector line turns up (a reprint newer than the card list)", async () => {
+    const { d } = deps({ collector: "117/300 R\nXYZ • EN", title: "Ashnod's Cylix", sims: { cy: 0.8, m: 0.45 } });
+    const out = await identifyQuick(card, d);
+    expect(out.result).toBeUndefined();
+    expect(out.why).toBe("unread");
+  });
+
+  it("settles same-art printings by the copyright line's number and year", async () => {
+    const sims = { u1: 0.8, u2: 0.79, u3: 0.79, u4: 0.78, m: 0.4 };
+    const { d } = deps({ collector: "", copyright: "TM & © 1993-2003 Wizards of the Coast, Inc. 78/143", title: "Undead Warchief", sims });
+    const out = await identifyQuick(card, d);
+    expect(out.result).toMatchObject({ status: "matched", lang: "en" });
+    expect(out.result?.best?.printing.scryfallId).toBe("u1");
+    // The year must fit too: the same number from a line of another era settles nothing.
+    const wrongYear = deps({ collector: "", copyright: "TM & © 2009 Wizards of the Coast 78/143", title: "Undead Warchief", sims });
+    expect((await identifyQuick(card, wrongYear.d)).result).toBeUndefined();
+  });
+
+  it("doesn't pick between a printing and its ★ foil twin, which print the same line", async () => {
+    const { d } = deps({ collector: "", copyright: "TM & © 1993-2003 Wizards of the Coast, Inc. 141/350", title: "Lord of the Undead", sims: { l1: 0.8, l2: 0.8, l3: 0.79 } });
+    const out = await identifyQuick(card, d);
+    expect(out.result).toBeUndefined();
+  });
+
+  it("reads the title of a card whose picture isn't sure, and settles it when the collector line names the same card", async () => {
+    const sims = { x1: 0.45, m: 0.44, a: 0.43 };
+    const { d, calls } = deps({ title: "Exhibition Tidecaller   7", collector: "R 0048\nSOS • EN", sims, names: true });
+    const out = await identifyQuick(card, d, { readTitle: true });
+    expect(out.result).toMatchObject({ status: "matched", lang: "en" });
+    expect(out.result?.best?.printing.scryfallId).toBe("x1");
+    expect(calls.title).toBeGreaterThan(0);
+    // Without being asked to, it doesn't read anything.
+    expect((await identifyQuick(card, deps({ title: "Exhibition Tidecaller", collector: "R 0048\nSOS • EN", sims, names: true }).d)).why).toBe("picture");
+  });
+
+  it("leaves a card when the title and the collector line name different cards", async () => {
+    const { d } = deps({ title: "Exhibition Tidecaller", collector: "263/300 R\nC21 • EN", sims: { x1: 0.45, m: 0.44, a: 0.43 }, names: true });
+    const out = await identifyQuick(card, d, { readTitle: true });
+    expect(out.result).toBeUndefined();
+  });
+
+  it("without the picture's support, needs a clear title and a number no misread digit away from a twin", async () => {
+    // Glare hides the art entirely: neither printing is among the closest pictures.
+    const sims = { m: 0.45, a: 0.44 };
+    const clear = deps({ title: "Exhibition Tidecaller", collector: "R 0048\nSOS • EN", sims, names: true });
+    expect((await identifyQuick(card, clear.d, { readTitle: true })).result?.best?.printing.scryfallId).toBe("x1");
+    // Gandalf's 507 is one digit from 508 in the same set: the picture would have to tell them apart.
+    const twin = deps({ title: "Gandalf of the Secret Fire", collector: "M 0507\nLTC • EN", sims, names: true });
+    expect((await identifyQuick(card, twin.d, { readTitle: true })).result).toBeUndefined();
+  });
+
+  it("can read the collector line while the picture is being looked at, and uses that read", async () => {
+    const { d, calls } = deps({ collector: "263/300 R\nC21 • EN", sims: solRing });
+    const out = await identifyQuick(card, d, { early: true });
+    expect(out.result?.best?.printing.scryfallId).toBe("b");
+    expect(calls.collector).toBe(1);
   });
 
   it("keeps a Japanese card's language when its title isn't the English name", async () => {

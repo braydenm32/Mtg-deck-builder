@@ -14,7 +14,7 @@
  * line can, the printing is looked up directly by set and number.
  */
 import type { ArtMatch } from './artindex';
-import { collectorScore, type CollectorInfo, type CopyrightInfo, parseCollectorLine, parseCopyrightLine, setCodeVariants } from './collector';
+import { collectorScore, type CollectorInfo, type CopyrightInfo, editDistance, parseCollectorLine, parseCopyrightLine, setCodeVariants } from './collector';
 import { CANON_HEIGHT, CANON_WIDTH, detectCard, guideRect, warpQuad, type CardDetection } from './geometry';
 import { hammingHex, pHash } from './hash';
 import {
@@ -238,6 +238,23 @@ export async function readCard(cardImg: RGBAImage, deps: RecognizerDeps): Promis
   };
 }
 
+interface CollectorRead {
+  text: string;
+  info: CollectorInfo;
+}
+
+/** One read of the collector line at one crop. */
+async function readCollectorLine(card: RGBAImage, deps: RecognizerDeps, region = COLLECTOR_REGION): Promise<CollectorRead> {
+  const r = await deps.ocr.recognize(prepText(cropFraction(card, region), 150, 'max'), { mode: 'block', whitelist: COLLECTOR_WHITELIST });
+  return { text: r.text, info: parseCollectorLine(r.text) };
+}
+
+/** The copyright line along the bottom of an older card ("© 1993-2003 Wizards of the Coast, Inc. 78/143"). */
+async function readCopyrightLine(card: RGBAImage, deps: RecognizerDeps): Promise<{ text: string; info: CopyrightInfo }> {
+  const r = await deps.ocr.recognize(prepText(cropFraction(card, COPYRIGHT_REGION), 120, 'luma'), { mode: 'block', whitelist: COPYRIGHT_WHITELIST });
+  return { text: r.text, info: parseCopyrightLine(r.text) };
+}
+
 /**
  * The collector line (set code, number, language), retried at nearby crops
  * unless `noRetry`, plus the copyright line when no set code was read.
@@ -252,12 +269,11 @@ async function readBottomLines(
   collectorOnly = false,
   /** How many of the nearby crops to try. */
   retries = COLLECTOR_RETRY_REGIONS.length,
+  /** The first crop's read, already started (readCollectorLine). */
+  first?: Promise<CollectorRead>,
 ): Promise<Pick<ReadResult, 'collectorText' | 'collector' | 'copyrightText' | 'copyright'>> {
-  const readCollector = async (region: typeof COLLECTOR_REGION) => {
-    const r = await deps.ocr.recognize(prepText(cropFraction(card, region), 150, 'max'), { mode: 'block', whitelist: COLLECTOR_WHITELIST });
-    return { text: r.text, info: parseCollectorLine(r.text) };
-  };
-  let col = await readCollector(COLLECTOR_REGION);
+  const readCollector = (region: typeof COLLECTOR_REGION) => readCollectorLine(card, deps, region);
+  let col = await (first ?? readCollector(COLLECTOR_REGION));
   const nameIsGood = noRetry || !!enough?.(col.info);
   for (const region of COLLECTOR_RETRY_REGIONS.slice(0, retries)) {
     if ((col.info.setCode && col.info.collectorNumber) || nameIsGood) break;
@@ -277,10 +293,7 @@ async function readBottomLines(
   if (!collectorOnly && !collector.setCode && !enough?.(collector)) {
     // No set code: an older frame (number and year are in the copyright
     // line) or a misread one. Either way the copyright line helps.
-    const strip = cropFraction(card, COPYRIGHT_REGION);
-    const r = await deps.ocr.recognize(prepText(strip, 120, 'luma'), { mode: 'block', whitelist: COPYRIGHT_WHITELIST });
-    copyrightText = r.text;
-    copyright = parseCopyrightLine(r.text);
+    ({ text: copyrightText, info: copyright } = await readCopyrightLine(card, deps));
   }
   return { collectorText: col.text, collector, copyrightText, copyright };
 }
@@ -734,41 +747,73 @@ export interface QuickOutcome {
   timingsMs: Record<string, number>;
 }
 
+export interface QuickOptions {
+  /** Asked once the picture has been looked at, before anything is read: true leaves it there. */
+  stop?: (art: ArtEvidence | undefined) => boolean;
+  /**
+   * Read the collector line while the picture is being looked at (they run in different workers on
+   * the phone). Worth it for the first look at a card; a look that `stop` may end wastes the read.
+   */
+  early?: boolean;
+  /**
+   * When the picture isn't sure, read the title against every card name (`deps.names`) and settle
+   * the card if the collector line names a printing of that same card. Costs two or three reads.
+   */
+  readTitle?: boolean;
+}
+
 /**
- * The quick path, for the phone: the answer only when the picture and the collector line settle
- * it between them, with nothing downloaded and no list of every name. Stricter than the full
- * pipeline: the picture must clearly name one card, the collector line must read as the set and
- * number of one of that card's printings, that printing must look like the photo, and the language
- * must be printed. Anything else is left for another frame or for the full read (identifyCard).
+ * The quick path, for the phone: the answer only when the picture and the text settle it between
+ * them, with nothing downloaded. Stricter than the full pipeline: the picture must clearly name one
+ * card and the collector line must read as the set and number of one of that card's printings that
+ * looks like the photo, with the language printed. Older cards (no collector line) settle when their
+ * artwork was printed only once, or when the copyright line's number and year name one printing, and
+ * the title reads as the English name. With `readTitle`, a card whose picture isn't sure settles when
+ * the title and the collector line name the same card. Anything else is left for another frame or
+ * for the full read (identifyCard).
  */
 export async function identifyQuick(
   cardImg: RGBAImage,
   deps: RecognizerDeps,
-  /** Asked once the picture has been looked at, before anything is read: true leaves it there. */
-  stop?: (art: ArtEvidence | undefined) => boolean,
+  options?: QuickOptions | QuickOptions['stop'],
 ): Promise<QuickOutcome> {
+  const opts: QuickOptions = typeof options === 'function' ? { stop: options } : (options ?? {});
   const t0 = now();
+  // The first read of the collector line can start now: it doesn't depend on what the picture says.
+  const early = opts.early ? readCollectorLine(cardImg, deps) : undefined;
+  // (Left unawaited when nothing reads it, so a failure there mustn't surface on its own.)
+  early?.catch(() => {});
   const found = await artEvidence(cardImg, deps);
   const timingsMs: Record<string, number> = { art: now() - t0 };
   const art = artSummary(found?.evidence);
-  if (stop?.(found?.evidence)) return { why: 'stopped', art, timingsMs };
-  if (!found?.evidence.sure) return { why: 'picture', art, timingsMs };
+  if (opts.stop?.(found?.evidence)) return { why: 'stopped', art, timingsMs };
+  if (!found?.evidence.sure) {
+    return opts.readTitle ? quickByTitle(cardImg, deps, found?.evidence, early, art, timingsMs) : { why: 'picture', art, timingsMs };
+  }
   const { evidence, card } = found;
+  // Turned around: the early read was of the wrong edge.
+  const first = card === cardImg ? early : undefined;
   const top = evidence.names[0];
   const english = await deps.lookup.printingsByName(top.name);
-  if (!lookAlikes(english, evidence).some(hasCollectorLine)) return { why: 'old-frame', art, timingsMs };
+  const alike = lookAlikes(english, evidence);
+  if (!alike.some(hasCollectorLine)) return quickOldFrame(card, deps, evidence, english, first, art, timingsMs);
 
   const t1 = now();
   const settles = (info: CollectorInfo) => !!info.lang && english.some((p) => collectorScore(info, p) >= 1);
   // One second go at most: on the phone the next frame is another chance, and a card that stays
   // unread is better handed to the server soon than read over and over here.
-  const lines = await readBottomLines(card, deps, false, settles, true, 1);
+  const lines = await readBottomLines(card, deps, false, settles, true, 1, first);
   const read: ReadResult = { nameText: '', nameConfidence: 0, ...lines, nameMatches: [], upsideDown: evidence.upsideDown, card };
   timingsMs.read = now() - t1;
   const byCollector = await collectorPrinting(read, deps, top.face);
   const lang = read.collector.lang;
   if (!byCollector || !lang) {
     const { collectorNumber, setCode } = read.collector;
+    // Nothing like a modern line, and some of the look-alikes are older printings: try those.
+    if (!setCode && !lang && alike.some((p) => !hasCollectorLine(p))) {
+      const old = await quickOldFrame(card, deps, evidence, english, Promise.resolve({ text: lines.collectorText, info: lines.collector }), art, timingsMs);
+      if (old.result) return old;
+    }
     return { why: 'unread', blank: !collectorNumber && !setCode && !lang, art, timingsMs };
   }
   if (frontFace(byCollector.name) !== top.face) return { why: 'disagrees', art, timingsMs };
@@ -786,6 +831,170 @@ export async function identifyQuick(
   let printings = lang !== 'en' ? await deps.lookup.printingsByName(top.name, { lang }) : english;
   if (!printings.some((p) => p.scryfallId === byCollector.scryfallId)) printings = [byCollector, ...printings];
   const candidates = await rankPrintings(read, printings, deps, byCollector, evidence);
+  const best = candidates[0];
+  if (best.printing.scryfallId !== byCollector.scryfallId) return { why: 'disagrees', art, timingsMs };
+  const name: NameMatch = { name: best.printing.name, matchedFace: frontFace(best.printing.name), score: 1 };
+  return { result: { status: 'matched', best, candidates, name, lang, read: withoutCard(read), art, timingsMs }, art, timingsMs };
+}
+
+/** A unique artwork's printing must beat every other printing of the card by this much in the picture. */
+const UNIQUE_ART_LEAD = 0.1;
+/** Exodus: the first set whose cards print their number ("78/143") in the copyright line. */
+const NUMBERED_SINCE = '1998-06-15';
+
+/** The collector number without The List's set prefix, a star or letters, and leading zeros ("SCG-078★" → "78"). */
+const plainNumber = (cn: string) => cn.replace(/^[A-Za-z0-9]{3,5}-/, '').replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+
+/** Printed within a year of the copyright line's year (sets come out around the turn of a year). */
+const nearYear = (p: Printing, year: number) => {
+  const y = Number(p.releasedAt?.slice(0, 4));
+  return !!y && y >= year - 1 && y <= year + 1;
+};
+
+/**
+ * An older card (no modern collector line) on the phone. The edition is settled when
+ *   - the printing the picture matches has artwork no other printing has (`uniqueArt`) and beats the
+ *     card's other printings clearly, or
+ *   - the copyright line's number and year ("© 1993-2003 … 78/143") fit exactly one of the card's
+ *     printings, and that printing is one the photo looks like;
+ * and the language when the title reads as the English name (else the full read asks). A modern line
+ * where none was expected (a reprint newer than the card list) leaves it to the full read too.
+ */
+async function quickOldFrame(
+  card: RGBAImage,
+  deps: RecognizerDeps,
+  evidence: ArtEvidence,
+  english: Printing[],
+  first: Promise<CollectorRead> | undefined,
+  art: ScanResult['art'],
+  timingsMs: Record<string, number>,
+): Promise<QuickOutcome> {
+  const leave: QuickOutcome = { why: 'old-frame', art, timingsMs };
+  const t0 = now();
+  const sims = evidence.sims;
+  // The printing the picture matches best, and how far ahead of the card's other printings it is.
+  // Printings outside the closest matches are no closer than the last of those.
+  const floor = Math.min(...sims.values());
+  const ranked = english.map((p) => ({ p, sim: sims.get(p.scryfallId) ?? floor })).sort((a, b) => b.sim - a.sim);
+  const best = ranked[0];
+  if (!best) return leave;
+  const lead = best.sim - (ranked[1]?.sim ?? floor);
+  const olds = lookAlikes(english, evidence).filter((p) => !hasCollectorLine(p));
+  const unique = !!best.p.uniqueArt && !hasCollectorLine(best.p) && lead >= UNIQUE_ART_LEAD;
+  // Cards printed before collector numbers (Exodus) can only be settled by unique art: don't read for nothing.
+  if (!unique && !olds.some((p) => (p.releasedAt ?? '') >= NUMBERED_SINCE)) return leave;
+
+  const col = await (first ?? readCollectorLine(card, deps));
+  if (col.info.setCode || col.info.lang) {
+    timingsMs.read = now() - t0;
+    return { why: 'unread', blank: false, art, timingsMs };
+  }
+  // The bottom-left crop often catches the copyright line's end; else read the line itself.
+  let copyrightText = col.text;
+  let copy = parseCopyrightLine(col.text);
+  if (!unique && !(copy.collectorNumber && copy.year)) {
+    const line = await readCopyrightLine(card, deps);
+    copyrightText = line.text;
+    copy = { year: copy.year ?? line.info.year, ...(copy.collectorNumber ? copy : line.info) };
+    if (!copy.year && line.info.year) copy.year = line.info.year;
+  }
+  timingsMs.read = now() - t0;
+
+  let printing: Printing | undefined;
+  if (unique) {
+    // What the copyright line says, if it was read, must not contradict it.
+    const n = copy.collectorNumber;
+    if ((!n || plainNumber(best.p.collectorNumber) === n) && (!copy.year || nearYear(best.p, copy.year))) printing = best.p;
+  } else if (copy.collectorNumber && copy.year) {
+    // Same number on a List copy or a ★ foil printing counts too: then it isn't settled.
+    const fits = english.filter((p) => plainNumber(p.collectorNumber) === copy.collectorNumber);
+    if (fits.length === 1 && olds.includes(fits[0]) && nearYear(fits[0], copy.year!)) printing = fits[0];
+  }
+  if (!printing) return leave;
+
+  const t1 = now();
+  const title = await readTitleText(card, deps, printing.name);
+  timingsMs.title = now() - t1;
+  if (titleFit(title.text, printing.name) < TITLE_IS_ENGLISH) return leave;
+
+  const read: ReadResult = {
+    nameText: title.text,
+    nameConfidence: title.confidence,
+    collectorText: col.text,
+    collector: { ...col.info, collectorNumber: copy.collectorNumber, setTotal: copy.setTotal },
+    copyrightText,
+    copyright: copy,
+    nameMatches: [],
+    upsideDown: evidence.upsideDown,
+    card,
+  };
+  const candidates = await rankPrintings(read, english, deps, printing, evidence);
+  if (candidates[0]?.printing.scryfallId !== printing.scryfallId) return leave;
+  const name: NameMatch = { name: printing.name, matchedFace: frontFace(printing.name), score: 1 };
+  return { result: { status: 'matched', best: candidates[0], candidates, name, lang: 'en', read: withoutCard(read), art, timingsMs }, art, timingsMs };
+}
+
+/** A title read this well names the card without the picture's help (with the collector line agreeing). */
+const TITLE_ALONE = 0.9;
+
+/**
+ * Without the picture, nothing but the collector line picks the printing: it must not be one misread
+ * digit from another printing of the card in the same set ("0316" for "0318"), and the rarity letter,
+ * when read, must agree.
+ */
+function clearOfSiblings(p: Printing, printings: Printing[], info: CollectorInfo): boolean {
+  if (info.rarity && !rarityAgrees(info, p)) return false;
+  const number = plainNumber(p.collectorNumber);
+  return !printings.some((o) => o.scryfallId !== p.scryfallId && o.set === p.set && editDistance(plainNumber(o.collectorNumber), number) <= 1);
+}
+
+/**
+ * A card whose picture isn't sure (glare on a foil, say): the title is read against every card name,
+ * and it's settled only when the collector line names a printing of that same card, in English, that
+ * looks like the photo at least a little.
+ */
+async function quickByTitle(
+  card: RGBAImage,
+  deps: RecognizerDeps,
+  evidence: ArtEvidence | undefined,
+  early: Promise<CollectorRead> | undefined,
+  art: ScanResult['art'],
+  timingsMs: Record<string, number>,
+): Promise<QuickOutcome> {
+  const leave: QuickOutcome = { why: 'picture', art, timingsMs };
+  if (!evidence) return leave;
+  const names = await namesOf(deps).catch(() => null);
+  if (!names) return leave;
+  const t0 = now();
+  const title = await readName(card, deps);
+  timingsMs.title = now() - t0;
+  const named = title.matches[0];
+  if (!named || named.score < GOOD_NAME) return leave;
+  const printings = await deps.lookup.printingsByName(named.name);
+  // Does the picture back the title up (some printing of that card is among the closest pictures)?
+  // Heavy glare can hide the art completely; then only a very clear title will do.
+  const cardSim = Math.max(-1, ...printings.map((p) => evidence.sims.get(p.scryfallId) ?? -1));
+  const pictured = cardSim >= ART_UNLIKE;
+  if (!pictured && named.score < TITLE_ALONE) return leave;
+
+  const t1 = now();
+  const settles = (info: CollectorInfo) => !!info.lang && printings.some((p) => collectorScore(info, p) >= 1);
+  const lines = await readBottomLines(card, deps, false, settles, true, 1, early);
+  timingsMs.read = now() - t1;
+  const read: ReadResult = { nameText: title.text, nameConfidence: title.confidence, ...lines, nameMatches: title.matches, upsideDown: false, card };
+  const face = frontFace(named.name);
+  const byCollector = await collectorPrinting(read, deps, face);
+  const lang = read.collector.lang;
+  if (!byCollector || !lang) return { why: 'unread', blank: !read.collector.collectorNumber && !read.collector.setCode && !lang, art, timingsMs };
+  // The title reads as the English name, so a foreign language code was misread (or the line is someone else's).
+  if (frontFace(byCollector.name) !== face || lang !== 'en') return { why: 'disagrees', art, timingsMs };
+  // As in identifyQuick: a misread digit can name the card's other printing in the same set. The
+  // picture tells them apart when it knows the card; otherwise there must be no such printing.
+  if (pictured ? artFit(evidence.sims.get(byCollector.scryfallId), cardSim) < 0.5 : !clearOfSiblings(byCollector, printings, read.collector)) {
+    return { why: 'disagrees', art, timingsMs };
+  }
+  const list = printings.some((p) => p.scryfallId === byCollector.scryfallId) ? printings : [byCollector, ...printings];
+  const candidates = await rankPrintings(read, list, deps, byCollector, evidence);
   const best = candidates[0];
   if (best.printing.scryfallId !== byCollector.scryfallId) return { why: 'disagrees', art, timingsMs };
   const name: NameMatch = { name: best.printing.name, matchedFace: frontFace(best.printing.name), score: 1 };
