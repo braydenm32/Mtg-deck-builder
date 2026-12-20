@@ -53,6 +53,8 @@ export const addRequestSchema = z.object({
   cards: z.array(z.union([addPrintingSchema, addEntrySchema])).min(1).max(5000),
   /** Undoing a removal: the decks that lost a copy (from the removal's answer) take one again. */
   reclaim: z.array(z.number().int().positive()).max(50).optional(),
+  /** Putting copies back (Undo of a removal): the want list isn't touched. Other adds take what you get off it. */
+  restore: z.boolean().optional(),
 });
 
 /**

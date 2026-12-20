@@ -157,7 +157,8 @@ describe("decks let go of copies that leave the collection", () => {
     const plan = await db.all<{ detail: string }>(
       sql`EXPLAIN QUERY PLAN SELECT id FROM deck_cards WHERE oracle_id = (SELECT oracle_id FROM collection_items WHERE id = ${itemId}) AND collection_item_id = ${itemId}`,
     );
-    expect(plan.map((p) => p.detail).join(" | ")).toMatch(/deck_cards_oracle_idx/);
+    // Through an index either way: the card's (oracle) or, since batch 4, the copies' own.
+    expect(plan.map((p) => p.detail).join(" | ")).toMatch(/deck_cards_(oracle|item)_idx/);
   });
 });
 

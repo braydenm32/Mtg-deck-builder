@@ -59,6 +59,8 @@ export interface SessionEntry {
   into?: { kind: "deck"; deckId: number; deck: string; cardId: number | null } | { kind: "wants"; previous: number };
   /** Saved on this device while offline: the waiting writes (the add first, then the deck or want-list step). */
   waitKeys?: string[];
+  /** Copies the add took off the want list (you got a card you wanted): Undo puts them back. */
+  wanted?: number;
 }
 
 /** A scan waiting for the user: not sure which card or printing, or not found. */

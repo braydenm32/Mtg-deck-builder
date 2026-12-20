@@ -56,6 +56,7 @@ export function readdRequest(s: StackFields, decks: number[] = []): AddRequest {
       },
     ],
     reclaim: decks.length ? decks : undefined,
+    restore: true,
   };
 }
 

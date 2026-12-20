@@ -19,9 +19,8 @@ const CHUNK = 400;
 const chunks = <T>(xs: T[], n = CHUNK) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 /**
- * Deck cards holding copies from one stack. deck_cards has no index on the stack column, so this
- * finds them through the card's oracle id (indexed), which the stack itself names: one small query
- * that can go in the same batch as reading the stack.
+ * Deck cards holding copies from one stack: one small indexed query (deck_cards_item_idx, or the
+ * card's oracle id, which the stack itself names) that can go in the same batch as reading the stack.
  */
 export function holdersOfStack(db: Db, itemId: number) {
   return db

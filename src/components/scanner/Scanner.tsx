@@ -350,7 +350,7 @@ export function Scanner({
     async (printing: Printing, finish: Finish, confidence: "exact" | "guessed", scan?: ScanResult, lang = printing.lang, pile?: number, quiet = false) => {
       // One save at a time: in a tower, cards land faster than they're read, and the database takes one write at a time.
       // The want list takes the card instead of the collection; a deck takes it as well as the collection.
-      const save = saving.current.then(async (): Promise<{ itemId: number; into?: SessionEntry["into"]; waitKeys?: string[] }> => {
+      const save = saving.current.then(async (): Promise<{ itemId: number; into?: SessionEntry["into"]; waitKeys?: string[]; wanted?: number }> => {
         const oracleId = printing.oracleId;
         const opts = { printing, finish, lang, condition: settings.condition, location: settings.location, confidence };
         // Each step's key goes with it when it's sent now and when it's kept to send later, so a step
@@ -362,8 +362,8 @@ export function Scanner({
             const r = await sendInto({ kind: "wants", oracleId }, intoKey);
             return { itemId: 0, into: { kind: "wants", previous: r.previous ?? 0 } };
           }
-          const { itemId } = await addToCollection(opts, addKey);
-          if (target.kind !== "deck" || !oracleId) return { itemId };
+          const { itemId, wanted } = await addToCollection(opts, addKey);
+          if (target.kind !== "deck" || !oracleId) return { itemId, wanted };
           try {
             const r = await sendInto({ kind: "deck", deckId: target.deckId, oracleId }, intoKey);
             return { itemId, into: { kind: "deck", deckId: target.deckId, deck: r.deck ?? target.name, cardId: r.cardId ?? null } };
@@ -391,7 +391,7 @@ export function Scanner({
         }
       });
       saving.current = save.catch(() => undefined);
-      const { itemId, into, waitKeys } = await save;
+      const { itemId, into, waitKeys, wanted } = await save;
       const entry: SessionEntry = {
         key: newKey(),
         itemId,
@@ -406,6 +406,7 @@ export function Scanner({
         pile,
         into,
         ...(waitKeys ? { waitKeys } : {}),
+        ...(wanted ? { wanted } : {}),
       };
       setSession((s) => [entry, ...s]);
       if (!quiet && settingsRef.current.sound) cue("added");
@@ -429,7 +430,7 @@ export function Scanner({
         const second = keys[1] ? (sentAnswer(keys[1]) as { cardId?: number | null } | undefined) : undefined;
         if (into?.kind === "deck" && second?.cardId) await undoInto({ kind: "deck", deckId: into.deckId, cardId: second.cardId });
         const itemId = first.added?.[0]?.itemId;
-        if (itemId) await undoAdd(itemId);
+        if (itemId) await undoAdd(itemId, 1, (first as { wanted?: { quantity: number }[] }).wanted?.[0]?.quantity);
       }
       return setSession((s) => s.filter((e) => e.key !== entry.key));
     }
@@ -437,7 +438,7 @@ export function Scanner({
       if (entry.printing.oracleId) await undoInto({ kind: "wants", oracleId: entry.printing.oracleId, previous: into.previous });
     } else {
       if (into?.kind === "deck" && into.cardId) await undoInto({ kind: "deck", deckId: into.deckId, cardId: into.cardId });
-      await undoAdd(entry.itemId);
+      await undoAdd(entry.itemId, 1, entry.wanted);
     }
     setSession((s) => s.filter((e) => e.key !== entry.key));
   }, []);
@@ -447,6 +448,7 @@ export function Scanner({
     (entry: SessionEntry, verb = "Saved", note?: string, pending?: string) => {
       const which = entry.pile ? `card ${entry.pile}, ` : "";
       if (entry.waitKeys) verb = "No connection, so kept on this device:";
+      if (entry.wanted) note = note ? `${note}; off your want list` : "off your want list";
       const text = `${verb} ${which}${entryLabel(entry.printing, entry.finish, entry.lang)}${note ? ` (${note})` : ""}`;
       const undo = () => {
         removeEntry(entry).then(

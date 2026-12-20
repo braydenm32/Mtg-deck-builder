@@ -8,7 +8,7 @@ import type { CardEntry } from "@/lib/cards/identity";
 import { logEvents } from "./activity";
 import { PLACE_MAX_LENGTH } from "./limits";
 import { holdersByStack, mustRelease, redeal, runBatch, unlinkStatements, type Holder } from "./deck-claims";
-import { addCards, resolveEntries, stackKey, syncSource, type CollectionItem, type ImportChanges, type StackBefore, type SyncDiff } from "./service";
+import { addCards, resolveEntries, rewantStatements, stackKey, syncSource, type CollectionItem, type ImportChanges, type StackBefore, type SyncDiff } from "./service";
 
 export type ImportMode =
   /** Add to what's already there. */
@@ -525,6 +525,8 @@ export async function undoImport(db: Db, batchId: number): Promise<({ undone: nu
         .values(rows.map((r) => ({ ...r, updatedAt: at })))
         .onConflictDoNothing(),
     ),
+    // Cards the import took off the want list go back on.
+    ...rewantStatements(db, changes.wants ?? []),
     db
       .update(importBatches)
       .set({ undoneAt: at, result: { ...(b.result ?? {}), undo } as Record<string, unknown> })
