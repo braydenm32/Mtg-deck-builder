@@ -13,8 +13,12 @@ const BTN = "inline-flex min-h-11 items-center rounded-lg border border-line px-
  * for your authenticator app, checks a code from it here on the device (nothing is sent), then says
  * how to add the secret to the app's environment (TOTP_SECRET, src/lib/totp.ts). The secret waits
  * in this browser until then, so a reload doesn't lose it.
+ *
+ * `wrongTries`: wrong passwords typed on the unlock page in the last 7 days (src/lib/unlock-limit.ts),
+ * shown when there were any. `authSecret`: AUTH_SECRET is set; without it (and without two-step) the
+ * sign-in key comes from the password alone, so one line suggests adding it.
  */
-export function TwoStepSignIn({ on }: { on: boolean }) {
+export function TwoStepSignIn({ on, wrongTries = 0, authSecret = true }: { on: boolean; wrongTries?: number; authSecret?: boolean }) {
   const [secret, setSecret] = useState<string>();
   const [code, setCode] = useState("");
   const [check, setCheck] = useState<"ok" | "wrong">();
@@ -61,6 +65,12 @@ export function TwoStepSignIn({ on }: { on: boolean }) {
       <h2 id="two-step-h" className="font-semibold">
         Two-step sign-in
       </h2>
+      {wrongTries > 0 && (
+        <p className="text-sm">
+          {wrongTries.toLocaleString("en-AU")} wrong password {wrongTries === 1 ? "try" : "tries"} this week.
+          {!on && <span className="text-muted"> If that wasn&rsquo;t you, turn two-step sign-in on, so a guessed password isn&rsquo;t enough.</span>}
+        </p>
+      )}
       {on ? (
         <p className="text-sm text-muted">
           On. A device unlocking the app asks for your password and a code from your authenticator app. To turn it off (if you lose your phone, say), delete TOTP_SECRET in
@@ -129,6 +139,9 @@ export function TwoStepSignIn({ on }: { on: boolean }) {
             </button>
           </li>
         </ol>
+      )}
+      {!on && !secret && !authSecret && (
+        <p className="text-sm text-muted">Until then, add <span className="font-mono text-foreground">AUTH_SECRET</span> in Vercel too (any long random text), so signing in doesn&rsquo;t rest on the password alone (docs/hosting.md).</p>
       )}
     </section>
   );

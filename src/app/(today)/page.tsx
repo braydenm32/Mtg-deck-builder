@@ -2,6 +2,7 @@ import Image from "next/image";
 import { after } from "next/server";
 import Link from "next/link";
 import { getDb } from "@/db/client";
+import { backupAge, backupDue, lastBackup } from "@/lib/backup";
 import { CardDataDownload } from "@/components/CardDataDownload";
 import { cardDataState, needsRefresh, refreshCardData, type CardDataState } from "@/lib/cards/refresh";
 import { DeckToast } from "@/components/deck/DeckRowActions";
@@ -73,7 +74,7 @@ export default async function Today() {
     return <FirstRun noCardData={noCardData} cardState={cardState} deckCount={decks.length} />;
   }
 
-  const [decks, shared, homeless, collection, batches, pv, movers, alerts] = await Promise.all([
+  const [decks, shared, homeless, collection, batches, pv, movers, alerts, backup] = await Promise.all([
     listDecks(db),
     sharedCards(db),
     cardsNeedingAHome(db),
@@ -82,6 +83,7 @@ export default async function Today() {
     getPriceView(),
     readMovers(db),
     listAlerts(db, { fired: true }),
+    lastBackup(db),
   ]);
   const now = Date.now();
 
@@ -175,6 +177,19 @@ export default async function Today() {
         tone="warn"
         title={`Card data is ${staleDays} days old`}
         detail={<CardDataDownload initial={cardState} label="Update card data" />}
+      />,
+    );
+  }
+  // One calm row when there's no recent copy of the collection anywhere but here.
+  if (backupDue(backup, now)) {
+    needs.push(
+      <NeedRow
+        key="backup"
+        chip="↓"
+        tone="plain"
+        title={backup ? `Last backup was ${backupAge(backup.at, now)}` : "No backup yet"}
+        detail="This app is the only copy of your collection and decks"
+        action={{ label: "Back up", href: "/settings#data" }}
       />,
     );
   }

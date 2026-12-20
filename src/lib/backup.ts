@@ -213,6 +213,12 @@ export async function lastBackup(db: Db): Promise<{ at: string; how: "download" 
 /** Days after which Today suggests a fresh backup. */
 export const BACKUP_DUE_DAYS = 14;
 
+/** How long ago a backup was made, in whole days: "today", "yesterday", "3 days ago". */
+export function backupAge(at: string, now = Date.now()): string {
+  const days = Math.floor((now - Date.parse(at)) / 86_400_000);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days.toLocaleString("en-AU")} days ago`;
+}
+
 /** True when the last backup is older than BACKUP_DUE_DAYS, or there's never been one. */
 export function backupDue(last: { at: string } | null, now = Date.now()): boolean {
   return !last || now - Date.parse(last.at) > BACKUP_DUE_DAYS * 86_400_000;
