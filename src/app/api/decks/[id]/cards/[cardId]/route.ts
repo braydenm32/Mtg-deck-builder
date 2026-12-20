@@ -22,10 +22,14 @@ export async function PATCH(req: Request, { params }: Params) {
   return NextResponse.json({ ok: true });
 }
 
-/** DELETE returns the removed row so the page can offer Undo (POST it to /cards/restore). */
-export async function DELETE(_req: Request, { params }: Params) {
+/**
+ * DELETE returns the removed row so the page can offer Undo (POST it to /cards/restore). `?cut=0`
+ * (undoing an add) doesn't put the card on the deck's cut list.
+ */
+export async function DELETE(req: Request, { params }: Params) {
   const i = await ids(params);
   if (!i) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
-  const row = await removeDeckCard(await getDb(), i.deckId, i.cardId);
+  const cut = new URL(req.url).searchParams.get("cut") !== "0";
+  const row = await removeDeckCard(await getDb(), i.deckId, i.cardId, { cut });
   return row ? NextResponse.json({ removed: row }) : NextResponse.json({ error: "Not found" }, { status: 404 });
 }

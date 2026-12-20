@@ -682,7 +682,16 @@ export async function undoDeleteDeck(db: Db, deckId: number, now = new Date()): 
 }
 
 /** Add a card by hand. Hand-added cards are locked so rebuilding keeps them. */
-export async function addDeckCard(db: Db, deckId: number, oracleId: string, opts: { board?: "main" | "maybe"; acquire?: "buy" | "proxy" | null } = {}) {
+/**
+ * Add a card to a deck (or move its suggestion row in). Returns the row it went to, the row as it was
+ * before (null when it's new) and whether the card was cut, so Undo can put things back.
+ */
+export async function addDeckCard(
+  db: Db,
+  deckId: number,
+  oracleId: string,
+  opts: { board?: "main" | "maybe"; acquire?: "buy" | "proxy" | null } = {},
+): Promise<{ rowId: number; before: DeckCard | null; wasCut: boolean }> {
   // One round trip for the card, the deck's row for it, and the deck (for its cut list).
   const [[card], [existing], [deck]] = await db.batch([
     db.select().from(cards).where(eq(cards.oracleId, oracleId)),
@@ -698,12 +707,13 @@ export async function addDeckCard(db: Db, deckId: number, oracleId: string, opts
   // A card you made up can't be bought: it goes in as a proxy.
   if (card.custom) opts = { ...opts, acquire: "proxy" };
   const anyNumber = isBasicLand(card.name) || /a deck can have any number of cards named/i.test(card.oracleText);
+  let rowId = existing?.id;
   if (existing && existing.board === board && anyNumber) {
     await db.update(deckCards).set({ quantity: existing.quantity + 1, locked: true }).where(eq(deckCards.id, existing.id));
   } else if (existing) {
     await db.update(deckCards).set({ board, locked: true, addedBy: "user", acquire: opts.acquire ?? existing.acquire }).where(eq(deckCards.id, existing.id));
   } else {
-    await db.insert(deckCards).values({
+    [{ id: rowId }] = await db.insert(deckCards).values({
       deckId,
       oracleId,
       quantity: 1,
@@ -713,12 +723,13 @@ export async function addDeckCard(db: Db, deckId: number, oracleId: string, opts
       locked: true,
       addedBy: "user",
       reason: "Added by you",
-    });
+    }).returning({ id: deckCards.id });
   }
   // Adding a card you cut lets it back into rebuilds.
   const settings = withoutCut(deck.settings, [oracleId]);
   await db.update(decks).set({ updatedAt: now(), ...(settings ? { settings } : {}) }).where(eq(decks.id, deckId));
   await placeCopies(db, deckId);
+  return { rowId: rowId!, before: existing ?? null, wasCut: !!settings };
 }
 
 export function primaryRoleOf(card: CardRow): string {
@@ -769,7 +780,8 @@ export async function updateDeckCard(
 const cutsCard = (row: Pick<DeckCard, "board">, name: string | null) => (row.board === "main" || row.board === "maybe") && !(name && isBasicLand(name));
 
 /** Remove a row. A card you cut stays out of the deck's rebuilds until you add it back (or undo). */
-export async function removeDeckCard(db: Db, deckId: number, cardId: number) {
+/** `cut: false` (undoing an add) leaves the card out of the cut list, so rebuilds may still pick it. */
+export async function removeDeckCard(db: Db, deckId: number, cardId: number, opts: { cut?: boolean } = {}) {
   const [[found], [deck]] = await db.batch([
     db
       .select({ dc: deckCards, name: cards.name })
@@ -780,7 +792,7 @@ export async function removeDeckCard(db: Db, deckId: number, cardId: number) {
   ]);
   if (!found) return undefined;
   const row = found.dc;
-  const settings = deck && cutsCard(row, found.name) ? withCut(deck.settings, row.oracleId) : undefined;
+  const settings = deck && opts.cut !== false && cutsCard(row, found.name) ? withCut(deck.settings, row.oracleId) : undefined;
   await db.batch([db.delete(deckCards).where(eq(deckCards.id, cardId)), ...(settings ? [db.update(decks).set({ settings }).where(eq(decks.id, deckId))] : [])]);
   return row;
 }

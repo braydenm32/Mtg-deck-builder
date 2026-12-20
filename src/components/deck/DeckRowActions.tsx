@@ -683,8 +683,8 @@ export function DeckAddButtons({ deckId, oracleId, name, onAdded }: { deckId: nu
     const wait = editsWait();
     toast({
       message: saved(board === "main" ? (wait ? `Added ${name} to the deck` : `Added ${name} to the deck. It's locked, so rebuilding keeps it.`) : `Added ${name} to the maybeboard`),
-      // Until it's sent, Undo just drops it.
-      undo: wait ? undoing(key) : undefined,
+      // Until it's sent, Undo just drops it; once sent, it takes the card out again.
+      undo: undoing(key),
       local: true,
     });
   }
