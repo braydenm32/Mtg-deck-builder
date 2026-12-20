@@ -1,18 +1,44 @@
-import { eq, getTableColumns, inArray } from "drizzle-orm";
+import { eq, getTableColumns, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
-import { cards, collectionEvents, collectionItems, deckCards, deckSnapshots, decks, games, importBatches, packageCards, packages, priceAlerts, printings, unmatchedRows, wants } from "@/db/schema";
+import {
+  cards,
+  collectionEvents,
+  collectionItems,
+  deckCards,
+  deckSnapshots,
+  decks,
+  games,
+  importBatches,
+  meta,
+  packageCards,
+  packages,
+  priceAlerts,
+  printings,
+  unmatchedRows,
+  valueHistory,
+  vibes,
+  wants,
+} from "@/db/schema";
 import { clearMatchCaches, matchIdentities } from "@/lib/cards/match";
 import { getSettings, saveSettings, type AppSettings } from "@/lib/settings";
 
 /**
  * A backup is everything that's yours and can't be downloaded again: the collection, the decks and
- * their cards, import history, price alerts and the settings. Card data (cards, printings, prices) isn't in it,
- * since Scryfall supplies that. Rows keep their IDs, so decks still point at the same copies after
- * a restore.
+ * their cards, history and games, import history, price alerts, saved vibes, the value history and the
+ * settings. Card data (cards, printings, prices) isn't in it, since Scryfall supplies that. Rows keep
+ * their IDs, so decks still point at the same copies (and looks at the same vibes) after a restore.
+ *
+ * Every table in src/db/schema.ts is either in BACKUP_TABLES or in NOT_IN_BACKUP with its reason
+ * (tests/backup.test.ts checks), so a new table can't be forgotten.
  */
 export const BACKUP_FORMAT = "mtg-deck-tutor-backup";
 export const BACKUP_VERSION = 1;
+/**
+ * The most a restore unpacks. A 10,000-card collection with 30 decks and their full history is about
+ * 35 MB of JSON (measured: 8,000 copies and 8 decks with 60 versions each came to 11 MB, 0.5 MB gzipped).
+ */
+export const MAX_BACKUP_BYTES = 100_000_000;
 
 type Item = typeof collectionItems.$inferSelect;
 type Deck = typeof decks.$inferSelect;
@@ -29,6 +55,39 @@ type Pack = typeof packages.$inferSelect;
 type PackCard = typeof packageCards.$inferSelect;
 type Event = typeof collectionEvents.$inferSelect;
 type Alert = typeof priceAlerts.$inferSelect;
+type Snapshot = typeof deckSnapshots.$inferSelect;
+type Vibe = typeof vibes.$inferSelect;
+type ValueDay = typeof valueHistory.$inferSelect;
+
+/** The tables a backup holds and a restore writes. */
+export const BACKUP_TABLES = [
+  "collection_items",
+  "decks",
+  "deck_cards",
+  "deck_snapshots",
+  "games",
+  "import_batches",
+  "unmatched_rows",
+  "wants",
+  "packages",
+  "package_cards",
+  "collection_events",
+  "price_alerts",
+  "vibes",
+  "value_history",
+] as const;
+
+/** Tables left out of a backup, each with why it can go. */
+export const NOT_IN_BACKUP: Record<string, string> = {
+  cards: "Scryfall's card data, downloaded again; the cards you made up are in the backup (customCards).",
+  printings: "Scryfall's printings, downloaded again.",
+  price_history:
+    "Market prices, not yours, and large (a row for each owned printing on each day its price moved, kept 400 days): after a restore the card pages' price charts start again from the next daily check.",
+  price_seen: "When each printing's price was last checked: bookkeeping the next price check rebuilds.",
+  meta: "Bookkeeping (download progress, caches, sign-in counters); the settings in it are in the backup as settings.",
+  art_tags: "Scryfall's art tags, downloaded again.",
+  edhrec_cache: "Copies of EDHREC pages, fetched again when needed.",
+};
 
 export type Backup = {
   format: typeof BACKUP_FORMAT;
@@ -53,6 +112,15 @@ export type Backup = {
   customCards?: CustomCardRow[];
   /** Price alerts (optional for the same reason). */
   priceAlerts?: Alert[];
+  /**
+   * Each deck's history (optional: backups made before 20 Dec 2026 don't have it, and restoring one
+   * of those keeps the history that's here for the decks it brings back).
+   */
+  deckSnapshots?: Snapshot[];
+  /** Saved vibes (optional; restoring a backup without them keeps the ones that are here). */
+  vibes?: Vibe[];
+  /** The collection's value, one row a day (optional; kept as it is when missing). */
+  valueHistory?: ValueDay[];
 };
 
 export type BackupCounts = { stacks: number; copies: number; decks: number; deckCards: number; imports: number };
@@ -67,8 +135,19 @@ export function backupCounts(b: Pick<Backup, "collection" | "decks" | "deckCards
   };
 }
 
+/** What's here now, in the same counts as a backup's (a few counting queries, not the whole backup). */
+export async function currentCounts(db: Db): Promise<BackupCounts> {
+  const [[c], [d], [dc], [b]] = await db.batch([
+    db.select({ stacks: sql<number>`count(*)`, copies: sql<number>`coalesce(sum(${collectionItems.quantity}), 0)` }).from(collectionItems),
+    db.select({ n: sql<number>`count(*)` }).from(decks),
+    db.select({ n: sql<number>`count(*)` }).from(deckCards),
+    db.select({ n: sql<number>`count(*)` }).from(importBatches),
+  ]);
+  return { stacks: Number(c.stacks), copies: Number(c.copies), decks: Number(d.n), deckCards: Number(dc.n), imports: Number(b.n) };
+}
+
 export async function makeBackup(db: Db, now = new Date()): Promise<Backup> {
-  const [settings, collection, deckRows, cardRows, batches, misses, wantRows, gameRows, packRows, packCardRows, eventRows, customRows, alertRows] = await Promise.all([
+  const [settings, collection, deckRows, cardRows, batches, misses, wantRows, gameRows, packRows, packCardRows, eventRows, customRows, alertRows, snapRows, vibeRows, valueRows] = await Promise.all([
     getSettings(db),
     db.select().from(collectionItems).orderBy(collectionItems.id),
     db.select().from(decks).orderBy(decks.id),
@@ -83,6 +162,9 @@ export async function makeBackup(db: Db, now = new Date()): Promise<Backup> {
     db.select().from(collectionEvents).orderBy(collectionEvents.id),
     db.select().from(cards).where(eq(cards.custom, true)),
     db.select().from(priceAlerts).orderBy(priceAlerts.id),
+    db.select().from(deckSnapshots).orderBy(deckSnapshots.id),
+    db.select().from(vibes).orderBy(vibes.id),
+    db.select().from(valueHistory).orderBy(valueHistory.date),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -103,7 +185,37 @@ export async function makeBackup(db: Db, now = new Date()): Promise<Backup> {
     collectionEvents: eventRows,
     customCards: customRows,
     priceAlerts: alertRows,
+    deckSnapshots: snapRows,
+    vibes: vibeRows,
+    valueHistory: valueRows,
   };
+}
+
+const LAST_KEY = "backup:last";
+
+/** Note that a backup just left the app (a download or the nightly copy), for "Last backup" in Settings. */
+export async function noteBackup(db: Db, how: "download" | "nightly", now = new Date()) {
+  const value = JSON.stringify({ at: now.toISOString(), how });
+  await db.insert(meta).values({ key: LAST_KEY, value }).onConflictDoUpdate({ target: meta.key, set: { value } });
+}
+
+/** When the last backup was made, or null if there's never been one. One small read. */
+export async function lastBackup(db: Db): Promise<{ at: string; how: "download" | "nightly" } | null> {
+  const [row] = await db.select({ value: meta.value }).from(meta).where(eq(meta.key, LAST_KEY));
+  try {
+    const v = row ? JSON.parse(row.value) : null;
+    return v && typeof v.at === "string" && !Number.isNaN(Date.parse(v.at)) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Days after which Today suggests a fresh backup. */
+export const BACKUP_DUE_DAYS = 14;
+
+/** True when the last backup is older than BACKUP_DUE_DAYS, or there's never been one. */
+export function backupDue(last: { at: string } | null, now = Date.now()): boolean {
+  return !last || now - Date.parse(last.at) > BACKUP_DUE_DAYS * 86_400_000;
 }
 
 // Validation: the shape every row needs, extra fields passed through (and then dropped by the insert).
@@ -130,6 +242,9 @@ const packCard = z.looseObject({ packageId: id, oracleId: z.string().min(1) });
 const event = z.looseObject({ id, at: z.string(), kind: z.enum(["add", "import", "remove", "count", "move", "sold"]), quantity: z.number().int() });
 const alert = z.looseObject({ id, oracleId: z.string().min(1), printingId: z.string().min(1), direction: z.enum(["below", "above"]), usd: z.number().positive(), createdAt: z.string() });
 const miss = z.looseObject({ id, batchId: id, rowNumber: z.number().int(), reason: z.string() });
+const snapshot = z.looseObject({ id, deckId: id, at: z.string(), reason: z.string(), hash: z.string(), rows: z.array(z.looseObject({ oracleId: z.string().min(1) })) });
+const vibe = z.looseObject({ id, name: z.string(), phrase: z.string(), embedding: z.string(), likes: z.array(z.string()), dislikes: z.array(z.string()), createdAt: z.string(), updatedAt: z.string() });
+const valueDay = z.looseObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), usd: z.number().nullable(), copies: z.number().int() });
 
 const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
@@ -148,6 +263,10 @@ const backupSchema = z.object({
   collectionEvents: z.array(event).default([]),
   customCards: z.array(z.looseObject({ oracleId: z.string().min(1), name: z.string().min(1), normName: z.string(), normFrontName: z.string(), typeLine: z.string(), updatedAt: z.string() })).default([]),
   priceAlerts: z.array(alert).default([]),
+  // Left undefined when missing, so a restore can tell "none" from "not in this file".
+  deckSnapshots: z.array(snapshot).optional(),
+  vibes: z.array(vibe).optional(),
+  valueHistory: z.array(valueDay).optional(),
 });
 
 export type ParsedBackup = { ok: true; backup: Backup; counts: BackupCounts } | { ok: false; error: string };
@@ -207,6 +326,14 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
   }
 
   const chunk = <T>(rows: T[], size = 200) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, i * size + size));
+  // A backup made before deck history was in backups: keep the history that's here for each deck it
+  // brings back (the same deck: same id and made at the same moment). Read before anything changes.
+  let keepHistoryOf: number[] | undefined;
+  if (!backup.deckSnapshots) {
+    const here = await db.select({ id: decks.id, createdAt: decks.createdAt }).from(decks);
+    const same = new Map(backup.decks.map((d) => [d.id, d.createdAt]));
+    keepHistoryOf = here.filter((d) => same.get(d.id) === d.createdAt).map((d) => d.id);
+  }
   await db.transaction(async (tx) => {
     await tx.delete(deckCards);
     await tx.delete(decks);
@@ -219,8 +346,11 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     await tx.delete(packages);
     await tx.delete(collectionEvents);
     await tx.delete(priceAlerts);
-    // Versions belong to the decks being replaced.
-    await tx.delete(deckSnapshots);
+    // Versions belong to the decks being replaced (except, for an older backup, the same decks' own).
+    if (keepHistoryOf?.length) await tx.delete(deckSnapshots).where(notInArray(deckSnapshots.deckId, keepHistoryOf));
+    else await tx.delete(deckSnapshots);
+    if (backup.vibes) await tx.delete(vibes);
+    if (backup.valueHistory) await tx.delete(valueHistory);
     for (const rows of chunk(backup.importBatches)) await tx.insert(importBatches).values(rows.map((b) => ({ ...b, snapshot: null })));
     for (const rows of chunk(backup.unmatchedRows)) await tx.insert(unmatchedRows).values(rows);
     for (const rows of chunk(backup.collection)) await tx.insert(collectionItems).values(rows);
@@ -232,6 +362,10 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     for (const rows of chunk(backup.packageCards ?? [])) await tx.insert(packageCards).values(rows);
     for (const rows of chunk(backup.collectionEvents ?? [])) await tx.insert(collectionEvents).values(rows);
     for (const rows of chunk(backup.priceAlerts ?? [])) await tx.insert(priceAlerts).values(rows);
+    // A version holds a whole deck list, so fewer to a statement.
+    for (const rows of chunk(backup.deckSnapshots ?? [], 20)) await tx.insert(deckSnapshots).values(rows);
+    for (const rows of chunk(backup.vibes ?? [], 50)) await tx.insert(vibes).values(rows);
+    for (const rows of chunk(backup.valueHistory ?? [])) await tx.insert(valueHistory).values(rows);
     // Your own cards are kept as they are here and added from the backup (a card can't be replaced while decks use it).
     for (const rows of chunk(backup.customCards ?? [])) await tx.insert(cards).values(rows.map((c) => ({ ...c, custom: true }))).onConflictDoNothing();
   });
