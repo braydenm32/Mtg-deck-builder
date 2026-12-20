@@ -6,6 +6,7 @@ import { showDeckToast } from "@/components/deck/DeckRowActions";
 import { Sheet } from "@/components/deck/Sheet";
 import type { Place } from "@/lib/collection/locations";
 import type { PreconSummary } from "@/lib/deck/precons";
+import { addsMost, type PreconOwned } from "@/lib/deck/precon-weigh";
 
 /**
  * Pick an official Commander precon and import it: as a deck you own (its cards go into your
@@ -15,6 +16,8 @@ import type { PreconSummary } from "@/lib/deck/precons";
 export function PreconPicker({ places }: { places: Place[] }) {
   const router = useRouter();
   const [list, setList] = useState<PreconSummary[]>();
+  /** For the newest precons: how many of their cards you own (src/lib/deck/precon-owned.ts). */
+  const [owns, setOwns] = useState<Record<string, PreconOwned>>({});
   const [error, setError] = useState<string>();
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<PreconSummary>();
@@ -26,7 +29,10 @@ export function PreconPicker({ places }: { places: Place[] }) {
     fetch("/api/precons")
       .then(async (res) => {
         const body = await res.json();
-        if (res.ok) setList(body.precons);
+        if (res.ok) {
+          setList(body.precons);
+          setOwns(body.owned ?? {});
+        }
         else setError(body.error);
       })
       .catch(() => setError("The precon list needs a connection."));
@@ -56,6 +62,8 @@ export function PreconPicker({ places }: { places: Place[] }) {
     router.push(`/decks/${body.deckId}/suggestions`);
   }
 
+  const best = list && !q.trim() ? addsMost(list, owns) : undefined;
+
   if (error) return <p className="rounded-2xl border border-line bg-panel p-4 text-sm text-muted">{error}</p>;
   return (
     <div className="space-y-3">
@@ -66,6 +74,15 @@ export function PreconPicker({ places }: { places: Place[] }) {
         onChange={(e) => setQ(e.target.value)}
         aria-label="Search precons"
       />
+      {best && (
+        <p className="text-sm text-muted">
+          Of the newest precons,{" "}
+          <button type="button" className="inline-flex min-h-11 items-center font-medium text-accent" onClick={() => setPick(best.precon)}>
+            {best.precon.name}
+          </button>{" "}
+          adds the most to your collection: {best.added} cards you don’t have.
+        </p>
+      )}
       {!list ? (
         <p className="text-sm text-muted">Getting the precon list…</p>
       ) : shown.length === 0 ? (
@@ -79,6 +96,7 @@ export function PreconPicker({ places }: { places: Place[] }) {
                   <span className="block truncate font-medium">{p.name}</span>
                   <span className="block text-[13px] text-muted tabular-nums">
                     {p.code} · {p.releaseDate.slice(0, 4)}
+                    {owns[p.fileName] && ` · you own ${owns[p.fileName].owned} of ${owns[p.fileName].cards}`}
                   </span>
                 </span>
                 <span aria-hidden className="text-muted">
@@ -92,6 +110,7 @@ export function PreconPicker({ places }: { places: Place[] }) {
       {pick && (
         <Sheet title={pick.name} sub={`${pick.code} · released ${pick.releaseDate}`} onClose={() => setPick(undefined)}>
           <div className="space-y-3 px-3 pb-2 text-sm">
+            {owns[pick.fileName] && <p className="text-muted">{ownedText(owns[pick.fileName])}</p>}
             <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
               <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={owned} onChange={(e) => setOwned(e.target.checked)} />
               <span>
@@ -129,4 +148,11 @@ export function PreconPicker({ places }: { places: Place[] }) {
       )}
     </div>
   );
+}
+
+/** "You own 22 of its 65 cards, basic lands aside: 43 would be new to you, and 5 fill open slots in your decks." */
+function ownedText(o: PreconOwned): string {
+  const added = o.cards - o.owned;
+  const fills = o.fills ? `, and ${o.fills} fill${o.fills === 1 ? "s" : ""} an open slot in your decks` : "";
+  return `You own ${o.owned} of its ${o.cards} cards, basic lands aside${added ? `: ${added} would be new to you${fills}` : ""}.`;
 }

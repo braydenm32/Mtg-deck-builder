@@ -2,14 +2,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { importPrecon, listPrecons } from "@/lib/deck/precons";
+import { preconsOwned } from "@/lib/deck/precon-owned";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/** GET /api/precons -> { precons: PreconSummary[] } (every Commander precon, newest first). */
+/**
+ * GET /api/precons -> { precons: PreconSummary[], owned: { [fileName]: { cards, owned, fills } } }: every
+ * Commander precon, newest first, and for the newest ones how much of each you own (lists not kept
+ * yet are fetched after the response, so they show next time).
+ */
 export async function GET() {
   try {
-    return NextResponse.json({ precons: await listPrecons(await getDb()) });
+    const db = await getDb();
+    const precons = await listPrecons(db);
+    const owned = await preconsOwned(db, precons).catch(() => ({}));
+    return NextResponse.json({ precons, owned });
   } catch {
     return NextResponse.json({ error: "Couldn’t reach MTGJSON for the precon list. Check the connection and try again." }, { status: 502 });
   }
