@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getDb } from "@/db/client";
+import { DeckToast } from "@/components/deck/DeckRowActions";
 import { Badge, ColorPips, money, Progress } from "@/components/ui";
 import { Chip, fmt, joinAnd, plural, PRIMARY, SECONDARY, someNames } from "@/components/decks/bits";
 import { sharedCards } from "@/lib/deck/allocate";
@@ -48,6 +49,8 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
+      {/* "Deleted <deck>" with Undo, after deleting a deck (DeckActions). */}
+      <DeckToast />
       {decks.length === 0 ? (
         <section className="mx-auto max-w-md space-y-4 rounded-2xl border border-line bg-panel p-6 text-center">
           <h2 className="text-xl font-semibold">No decks yet</h2>

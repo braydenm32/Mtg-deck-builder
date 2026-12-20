@@ -126,6 +126,27 @@ describe("phone notifications", () => {
     expect(validEndpoint("http://web.push.apple.com/abc")).toBe(false);
     expect(validEndpoint("https://localhost/abc")).toBe(false);
     expect(validEndpoint("https://192.168.1.4/abc")).toBe(false);
+    expect(validEndpoint("https://fcm.googleapis.com/fcm/send/abc")).toBe(true);
+    expect(validEndpoint("https://db5p.notify.windows.com/w/?token=abc")).toBe(true);
+    for (const bad of [
+      "https://172.16.0.1/x",
+      "https://172.31.255.255/x",
+      "https://0.0.0.0/x",
+      "https://169.254.169.254/latest/meta-data",
+      "https://100.64.0.1/x",
+      "https://0x7f.1/x",
+      "https://2130706433/x",
+      "https://[::1]/x",
+      "https://[fd00::1]/x",
+      "https://[::ffff:10.0.0.1]/x",
+      "https://router.local/x",
+      "https://metadata.google.internal/x",
+      "https://intranet/x",
+      "https://app.localhost/x",
+      "https://user:pw@web.push.apple.com/x",
+    ]) {
+      expect(validEndpoint(bad), bad).toBe(false);
+    }
   });
 
   it("makes its keys once, keeps phones, and forgets the ones that unsubscribed", async () => {

@@ -9,7 +9,8 @@
  *   (src/components/shell/OfflineSupport.tsx). With no saved copy, the network; offline, a note.
  * - Tapping a link inside the app fetches only that page's data, straight from the network. Offline
  *   that fails, the app falls back to a full page load, and the saved copy answers it.
- * - Anything else (API calls, saves) always goes to the network. Signing out clears saved pages.
+ * - Anything else (API calls, saves) always goes to the network. Signing out clears saved pages and
+ *   the device's copies of your decks and collection.
  * - After deck edits reach the server, the page marks that deck's saved pages (and Today and Decks)
  *   out of date: they're fetched first from the network next time, and saved again by the warm-up.
  * - With each deck's pages, the warm-up keeps the device's copy of the deck (/api/decks/:id/snapshot,
@@ -21,7 +22,7 @@ const VERSION = "v1";
 const STATIC = `tutor-static-${VERSION}`;
 const IMAGES = `tutor-images-${VERSION}`;
 const PAGES = `tutor-pages-${VERSION}`;
-/** Written by the page (the card list and card details, src/lib/offline/) and by warm(); never cleared here. */
+/** Written by the page (the card list and card details, src/lib/offline/) and by warm(); kept when the caches start afresh. Signing out drops your decks and collection from it. */
 const DATA = "tutor-data-v1";
 /** Oldest entries go first past these counts. */
 const LIMIT = { [STATIC]: 600, [IMAGES]: 2500, [PAGES]: 150 };
@@ -60,7 +61,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET") {
-    if (url.origin === self.location.origin && url.pathname === "/api/auth/signout") event.waitUntil(caches.delete(PAGES));
+    if (url.origin === self.location.origin && url.pathname === "/api/auth/signout") event.waitUntil(forgetYourData());
     return;
   }
   if (url.origin === "https://cards.scryfall.io") {
@@ -86,6 +87,19 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate" && isPage(url)) event.respondWith(page(event, req, url));
   // Everything else goes to the network untouched.
 });
+
+/**
+ * Signing out: drop the saved pages and this device's copies of your decks and collection
+ * (/api/decks/…, /api/collection/…). Card data and the scanner's files are the same for everyone and stay.
+ */
+async function forgetYourData() {
+  await caches.delete(PAGES);
+  const cache = await caches.open(DATA);
+  for (const req of await cache.keys()) {
+    const path = new URL(req.url).pathname;
+    if (path.startsWith("/api/decks/") || path.startsWith("/api/collection/")) await cache.delete(req);
+  }
+}
 
 async function cacheFirst(name, req, original) {
   const cache = await caches.open(name);

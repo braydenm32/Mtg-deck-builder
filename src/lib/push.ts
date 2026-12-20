@@ -98,11 +98,24 @@ export async function removeSubscription(db: Db, endpoint: string) {
   if (left.length !== subs.length) await saveSubscriptions(db, left);
 }
 
-/** Only real push services: a subscription's endpoint is a URL the server will post to. */
+/**
+ * Only real push services: a subscription's endpoint is a URL the server will post to, so it must
+ * never point inside a network (the server's own, a router, a cloud metadata address). Push services
+ * (fcm.googleapis.com, web.push.apple.com, updates.push.services.mozilla.com, *.notify.windows.com)
+ * are named hosts, so any address written as numbers is refused, whatever its range (private
+ * 10/8, 172.16/12, 192.168/16, loopback, link-local 169.254/16, 0.0.0.0, carrier-grade 100.64/10,
+ * every IPv6 one; the URL parser turns "0x7f.1" and the like into dotted numbers first), and so are
+ * names that only mean something on a local network. A public name that resolves to a private
+ * address isn't caught here; only a signed-in user can add an endpoint.
+ */
 export function validEndpoint(endpoint: string): boolean {
   try {
     const u = new URL(endpoint);
-    return u.protocol === "https:" && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(u.hostname);
+    const host = u.hostname.toLowerCase().replace(/\.$/, "");
+    if (u.protocol !== "https:" || u.username || u.password) return false;
+    if (host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host)) return false;
+    if (!host.includes(".") || /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|arpa)$/.test(host)) return false;
+    return true;
   } catch {
     return false;
   }

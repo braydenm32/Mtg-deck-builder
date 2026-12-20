@@ -113,6 +113,16 @@ const MANABOX_CONDITION: Record<string, string> = {
 };
 
 const yes = (b: boolean) => (b ? "true" : "false");
+
+/**
+ * Text you typed or brought in from another app's file (box names, tags, conditions) that starts like
+ * a spreadsheet formula ("=", "+", "-", "@", or a tab or line break first) gets a leading apostrophe, so
+ * Excel or Sheets shows it as text instead of running it. Numbers and card data from Scryfall (names
+ * such as "+2 Mace", set codes) are left exactly as they are.
+ */
+export function textCell(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
 const money = (n: number | null) => (n == null ? "" : n.toFixed(2));
 
 /** The rows of a CSV in the given format, header first. */
@@ -123,10 +133,10 @@ export function collectionCsvRows(stacks: ExportStack[], format: CollectionExpor
       "Tradelist Count": 0,
       Name: s.name,
       Edition: s.setCode.toLowerCase(),
-      Condition: MOXFIELD_CONDITION[s.condition] ?? (s.condition || "Near Mint"),
+      Condition: MOXFIELD_CONDITION[s.condition] ?? textCell(s.condition || "Near Mint"),
       Language: LANG_NAMES[s.lang] ?? s.lang,
       Foil: s.finish === "nonfoil" ? "" : s.finish,
-      Tags: s.location,
+      Tags: textCell(s.location),
       "Last Modified": s.addedAt,
       "Collector Number": s.collectorNumber,
       Alter: yes(s.altered),
@@ -136,7 +146,7 @@ export function collectionCsvRows(stacks: ExportStack[], format: CollectionExpor
   }
   if (format === "manabox") {
     return stacks.map((s) => ({
-      "Binder Name": s.location,
+      "Binder Name": textCell(s.location),
       Name: s.name,
       "Set code": s.setCode.toUpperCase(),
       "Set name": s.setName,
@@ -149,7 +159,7 @@ export function collectionCsvRows(stacks: ExportStack[], format: CollectionExpor
       "Purchase price": money(s.purchasePrice),
       Misprint: yes(s.misprint),
       Altered: yes(s.altered),
-      Condition: MANABOX_CONDITION[s.condition] ?? (s.condition ? s.condition.toLowerCase() : "near_mint"),
+      Condition: MANABOX_CONDITION[s.condition] ?? (s.condition ? textCell(s.condition.toLowerCase()) : "near_mint"),
       Language: s.lang,
       "Purchase price currency": s.purchasePrice == null ? "" : "USD",
     }));
@@ -162,8 +172,8 @@ export function collectionCsvRows(stacks: ExportStack[], format: CollectionExpor
     "Collector Number": s.collectorNumber,
     Language: s.lang,
     Finish: s.finish,
-    Condition: s.condition,
-    Location: s.location,
+    Condition: textCell(s.condition),
+    Location: textCell(s.location),
     Proxy: yes(s.proxy),
     Altered: yes(s.altered),
     Signed: yes(s.signed),
@@ -174,7 +184,7 @@ export function collectionCsvRows(stacks: ExportStack[], format: CollectionExpor
     "TCGplayer ID": s.tcgplayerId ?? "",
     "Printing Confidence": s.printingConfidence,
     // Tags can't hold a comma (the tag box splits on them), so a comma-separated list reads back exactly.
-    Tags: s.tags.join(", "),
+    Tags: textCell(s.tags.join(", ")),
     "Date Added": s.addedAt,
   }));
 }

@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { newSession, validSession } from "@/lib/auth";
 import { base32Decode, base32Encode, newTotpSecret, otpauthUrl, totpCode, totpStep } from "@/lib/totp";
 import { POST } from "@/app/unlock/route";
@@ -7,6 +10,16 @@ import { POST } from "@/app/unlock/route";
 const RFC = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
 afterEach(() => vi.unstubAllEnvs());
+
+// A wrong try is counted in the app's database (src/lib/unlock-limit.ts): give it a throwaway one.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mtg-two-step-"));
+beforeAll(() => {
+  process.env.DATABASE_URL = `file:${path.join(dir, "app.db")}`;
+});
+afterAll(() => {
+  delete process.env.DATABASE_URL;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 describe("authenticator codes", () => {
   it("match the standard's test values", async () => {

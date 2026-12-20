@@ -1,0 +1,95 @@
+name: Nightly backup
+
+# Every night, download a backup of the app's data (the same file as Settings › Your data ›
+# Download a backup), lock it with a passphrase, and keep it here as a download for 90 days, so a
+# copy of the collection lives somewhere other than the app's own database.
+#
+# This repository is public, so the file is encrypted (GnuPG, AES-256) before it's stored, and the
+# address, secret and passphrase are only ever read from the repository's secrets, never printed.
+# Without the three secrets it does nothing and says how to turn it on. Steps for setting it up,
+# checking it and restoring a file: docs/hosting.md, "Nightly backup".
+
+on:
+  schedule:
+    - cron: "30 16 * * *" # 16:30 UTC: 2:30 or 3:30 in the morning in Sydney
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check it's set up
+        id: setup
+        env:
+          BACKUP_URL: ${{ secrets.BACKUP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=""
+          [ -n "$BACKUP_URL" ] || missing="$missing BACKUP_URL"
+          [ -n "$CRON_SECRET" ] || missing="$missing CRON_SECRET"
+          [ -n "$BACKUP_PASSPHRASE" ] || missing="$missing BACKUP_PASSPHRASE"
+          if [ -n "$missing" ]; then
+            echo "::notice title=Nightly backup is off::Add these repository secrets to turn it on:$missing (see docs/hosting.md, Nightly backup)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download and encrypt the backup
+        if: steps.setup.outputs.ready == 'true'
+        id: backup
+        env:
+          BACKUP_URL: ${{ secrets.BACKUP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          name="mtg-deck-tutor-backup-$(date -u +%Y-%m-%d)"
+          work="$RUNNER_TEMP/backup"
+          mkdir -p "$work" out
+          # The secret goes in a header file, so it never appears in a command line.
+          printf 'Authorization: Bearer %s\n' "$CRON_SECRET" > "$work/auth"
+          url="${BACKUP_URL%/}/api/cron/backup"
+          status=$(curl --silent --show-error --location --retry 3 --retry-all-errors --max-time 120 \
+            -H @"$work/auth" -o "$work/$name.json.gz" -w '%{http_code}' "$url") || {
+            echo "::error title=Backup failed::Couldn't reach the app. Check BACKUP_URL is the app's address (https://...)."
+            exit 1
+          }
+          rm -f "$work/auth"
+          case "$status" in
+            200) ;;
+            401) echo "::error title=Backup failed::The app said no (401). CRON_SECRET here must match CRON_SECRET in Vercel, and Vercel must have been redeployed since it was added."; exit 1 ;;
+            *) echo "::error title=Backup failed::The app answered $status instead of a backup."; exit 1 ;;
+          esac
+          # Make sure it really is a backup before keeping it.
+          gzip -t "$work/$name.json.gz"
+          start=$( (gzip -dc "$work/$name.json.gz" || true) | head -c 200)
+          printf '%s' "$start" | grep -q '"format":"mtg-deck-tutor-backup"' || {
+            echo "::error title=Backup failed::The app's answer wasn't a backup file."
+            exit 1
+          }
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "out/$name.json.gz.gpg" "$work/$name.json.gz"
+          rm -f "$work/$name.json.gz"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Backup saved::$name.json.gz.gpg ($(du -h "out/$name.json.gz.gpg" | cut -f1)), kept for 90 days."
+
+      - name: Keep it for 90 days
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.backup.outputs.name }}
+          path: out/*.gpg
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0

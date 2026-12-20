@@ -124,6 +124,7 @@ export function DeckActions({
 
   async function remove() {
     if (await call("delete", `/api/decks/${deckId}`, { method: "DELETE" })) {
+      showDeckToast({ message: `Deleted ${name}`, undo: () => fetch(`/api/decks/${deckId}/undelete`, { method: "POST" }) });
       router.push("/decks");
       router.refresh();
     }

@@ -14,9 +14,14 @@ export function downloadResponse(body: string, contentType: string, fileName: st
   return new Response(opts.gzip ? new Uint8Array(gzipSync(body)) : body, { headers });
 }
 
-/** The text of an uploaded file, gzipped or not (recognised by gzip's magic bytes). */
-export async function uploadedText(req: Request): Promise<string> {
+/**
+ * The text of an uploaded file, gzipped or not (recognised by gzip's magic bytes). With `maxBytes`,
+ * a file bigger than that once unpacked throws a RangeError instead of filling the server's memory.
+ */
+export async function uploadedText(req: Request, opts: { maxBytes?: number } = {}): Promise<string> {
   const buf = Buffer.from(await req.arrayBuffer());
   const gz = buf[0] === 0x1f && buf[1] === 0x8b;
-  return (gz ? gunzipSync(buf) : buf).toString("utf8");
+  const out = gz ? gunzipSync(buf, opts.maxBytes ? { maxOutputLength: opts.maxBytes } : {}) : buf;
+  if (opts.maxBytes && out.length > opts.maxBytes) throw new RangeError("Too big");
+  return out.toString("utf8");
 }

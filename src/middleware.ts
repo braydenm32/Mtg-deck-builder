@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { envDatabaseUrl, isPreview, PREVIEW_WITHOUT_DATABASE } from "@/db/env";
 import { lockRequired, passwordConfigured, SESSION_COOKIE, validSession } from "@/lib/auth";
 
 const PARAMS = { theme: ["commandery", "kitchen", "auto"] } as const;
@@ -22,8 +23,8 @@ const NO_PASSWORD =
 const NO_DATABASE =
   "MTG Deck Tutor needs a database to keep your cards in. In Vercel, open this project's Storage tab, create a Turso database (Tokyo) and connect it to this project, then redeploy.";
 
-/** On Vercel there's no disk, so without a hosted database nothing could be saved. */
-const missingDatabase = () => !!process.env.VERCEL && !process.env.DATABASE_URL && !process.env.TURSO_DATABASE_URL;
+/** On Vercel there's no disk, so without a hosted database nothing could be saved. Previews never use the live one. */
+const missingDatabase = () => (!!process.env.VERCEL || isPreview()) && !envDatabaseUrl();
 
 function notSetUp(api: boolean, msg: string) {
   if (api) return NextResponse.json({ error: msg }, { status: 503 });
@@ -55,7 +56,7 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  if (missingDatabase() && !isPublic(path)) return notSetUp(!page, NO_DATABASE);
+  if (missingDatabase() && !isPublic(path)) return notSetUp(!page, isPreview() ? PREVIEW_WITHOUT_DATABASE : NO_DATABASE);
 
   if (!page) return NextResponse.next();
   const set = Object.entries(PARAMS).flatMap(([name, allowed]) => {

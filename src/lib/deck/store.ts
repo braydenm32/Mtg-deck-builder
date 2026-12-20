@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Db } from "@/db/client";
-import { cards, collectionItems, deckCards, deckSnapshots, decks, games, printings } from "@/db/schema";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { cards, collectionItems, deckCards, deckSnapshots, decks, games, meta, printings } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
 import { recordVersion } from "./history";
 import { cardsByName } from "@/lib/cards/lookup";
@@ -604,13 +605,80 @@ export async function copyDeck(db: Db, deckId: number, name?: string): Promise<D
   return copy;
 }
 
-export async function deleteDeck(db: Db, deckId: number) {
+/** The last deck you deleted, kept so the toast's Undo can bring it back (one at a time, never more). */
+const DELETED_KEY = "deck:deleted";
+/** How long a deleted deck can be brought back. */
+export const UNDO_DELETE_MS = 24 * 60 * 60 * 1000;
+
+type DeletedDeck = { at: string; deck: Deck; cards: DeckCard[]; versions: (typeof deckSnapshots.$inferSelect)[]; games: (typeof games.$inferSelect)[] };
+
+/**
+ * Delete a deck with its cards, versions and games. With `keepForUndo`, all of it is first kept in
+ * `meta` (gzipped, replacing the deck kept before) so undoDeleteDeck can put it back.
+ */
+export async function deleteDeck(db: Db, deckId: number, opts: { keepForUndo?: boolean; now?: Date } = {}) {
+  let kept: string | undefined;
+  if (opts.keepForUndo) {
+    const [[deck], cardRows, versions, gameRows] = await db.batch([
+      db.select().from(decks).where(eq(decks.id, deckId)),
+      db.select().from(deckCards).where(eq(deckCards.deckId, deckId)),
+      db.select().from(deckSnapshots).where(eq(deckSnapshots.deckId, deckId)),
+      db.select().from(games).where(eq(games.deckId, deckId)),
+    ]);
+    if (deck) {
+      const saved: DeletedDeck = { at: (opts.now ?? new Date()).toISOString(), deck, cards: cardRows, versions, games: gameRows };
+      kept = gzipSync(JSON.stringify(saved)).toString("base64");
+    }
+  }
   await db.transaction(async (tx) => {
     await tx.delete(deckCards).where(eq(deckCards.deckId, deckId));
     await tx.delete(deckSnapshots).where(eq(deckSnapshots.deckId, deckId));
     await tx.delete(games).where(eq(games.deckId, deckId));
     await tx.delete(decks).where(eq(decks.id, deckId));
+    if (kept) await tx.insert(meta).values({ key: DELETED_KEY, value: kept }).onConflictDoUpdate({ target: meta.key, set: { value: kept } });
   });
+}
+
+/**
+ * Bring back the deck deleted last, if it's `deckId` and was deleted within UNDO_DELETE_MS: the deck,
+ * its cards, versions and games, as they were. Each card keeps the copy it held where that copy is
+ * still free; a copy sold or placed in another deck since stays where it is. False when there's
+ * nothing to bring back.
+ */
+export async function undoDeleteDeck(db: Db, deckId: number, now = new Date()): Promise<boolean> {
+  const [[row], [taken]] = await db.batch([
+    db.select({ value: meta.value }).from(meta).where(eq(meta.key, DELETED_KEY)),
+    db.select({ id: decks.id }).from(decks).where(eq(decks.id, deckId)),
+  ]);
+  if (!row || taken) return false;
+  let saved: DeletedDeck;
+  try {
+    saved = JSON.parse(gunzipSync(Buffer.from(row.value, "base64")).toString("utf8"));
+  } catch {
+    return false;
+  }
+  if (saved.deck?.id !== deckId || now.getTime() - Date.parse(saved.at) > UNDO_DELETE_MS) return false;
+
+  // The copies it held: still there, and not since placed in another deck.
+  const held = [...new Set(saved.cards.map((c) => c.collectionItemId).filter((id): id is number => id !== null))];
+  const stacks = held.length ? await db.select({ id: collectionItems.id, quantity: collectionItems.quantity }).from(collectionItems).where(inArray(collectionItems.id, held)) : [];
+  const { byStack } = held.length ? await placements(db) : { byStack: new Map<number, number>() };
+  const free = new Map(stacks.map((s) => [s.id, s.quantity - (byStack.get(s.id) ?? 0)]));
+  const cardRows = saved.cards.map((c) => {
+    if (c.collectionItemId === null) return c;
+    const left = free.get(c.collectionItemId) ?? 0;
+    if (left < c.quantity) return { ...c, collectionItemId: null };
+    free.set(c.collectionItemId, left - c.quantity);
+    return c;
+  });
+  await db.batch([
+    db.insert(decks).values(saved.deck),
+    ...chunks(cardRows, 100).map((part) => db.insert(deckCards).values(part)),
+    ...chunks(saved.versions, 20).map((part) => db.insert(deckSnapshots).values(part)),
+    ...chunks(saved.games, 100).map((part) => db.insert(games).values(part)),
+    db.delete(meta).where(eq(meta.key, DELETED_KEY)),
+  ]);
+  return true;
 }
 
 /** Add a card by hand. Hand-added cards are locked so rebuilding keeps them. */
