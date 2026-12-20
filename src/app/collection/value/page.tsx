@@ -8,6 +8,7 @@ import { CurveBars, StatBars } from "@/components/collection/StatBars";
 import { collectionStats, type CollectionStats } from "@/lib/collection/collection-stats";
 import { collectionGains, conditionValue, type Gains } from "@/lib/collection/gains";
 import { collectionTotals } from "@/lib/collection/query";
+import { wholeCollectionTotals } from "@/lib/collection/summary";
 import { formatDateTime } from "@/lib/format";
 import { type Mover, priceState, readMovers, valueSeries } from "@/lib/prices/daily";
 import { getPriceView } from "@/lib/settings";
@@ -35,7 +36,8 @@ export default async function ValuePage() {
   const db = await getDb();
   const prices = getPriceView();
   const [totals, series, movers, state, pv, stats, gains, cond, unused] = await Promise.all([
-    collectionTotals(db),
+    // The kept whole-collection totals (one row until a copy or a price changes), as Today uses.
+    wholeCollectionTotals(db),
     valueSeries(db),
     readMovers(db),
     priceState(db),
