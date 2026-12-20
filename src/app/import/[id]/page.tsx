@@ -5,7 +5,7 @@ import { canUndo, getBatch, sourceLabel } from "@/lib/collection/import";
 import { formatDateTime } from "@/lib/format";
 import { ImportMisses } from "@/components/add/ImportMisses";
 import { ImportOutcome } from "@/components/add/ImportOutcome";
-import { cap, cardsFrom, importModeLabel, someNames } from "@/components/add/text";
+import { cap, cardsFrom, importModeLabel, plural, someNames } from "@/components/add/text";
 import { TopBar } from "@/components/shell/TopBar";
 import { UndoImportButton } from "@/components/UndoImportButton";
 import { Badge } from "@/components/ui";
@@ -24,6 +24,8 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
   const when = formatDateTime(batch.createdAt);
   const undone = batch.undoneAt ? formatDateTime(batch.undoneAt) : null;
   const undo = result.result?.undo;
+  // "Put these in": where the rows the file gave no place went.
+  const place = result.result?.place;
 
   return (
     <div className="space-y-6">
@@ -77,6 +79,21 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
           </dd>
           <dt className="text-muted">Imported</dt>
           <dd>{when}</dd>
+          {place && (
+            <>
+              <dt className="text-muted">Put in</dt>
+              <dd className="min-w-0 break-words">
+                <Link href={`/collection?loc=${encodeURIComponent(place.name)}`} className="font-medium text-accent">
+                  {place.name}
+                </Link>
+                <span className="text-muted">
+                  {" "}
+                  · {plural(place.copies, "copy", "copies")}
+                  {result.result?.diff ? " new to your collection" : ""} that had no place in the file
+                </span>
+              </dd>
+            </>
+          )}
           {undone && (
             <>
               <dt className="text-muted">Undone</dt>
@@ -113,7 +130,7 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
       </section>
 
       {/* Rows that need you come first, each with a one-tap way to add it by hand or mark it done. */}
-      {misses.length > 0 && <ImportMisses batchId={batch.id} misses={misses} undone={Boolean(undone)} />}
+      {misses.length > 0 && <ImportMisses batchId={batch.id} misses={misses} undone={Boolean(undone)} place={place?.name} />}
     </div>
   );
 }
