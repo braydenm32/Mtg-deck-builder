@@ -202,6 +202,8 @@ function upsertStackStatement(
         purchasePrice: sql`COALESCE(excluded.purchase_price, ${collectionItems.purchasePrice})`,
         // A stack that already has tags keeps them; one without takes the new copies' tags.
         tags: sql`COALESCE(${collectionItems.tags}, excluded.tags)`,
+        // An import marks the stacks it adds to as well as those it makes ("what just came in").
+        batchId: sql`COALESCE(excluded.batch_id, ${collectionItems.batchId})`,
         // Once anyone names the exact printing, the stack is no longer a guess.
         printingConfidence: sql`CASE WHEN excluded.printing_confidence = 'exact' THEN 'exact' ELSE ${collectionItems.printingConfidence} END`,
         updatedAt,

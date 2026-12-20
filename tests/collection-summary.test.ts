@@ -117,7 +117,7 @@ describe("the kept collection summary", () => {
   it("is only for the whole collection", () => {
     expect(narrows({})).toBe(false);
     expect(narrows({ sort: "price", page: 3, group: "set", view: "grid" })).toBe(false);
-    for (const f of [{ q: "sol" }, { ci: "B" }, { type: "land" }, { rarity: "rare" }, { set: "c21" }, { commander: true }, { loc: "Box A" }, { nohome: true }]) expect(narrows(f)).toBe(true);
+    for (const f of [{ q: "sol" }, { ci: "B" }, { type: "land" }, { rarity: "rare" }, { set: "c21" }, { commander: true }, { loc: "Box A" }, { nohome: true }, { batch: 3 }, { scanned: "2026-12-20T01:00:00.000Z" }]) expect(narrows(f)).toBe(true);
   });
 });
 

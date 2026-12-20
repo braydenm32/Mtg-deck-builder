@@ -55,8 +55,11 @@ export function CollectionSearch({
   places = [],
   hidePrices,
   summary,
+  cameIn,
   children,
 }: {
+  /** The chips' words for an import's or a scan session's cards ("what just came in"). */
+  cameIn?: { batch: string; scanned: string };
   f: F;
   /** The page's search params as strings, for the "remove this filter" links. */
   params: Record<string, string>;
@@ -157,6 +160,8 @@ export function CollectionSearch({
   if (f.commander) chips.push({ label: "Commanders", href: without("commander") });
   if (f.loc) chips.push({ label: `In ${f.loc}`, href: without("loc") });
   if (f.nohome) chips.push({ label: "Needs a home", href: without("nohome") });
+  if (f.batch) chips.push({ label: cameIn?.batch ?? "From one import", href: without("batch") });
+  if (f.scanned) chips.push({ label: cameIn?.scanned ?? "Scanned in one go", href: without("scanned") });
   if (f.group) chips.push({ label: `Grouped by ${GROUP_LABEL[f.group].toLowerCase()}`, href: without("group") });
 
   const field = "h-12 w-full rounded-xl border border-line bg-panel px-3 text-base text-foreground md:h-11 md:text-sm";
@@ -269,6 +274,8 @@ export function CollectionSearch({
         </div>
         {f.dir && <input type="hidden" name="dir" defaultValue={f.dir} />}
         {f.view && <input type="hidden" name="view" defaultValue={f.view} />}
+        {f.batch && <input type="hidden" name="batch" defaultValue={f.batch} />}
+        {f.scanned && <input type="hidden" name="scanned" defaultValue={f.scanned} />}
 
         {/* The filters are always in the form, so a search keeps them; the sheet only shows them. */}
         <div className={open ? "" : "hidden"}>
@@ -429,7 +436,7 @@ export function CollectionSearch({
           {chips.length > 1 && (
             <li>
               <Link
-                href={without("ci", "ciMode", "type", "rarity", "set", "commander", "loc", "nohome")}
+                href={without("ci", "ciMode", "type", "rarity", "set", "commander", "loc", "nohome", "batch", "scanned")}
                 scroll={false}
                 className="inline-flex min-h-11 items-center px-2 text-sm text-muted hover:text-foreground"
               >

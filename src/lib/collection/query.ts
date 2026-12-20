@@ -21,6 +21,10 @@ export type CollectionFilters = {
   loc?: string;
   /** Only copies that need a home: no location, and not a proxy (the same rule as Today's count). */
   nohome?: boolean;
+  /** Only the copies one import brought in or changed ("what just came in"). */
+  batch?: number;
+  /** Only the copies scanned (or changed) since this time, ISO: one scan session's cards. */
+  scanned?: string;
   sort?: "name" | "cmc" | "price" | "edhrec" | "added" | "quantity";
   dir?: "asc" | "desc";
   /** Pictures instead of rows. */
@@ -58,6 +62,12 @@ const GROUP_KEY: Record<CollectionGroup, SQL> = {
 
 const SORTS = ["name", "cmc", "price", "edhrec", "added", "quantity"] as const;
 
+const positiveInt = (v: string | undefined) => {
+  const n = Number.parseInt(v ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
+const isoTime = (v: string | undefined) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined);
+
 export function parseFilters(params: Record<string, string | string[] | undefined>): CollectionFilters {
   const one = (k: string) => {
     const v = params[k];
@@ -76,6 +86,8 @@ export function parseFilters(params: Record<string, string | string[] | undefine
     commander: one("commander") === "1",
     loc: one("loc"),
     nohome: one("nohome") === "1",
+    batch: positiveInt(one("batch")),
+    scanned: isoTime(one("scanned")),
     sort: (SORTS as readonly string[]).includes(sort ?? "") ? (sort as CollectionFilters["sort"]) : "name",
     dir: one("dir") === "desc" ? "desc" : one("dir") === "asc" ? "asc" : undefined,
     view: one("view") === "grid" ? "grid" : undefined,
@@ -115,6 +127,11 @@ function where(f: CollectionFilters): SQL {
   if (f.commander) parts.push(sql`c.can_be_commander = 1`);
   if (f.loc) parts.push(sql`ci.location = ${f.loc}`);
   if (f.nohome) parts.push(sql`ci.location = '' AND NOT ci.proxy`);
+  // An import marks every stack it makes or adds to with its batch (src/lib/collection/service.ts).
+  if (f.batch) parts.push(sql`ci.batch_id = ${f.batch}`);
+  // A scan session: the scanner's stacks written since it began (a scan that adds to a stack you
+  // already had moves that stack's updated_at too, so it counts; so does a change made since).
+  if (f.scanned) parts.push(sql`ci.source = 'scanner' AND ci.updated_at >= ${f.scanned}`);
   return sql.join(parts, sql` AND `);
 }
 

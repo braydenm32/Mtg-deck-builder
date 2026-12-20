@@ -1343,7 +1343,8 @@ export function Scanner({
                 See {target.name}
               </Link>
             ) : (
-              <Link href="/collection?sort=added" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
+              // Just this session's cards (from a little before its first, for a clock a minute out), so the bulk actions apply to them.
+              <Link href={`/collection?scanned=${encodeURIComponent(new Date(Math.min(...session.map((e) => e.addedAt)) - 120_000).toISOString())}&sort=added`} className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
                 See them in your collection
               </Link>
             )}
