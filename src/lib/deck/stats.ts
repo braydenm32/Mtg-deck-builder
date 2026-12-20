@@ -48,6 +48,8 @@ export type LandAdvice = {
   /** lands + mdfcLands / 2 */
   effectiveLands: number;
   recommended: number;
+  /** The recommendation is the land count you set for this deck, not the curve's. */
+  own?: boolean;
   /** Positive: add this many lands. Negative: room to cut. Within ±1 counts as fine. */
   delta: number;
   cheapRampAndDraw: number;
@@ -56,7 +58,16 @@ export type LandAdvice = {
   summary: string;
 };
 
-export type RoleLine = { role: Role; count: number; min: number; target: number; status: "low" | "ok" };
+/** `own`: the target is the one you set for this deck (Deck settings), not the usual template's. */
+export type RoleLine = { role: Role; count: number; min: number; target: number; status: "low" | "ok"; own?: boolean };
+
+/** Each counted role's target and the least that isn't "low": the template's, or the deck's own (the same gap below it). */
+export function roleTargets(own: Partial<Record<Role | "lands", number>> = {}): [Role, { min: number; target: number; own: boolean }][] {
+  return (Object.entries(ROLE_TARGETS) as [Role, { min: number; target: number }][]).map(([role, t]) => {
+    const set = own[role === "land" ? "lands" : role];
+    return [role, set === undefined ? { ...t, own: false } : { target: set, min: Math.max(0, set - (t.target - t.min)), own: true }];
+  });
+}
 
 export type DeckStats = {
   /** Commanders + main deck. */
@@ -175,7 +186,8 @@ export function recommendedLands(averageManaValue: number, cheapRampAndDraw: num
   return Math.min(42, Math.max(31, Math.round(raw)));
 }
 
-export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolean; multiplayer?: boolean } = {}): DeckStats {
+/** `targets`: the deck's own role targets (Deck settings), each in place of the usual template's. */
+export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolean; multiplayer?: boolean; targets?: Partial<Record<Role | "lands", number>> } = {}): DeckStats {
   const commanders = entries.filter((e) => e.board === "commander");
   const main = entries.filter((e) => (e.board ?? "main") === "main");
   const deck = [...commanders, ...main];
@@ -204,9 +216,9 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
     for (const role of r) roles[role] += e.quantity;
     if (!isLand(e.card) && e.card.cmc <= 2 && (r.includes("ramp") || r.includes("draw"))) cheapRampAndDraw += e.quantity;
   }
-  const checklist: RoleLine[] = (Object.entries(ROLE_TARGETS) as [Role, { min: number; target: number }][]).map(([role, t]) => {
+  const checklist: RoleLine[] = roleTargets(opts.targets).map(([role, t]) => {
     const count = role === "land" ? lands : roles[role];
-    return { role, count, min: t.min, target: t.target, status: count < t.min ? "low" : "ok" };
+    return { role, count, min: t.min, target: t.target, status: count < t.min ? "low" : "ok", ...(t.own ? { own: true } : {}) };
   });
 
   // Colour: pips and sources.
@@ -258,11 +270,16 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
 
   // Land advice.
   const effectiveLands = lands + mdfcLands / 2;
-  const recommended = recommendedLands(averageManaValue, cheapRampAndDraw);
+  // A land count you set for the deck wins over the curve's (the builder uses it too).
+  const ownLands = opts.targets?.lands;
+  const recommended = ownLands ?? recommendedLands(averageManaValue, cheapRampAndDraw);
   const delta = round(recommended - effectiveLands, 1);
   const mdfcNote = mdfcLands ? ` (plus ${mdfcLands} spell${mdfcLands === 1 ? "" : "s"} with a land back)` : "";
-  const summary =
-    Math.abs(delta) <= 1
+  const summary = ownLands !== undefined
+    ? lands === ownLands
+      ? `${lands} lands${mdfcNote}, as you aim for.`
+      : `${lands} lands${mdfcNote}; you aim for ${ownLands}.`
+    : Math.abs(delta) <= 1
       ? `${lands} lands${mdfcNote} looks right for this curve.`
       : delta > 0
         ? `${lands} lands${mdfcNote} is light for an average mana value of ${round(averageManaValue, 2)}. About ${recommended} is typical; consider adding ${Math.round(delta)}.`
@@ -294,7 +311,7 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
     types,
     colors,
     colorlessSources: landSources.C,
-    landAdvice: { lands, mdfcLands, effectiveLands, recommended, delta, cheapRampAndDraw, averageManaValue: round(averageManaValue), summary },
+    landAdvice: { lands, mdfcLands, effectiveLands, recommended, ...(ownLands !== undefined ? { own: true } : {}), delta, cheapRampAndDraw, averageManaValue: round(averageManaValue), summary },
     roles,
     checklist,
     gameChangers: [...new Set(deck.filter((e) => e.card.gameChanger).map((e) => e.card.name))],

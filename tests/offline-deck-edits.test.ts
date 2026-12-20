@@ -88,6 +88,25 @@ describe("deck edits kept on the device", () => {
     expect(undoEdits(patch(3, { locked: true }))).toMatchObject([{ kind: "patch", patch: { locked: false } }]);
   });
 
+  it("swaps in one call, hides both rows, and undoes both halves from the server's answer", () => {
+    const swap: DeckEdit = { ...at, key: "s1", kind: "swap", outRowId: 3, out: card, oracleId: "o-cult", name: "Cultivate" };
+    expect(editRequest(swap)).toEqual({ url: "/api/decks/7/swaps", method: "POST", body: { outId: 3, inOracleId: "o-cult" } });
+    expect(describeEdit(swap)).toBe("Swapped Sol Ring for Cultivate");
+    expect(rowOverlay([swap], { id: 3, oracleId: "o-sol", board: "main" }).hidden).toBe(true);
+    expect(rowOverlay([swap], { id: 9, oracleId: "o-cult", board: "upgrade" }).hidden).toBe(true);
+    expect(rowOverlay([swap], { id: 10, oracleId: "o-other", board: "main" }).hidden).toBe(false);
+    expect(outcomeOf(swap, 404)).toBe("failed");
+    // No answer (sent before the app was opened): nothing to undo from here.
+    expect(undoEdits(swap, undefined)).toEqual([]);
+    const removed = { id: 3, deckId: 7, oracleId: "o-sol", board: "main" };
+    const before = { id: 9, deckId: 7, oracleId: "o-cult", board: "upgrade" };
+    expect(undoEdits(swap, { removed, added: { rowId: 9, before, wasCut: false } })).toEqual([
+      { kind: "remove", deckId: 7, rowId: 9, card: { oracleId: "o-cult", name: "Cultivate", board: "main", locked: true, acquire: null }, cut: false, undoes: "s1" },
+      { kind: "restore", deckId: 7, removed: before, name: "Cultivate" },
+      { kind: "restore", deckId: 7, removed, name: "Sol Ring" },
+    ]);
+  });
+
   it("folds repeated changes to a row into one, and drops a change that's been turned back", () => {
     let q: DeckEdit[] = [];
     q = enqueue(q, patch(3, { locked: true }));

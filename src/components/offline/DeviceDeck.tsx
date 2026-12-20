@@ -132,7 +132,7 @@ export function DeviceDeck({
   // Card data for cards added that the copy has no row for.
   const need = useMemo(() => {
     const have = new Set(snap?.data.v.cards.map((c) => c.oracleId));
-    const ids = edits.flatMap((e) => (e.kind === "add" ? [e.oracleId] : e.kind === "restore" ? [e.removed.oracleId] : [])).filter((id) => !have.has(id));
+    const ids = edits.flatMap((e) => (e.kind === "add" || e.kind === "swap" ? [e.oracleId] : e.kind === "restore" ? [e.removed.oracleId] : [])).filter((id) => !have.has(id));
     return [...new Set(ids)].sort().join(",");
   }, [edits, snap]);
   const [details, setDetails] = useState<{ key: string; map: Map<string, CardDetail> }>({ key: "", map: new Map() });

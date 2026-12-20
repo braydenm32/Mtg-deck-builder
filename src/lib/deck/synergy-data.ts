@@ -25,6 +25,9 @@ import { synergyContext, type SynergyReport } from "./synergy";
 import { themeParts } from "./themes";
 import { isBasicLand } from "./text";
 import type { DeckCardInput } from "./types";
+import { DEFAULT_TARGETS } from "./build";
+import { jobCounts, jobs, keepsJobs } from "./upgrade-pairs";
+import type { BuildSettings } from "./status";
 
 type DeckLike = NonNullable<Awaited<ReturnType<typeof getDeck>>>;
 
@@ -74,8 +77,11 @@ export type SynergySuggestion = {
   /** Decks using your copies, when none is free. */
   inDecks: string[];
   priceUsd: number | null;
-  /** The deck's weakest card for its mechanics that this one could replace. */
-  replaces?: { name: string; score: number };
+  /**
+   * The deck's weakest card for its mechanics that this one could replace, never one whose job
+   * (ramp, card draw, removal, wipes) the deck would then be short of; with its row, for Swap.
+   */
+  replaces?: { name: string; score: number; row?: { id: number; oracleId: string; name: string; board: string; locked: boolean; acquire: "buy" | "proxy" | null } };
 };
 
 export type SynergySuggestions = { owned: SynergySuggestion[]; toGet: SynergySuggestion[]; edhrec: boolean };
@@ -210,11 +216,24 @@ export async function synergySuggestions(db: Db, deckId: number, opts: { limit?:
   // What each could replace: the deck's cut candidates, weakest first, one per suggestion.
   const cuts = ctx.report.cards.filter((c) => c.cut).sort((a, b) => a.score - b.score);
   const used = new Set<string>();
-  const replacing = (score: number, land: boolean) => {
+  const mainRows = v.cards.filter((c) => c.board === "main");
+  const jobCount = jobCounts(mainRows);
+  const aim = { ...DEFAULT_TARGETS, ...(v.deck.settings as BuildSettings | null)?.targets };
+  const replacing = (score: number, land: boolean, card: DeckCardInput) => {
     if (land) return undefined;
-    const c = cuts.find((x) => !used.has(x.name) && x.score <= score - 20);
-    if (c) used.add(c.name);
-    return c ? { name: c.name, score: c.score } : undefined;
+    const inJobs = jobs(card);
+    let row: (typeof mainRows)[number] | undefined;
+    const c = cuts.find((x) => {
+      if (used.has(x.name) || x.score > score - 20) return false;
+      row = mainRows.find((r) => r.name === x.name);
+      return !row || keepsJobs(jobCount, aim, jobs(row), inJobs, row.quantity);
+    });
+    if (!c) return undefined;
+    used.add(c.name);
+    if (row) for (const j of jobs(row)) jobCount[j] -= row.quantity;
+    for (const j of inJobs) jobCount[j] += 1;
+    const swapRow = row && { id: row.id, oracleId: row.oracleId, name: row.name, board: row.board, locked: row.locked, acquire: row.acquire };
+    return { name: c.name, score: c.score, ...(swapRow ? { row: swapRow } : {}) };
   };
   const shape = ({ r, verdict }: ReturnType<typeof rate>, isOwned: boolean): SynergySuggestion => ({
     oracleId: r.oracleId,
@@ -230,7 +249,7 @@ export async function synergySuggestions(db: Db, deckId: number, opts: { limit?:
     inDecks: isOwned && free(r.oracleId) === 0 ? (byCard.get(r.oracleId)?.decks.map((d) => d.name) ?? []) : [],
     priceUsd: r.priceUsd,
     ...(() => {
-      const rep = replacing(verdict.score, verdict.land);
+      const rep = replacing(verdict.score, verdict.land, asInput(r));
       return rep ? { replaces: rep } : {};
     })(),
   });
