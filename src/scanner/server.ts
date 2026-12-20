@@ -46,6 +46,7 @@ export function toScannerPrinting(p: DbPrinting): Printing {
     promo: p.setType === "promo",
     imageNormal: p.imageNormal ?? undefined,
     imageSmall: p.imageSmall ?? undefined,
+    illustrationId: p.illustrationId ?? undefined,
     prices: { nonfoil: p.priceUsd, foil: p.priceUsdFoil, etched: p.priceUsdEtched },
   };
 }

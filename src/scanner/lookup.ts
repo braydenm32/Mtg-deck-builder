@@ -29,6 +29,11 @@ export interface Printing {
    * picture that clearly matches it names the edition too. Only the phone's card list knows it.
    */
   uniqueArt?: boolean;
+  /**
+   * Scryfall's id for the artwork: printings that share it share their picture (reprints, The List,
+   * promos). From the local card database; the phone's card list doesn't have it (see `uniqueArt`).
+   */
+  illustrationId?: string;
   /** Cheapest market price of this printing in each finish, US dollars (from the local card data). */
   prices?: { nonfoil?: number | null; foil?: number | null; etched?: number | null };
   /** Front-face images. */

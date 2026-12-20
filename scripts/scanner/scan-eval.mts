@@ -101,7 +101,7 @@ async function sample(): Promise<Sample[]> {
     if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf8"));
     const fresh = await draw();
     fs.mkdirSync(SAMPLES, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(fresh.map(({ file: _, ...s }) => s), null, 1) + "\n");
+    fs.writeFileSync(file, JSON.stringify(fresh, null, 1) + "\n");
     console.log(`saved the sample as ${path.relative(process.cwd(), file)}`);
     return fresh;
   }

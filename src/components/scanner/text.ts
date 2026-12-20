@@ -83,6 +83,10 @@ function reviewHintFor(item: Pick<ReviewItem, "scan">): string {
   if (languageUnknown(scan) && scan.read.collector.lang) return "The language printed on it was hard to read: pick the language.";
   if (languageUnknown(scan)) return "Found by its number and picture. Its title isn't in English: pick the language.";
   if (!scan.name || scan.name.score < 0.8) return "The name was hard to read. Check it, or search for the right card.";
+  // Another printing looks the same, and nothing on the card told them apart (scanner/identify.ts, `ask`).
+  if (scan.ask === "list") return "Its copy from The List looks the same, apart from a small mark bottom left. Tap the one you have.";
+  if (scan.ask === "promo") return "A promo copy looks the same, apart from a stamp on the art. Tap the one you have.";
+  if (scan.ask === "edition") return "Reprints share this art, and the set didn't read. Tap the one you have.";
   return "Tap the printing that matches your card.";
 }
 
