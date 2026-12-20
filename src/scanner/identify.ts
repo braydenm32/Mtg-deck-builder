@@ -789,6 +789,14 @@ function lineTwins(best: Printing, printings: readonly Printing[], art?: ArtEvid
 const twinReason = (best: Printing, twin: Printing): AskReason => (best.set === 'plst' || twin.set === 'plst' ? 'list' : 'promo');
 
 /**
+ * Whether a card with a List or promo copy that prints the same line asks which one it is. The owner's
+ * bar is no wrong printing added without asking, so both ask (about 1 card in 12 has a List copy, and
+ * most rares since 2015 have prerelease and promo pack copies). Turning one off adds the regular
+ * printing by rule instead, and a List or promo copy scanned is then saved as the regular printing.
+ */
+const ASK_ABOUT_TWINS: Record<'list' | 'promo', boolean> = { list: true, promo: true };
+
+/**
  * How unlike two card images are, for telling same-art printings apart by their frame and border:
  * the whole card's and the art box's hashes, and the whole card's colour layout (white or black border).
  */
@@ -836,7 +844,8 @@ async function editionCheck(
   const b = best.printing;
   // The List was printed in English only: a card that reads as another language isn't its List copy.
   const ruledOut = (t: Printing) => foreign(read.collector.lang) && (t.set === 'plst') !== (b.set === 'plst');
-  const twins = lineTwins(b, family, art).filter((t) => !ruledOut(t));
+  const sameLine = lineTwins(b, family, art);
+  const twins = sameLine.filter((t) => !ruledOut(t) && ASK_ABOUT_TWINS[twinReason(b, t) as 'list' | 'promo']);
   if (twins.length) return { settled: false, ask: twinReason(b, twins[0]) };
   const face = frontFace(b.name);
   const { collector, copyright } = read;
@@ -847,7 +856,8 @@ async function editionCheck(
   const open: CandidateScore[] = [];
   for (const t of candidates) {
     // (The same printing in another language is the same edition.)
-    if (t === best || t.printing.lang !== b.lang || frontFace(t.printing.name) !== face || ruledOut(t.printing) || differentArt(b, t.printing, art)) continue;
+    if (t === best || t.printing.lang !== b.lang || frontFace(t.printing.name) !== face || ruledOut(t.printing) || sameLine.includes(t.printing)) continue;
+    if (differentArt(b, t.printing, art)) continue;
     if (best.collectorScore - t.collectorScore >= 0.45) continue;
     if (modernLine && !hasCollectorLine(t.printing)) continue;
     // (Older cards only: some later reprints keep the first printing's year, Mystery Booster playtest cards for one.)
