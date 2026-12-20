@@ -48,6 +48,8 @@ export type CardDataState = {
   error?: string;
   /** The printings were downloaded before they carried everything the app now reads (their looks), or art tags never came. */
   outdated?: boolean;
+  /** Scryfall's oracle tags (what each card does) never came: the next run fetches them. Kept apart from `outdated`, which says the printings' looks or art tags are missing. */
+  oracleTagsDue?: true;
   /** How far the current (or stopped) download has got. */
   progress?: { stage: SyncStage; rows: number };
   /** A download stopped part way and waits for the next run to carry on. */
@@ -70,12 +72,14 @@ export async function cardDataState(db: Db): Promise<CardDataState> {
   ]);
   const live = running && Date.now() - Date.parse(running) < LOCK_STALE_MS ? running : undefined;
   const recent = (failed: string | undefined) => !!failed && Date.now() - Date.parse(failed) < 86_400_000;
-  const tagsDue = (!tags && !recent(tagsFailed)) || (!otags && !recent(otagsFailed));
+  const tagsDue = !tags && !recent(tagsFailed);
+  const oracleTagsDue = !otags && !recent(otagsFailed);
   return {
     lastSync: last,
     runningSince: live,
     error,
     ...(last && (version !== PRINTING_DATA_VERSION || tagsDue) ? { outdated: true } : {}),
+    ...(last && oracleTagsDue ? { oracleTagsDue: true as const } : {}),
     ...(resume ? { progress: { stage: resume.stage, rows: resume.rows } } : {}),
     ...(resume && !live ? { paused: true as const } : {}),
   };
@@ -84,7 +88,7 @@ export async function cardDataState(db: Db): Promise<CardDataState> {
 /** Is the card data missing or older than REFRESH_AFTER_DAYS, or did a download stop part way? */
 export function needsRefresh(state: CardDataState, now = Date.now()): boolean {
   if (state.runningSince) return false;
-  if (!state.lastSync || state.outdated || state.paused) return true;
+  if (!state.lastSync || state.outdated || state.oracleTagsDue || state.paused) return true;
   return now - Date.parse(state.lastSync) > REFRESH_AFTER_DAYS * 86_400_000;
 }
 
@@ -140,6 +144,8 @@ export async function refreshCardData(db: Db, opts: { force?: boolean; budgetMs?
     const cards = await syncCards(db, { maxAgeHours: opts.force ? undefined : 20, progress: log, control });
     if (cards.paused) return await paused();
     await db.delete(meta).where(eq(meta.key, ERROR));
+    // Whether this run has done work yet: a run that has makes way for the next before a long step.
+    let worked = !!cards.worked;
     // What each picture shows (Scryfall's art tags), for decks built around their art. Optional:
     // the cards are in, so a failure here is logged and tried again tomorrow.
     try {
@@ -152,6 +158,7 @@ export async function refreshCardData(db: Db, opts: { force?: boolean; budgetMs?
       if ((await readCheckpoint(db))?.stage !== "oracle_tags") {
         const tags = await syncArtTags(db, { maxAgeHours: opts.force ? undefined : 20, progress: log, control });
         if (tags === "paused") return await paused();
+        if (tags !== "fresh") worked = true;
         await db.delete(meta).where(eq(meta.key, TAGS_FAILED));
       }
     } catch (e) {
@@ -163,7 +170,7 @@ export async function refreshCardData(db: Db, opts: { force?: boolean; budgetMs?
     // What each card does (Scryfall's oracle tags), for otag: searches and a second opinion on roles.
     // Optional in the same way: a failure is logged and tried again tomorrow.
     try {
-      if (Date.now() > control.deadline! - TAGS_NEED_MS) {
+      if (worked && Date.now() > control.deadline! - TAGS_NEED_MS) {
         if ((await readCheckpoint(db))?.stage !== "oracle_tags") await checkpointStatement(db, { stage: "oracle_tags", updatedAt: "", rows: 0 });
         return await paused();
       }

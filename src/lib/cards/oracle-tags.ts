@@ -7,6 +7,9 @@ import { listBulkData } from "@/lib/scryfall/client";
 import { readMeta } from "@/lib/meta";
 import { cardNameRows } from "./name-cache";
 import { NON_DECK_LAYOUTS } from "./rows";
+import { tagSlug } from "./tag-slug";
+
+export { tagSlug };
 
 /*
  * Scryfall's oracle tags: what each card does (removal, ramp, mass-bounce, sacrifice-outlet...), from
@@ -216,15 +219,6 @@ export async function syncOracleTags(db: Db, opts: OracleTagSyncOptions = {}): P
 /** Has the oracle tag download run on this database? */
 export async function oracleTagsLoaded(db: Db): Promise<boolean> {
   return (await readMeta(db, UPDATED_KEY)) !== undefined;
-}
-
-/** A tag as typed after otag: ("Mass Bounce", "mass_bounce" -> "mass-bounce"). */
-export function tagSlug(typed: string): string {
-  return typed
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 /** A tag's cards (its own and its narrower tags'), or undefined when there's no such tag. One row read. */

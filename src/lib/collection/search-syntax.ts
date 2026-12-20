@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { normName } from "@/lib/cards/normalize";
-import { tagSlug } from "@/lib/cards/oracle-tags";
+import { tagSlug } from "@/lib/cards/tag-slug";
 
 /**
  * Scryfall-style search over your collection: `t:creature id:bg mv<=3 -is:foil o:"draw a card"`.

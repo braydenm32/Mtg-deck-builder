@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { artTags, cards, meta, printings } from "@/db/schema";
+import { artTags, cards, meta, oracleTags, printings } from "@/db/schema";
 import { FIXTURE, tempDb } from "./helpers";
 
 // A hosted database (Turso): the sync takes its batch path, one round trip per 2,000 rows.
@@ -30,15 +30,23 @@ beforeAll(() => {
   // Many distinct cards, each with its own oracle ID, made from the fixture's.
   const base = JSON.parse(fs.readFileSync(FIXTURE, "utf8")) as Record<string, unknown>[];
   const lines: string[] = [];
+  const oracles: string[] = [];
   for (let i = 0; i < ROWS; i++) {
     const c = base[i % base.length];
     const oracle = randomUUID();
+    oracles.push(oracle);
     lines.push(JSON.stringify({ ...c, id: randomUUID(), oracle_id: oracle, name: `${c.name} ${i}`, card_faces: undefined }));
   }
   fs.writeFileSync(path.join(dir, "cards.jsonl"), lines.join("\n"));
   const tags = Array.from({ length: 1200 }, (_, i) => ({ object: "tag", id: `t${i}`, slug: `tag-${i}`, label: `tag ${i}`, type: "illustration", taggings: [] }));
   fs.writeFileSync(path.join(dir, "tags.jsonl"), tags.map((t) => JSON.stringify(t)).join("\n"));
-  bulk.files = { oracle_cards: path.join(dir, "cards.jsonl"), default_cards: path.join(dir, "cards.jsonl"), art_tags: path.join(dir, "tags.jsonl") };
+  // What each card does: removal (with a narrower tag under it) for three of the cards.
+  const otags = [
+    { object: "tag", id: "o1", slug: "removal", label: "removal", type: "oracle", child_ids: ["o2"], taggings: [{ oracle_id: oracles[0] }] },
+    { object: "tag", id: "o2", slug: "removal-creature", label: "removal-creature", type: "oracle", taggings: [{ oracle_id: oracles[1] }, { oracle_id: oracles[2] }] },
+  ];
+  fs.writeFileSync(path.join(dir, "otags.jsonl"), otags.map((t) => JSON.stringify(t)).join("\n"));
+  bulk.files = { oracle_cards: path.join(dir, "cards.jsonl"), default_cards: path.join(dir, "cards.jsonl"), art_tags: path.join(dir, "tags.jsonl"), oracle_tags: path.join(dir, "otags.jsonl") };
 });
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -50,7 +58,7 @@ afterEach(() => {
   cleanup();
 });
 
-const count = async (table: typeof cards | typeof printings | typeof artTags) => (await db.select({ n: sql<number>`count(*)` }).from(table))[0].n;
+const count = async (table: typeof cards | typeof printings | typeof artTags | typeof oracleTags) => (await db.select({ n: sql<number>`count(*)` }).from(table))[0].n;
 
 describe("a card download that doesn't fit in one server run", () => {
   it("stops at its deadline and carries on from the checkpoint, without writing rows twice", async () => {
@@ -117,7 +125,7 @@ describe("refreshing card data in the app", () => {
     expect(needsRefresh(state)).toBe(true);
   });
 
-  it("finishes over several runs, art tags included, and then has nothing left to do", async () => {
+  it("finishes over several runs, art and oracle tags included, and then has nothing left to do", async () => {
     for (let i = 0; i < 40; i++) {
       const r = await refreshCardData(db, { budgetMs: -1 });
       expect(r.started && r.ok).toBe(true);
@@ -131,6 +139,10 @@ describe("refreshing card data in the app", () => {
     expect(await count(cards)).toBe(ROWS);
     expect(await count(printings)).toBe(ROWS);
     expect(await count(artTags)).toBe(1200);
+    expect(await count(oracleTags)).toBe(2);
+    const [tagged] = await db.select({ n: sql<number>`count(*)` }).from(cards).where(sql`otags is not null`);
+    expect(tagged.n).toBe(3);
+    expect(state.oracleTagsDue).toBeUndefined();
     // Judged a day after the data's own date, not against today's: the fixed date above would
     // otherwise count as "over a week old" once the calendar passes it.
     expect(needsRefresh(state, Date.parse(bulk.updatedAt) + 86_400_000)).toBe(false);
