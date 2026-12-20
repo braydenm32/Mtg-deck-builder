@@ -128,7 +128,7 @@ function Row({ s, deckId, pv, onAdded }: { s: SynergySuggestion; deckId: number;
   const price = !s.owned && s.priceUsd != null ? formatMoney(s.priceUsd, pv) : null;
   const where = s.owned ? (s.free > 0 ? null : `In ${s.inDecks.join(", ") || "another deck"}`) : null;
   return (
-    <li className="flex min-h-14 min-w-0 items-center gap-3 bg-panel py-1 pl-3 pr-1">
+    <li className={`flex min-h-14 min-w-0 items-center gap-3 bg-panel py-1 pl-3 pr-1 ${s.replaces?.row ? "flex-wrap gap-y-0 min-[600px]:flex-nowrap" : ""}`}>
       <span className="relative aspect-[488/680] w-10 shrink-0 overflow-hidden rounded-[5%] bg-skeleton">
         {s.imageSmall && <Image src={s.imageSmall} alt="" fill sizes="40px" className="object-cover" />}
       </span>
@@ -161,7 +161,9 @@ function Row({ s, deckId, pv, onAdded }: { s: SynergySuggestion; deckId: number;
           </span>
         )}
       </span>
-      <DeckAddButtons deckId={deckId} oracleId={s.oracleId} name={s.name} onAdded={(board) => board === "main" && onAdded(s.oracleId)} swapFor={s.replaces?.row} />
+      <DeckAddButtons deckId={deckId} oracleId={s.oracleId} name={s.name} onAdded={(board) => board === "main" && onAdded(s.oracleId)} swapFor={s.replaces?.row}
+        className={s.replaces?.row ? "-mt-1 basis-full justify-end min-[600px]:mt-0 min-[600px]:basis-auto" : undefined}
+      />
     </li>
   );
 }

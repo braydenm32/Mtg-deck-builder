@@ -150,7 +150,8 @@ export function DeckRows({
         // Hidden while an edit on this device hasn't reached the page yet (removed, moved, added).
         return (
           <PendingRow key={c.id} deckId={deckId} row={{ id: c.id, oracleId: c.oracleId, board: c.board }}>
-            <li className={`flex min-h-14 min-w-0 items-center gap-3 bg-panel py-1 pr-1 ${sheet ? "" : "pl-3"}`}>
+            {/* With Swap, Add and Maybe a phone puts the buttons on a line of their own, so the card's name and what it replaces keep their room. */}
+            <li className={`flex min-h-14 min-w-0 items-center gap-3 bg-panel py-1 pr-1 ${sheet ? "" : "pl-3"} ${pair ? "flex-wrap gap-y-0 min-[600px]:flex-nowrap" : ""}`}>
               {sheet ? (
                 <DeckRowActions
                   deckId={deckId}
@@ -178,7 +179,11 @@ export function DeckRows({
               ) : (
                 <>
                   {text}
-                  {suggestion ? <DeckAddButtons deckId={deckId} oracleId={c.oracleId} name={c.name} swapFor={pair?.out} /> : <span className="w-1" />}
+                  {suggestion ? (
+                    <DeckAddButtons deckId={deckId} oracleId={c.oracleId} name={c.name} swapFor={pair?.out} className={pair ? "-mt-1 basis-full justify-end min-[600px]:mt-0 min-[600px]:basis-auto" : undefined} />
+                  ) : (
+                    <span className="w-1" />
+                  )}
                 </>
               )}
             </li>

@@ -688,12 +688,15 @@ export function DeckAddButtons({
   name,
   onAdded,
   swapFor,
+  className = "",
 }: {
   deckId: number;
   oracleId: string;
   name: string;
   onAdded?: (board: Board) => void;
   swapFor?: SwapOut;
+  /** Extra classes for the buttons' row (Upgrades puts it on its own line on a phone). */
+  className?: string;
 }) {
   function swap(out: SwapOut) {
     onAdded?.("main");
@@ -713,7 +716,7 @@ export function DeckAddButtons({
     });
   }
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className={`flex shrink-0 items-center gap-1 ${className}`}>
       {swapFor && (
         <button
           type="button"
