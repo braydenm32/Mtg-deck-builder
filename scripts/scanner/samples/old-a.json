@@ -1,0 +1,1202 @@
+[
+ {
+  "tag": "2003 frame",
+  "id": "89d4786c-e022-4ae5-9ef3-75886db51f49",
+  "oracleId": "b628a39b-c923-473d-900a-1617f47ecb76",
+  "name": "Selvala, Explorer Returned",
+  "set": "cns",
+  "cn": "51"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "f8c37fe8-43b3-454e-a70b-5b0d0f396a33",
+  "oracleId": "86373537-7424-416a-8d89-cc38f6538458",
+  "name": "Advantageous Proclamation",
+  "set": "cns",
+  "cn": "1"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "725584fe-9e97-4020-89b1-5e5b45a5beb2",
+  "oracleId": "060e0378-e335-4b3d-82aa-ae36639339f6",
+  "name": "Axebane Guardian",
+  "set": "rtr",
+  "cn": "115"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "d3ec2c57-8e67-472d-8f2e-0492d311f130",
+  "oracleId": "16de96d0-a58e-42a7-9a13-45358542a246",
+  "name": "Counterlash",
+  "set": "dka",
+  "cn": "33"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "df8a3f05-864d-401d-a2f1-5f58358fe089",
+  "oracleId": "39b4a47a-df51-4bd9-9a20-43ac80a5d352",
+  "name": "Balustrade Spy",
+  "set": "gtc",
+  "cn": "57"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "5e54b10e-5307-4138-8f80-28406170f2c6",
+  "oracleId": "e714bcfb-b451-4b7b-ab60-4cb845c75647",
+  "name": "Shunt",
+  "set": "10e",
+  "cn": "233"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "ffbc80e7-9788-4b6b-a254-24c7670a88ce",
+  "oracleId": "314a5c76-1a68-433b-a383-1834400254a8",
+  "name": "Demonfire",
+  "set": "dd2",
+  "cn": "57"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "1ad5a84b-ae9b-4ed1-a4de-b91bbf8ed0a5",
+  "oracleId": "43144f06-079b-4515-a03a-01ea3e90d586",
+  "name": "Encroaching Wastes",
+  "set": "m14",
+  "cn": "227"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "a9db329b-6248-4082-bfc8-5d2c0db43338",
+  "oracleId": "9610176a-dcd6-4117-89db-45f56b16cdd6",
+  "name": "Vigilante Justice",
+  "set": "avr",
+  "cn": "165"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "91433559-ad01-4bde-b0c0-f9cbb3589e89",
+  "oracleId": "f5e18b27-c5cc-4f5e-b767-4b1b43e00fd0",
+  "name": "Dominus of Fealty",
+  "set": "cmd",
+  "cn": "194"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "073f81e8-8c0c-4430-bd3e-95ed3625340f",
+  "oracleId": "e5223a09-f732-4747-8914-e6546ab0ef4c",
+  "name": "Rise of the Dark Realms",
+  "set": "m14",
+  "cn": "111"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "aa7626ff-814f-4d9f-9595-ac7fa5334d4b",
+  "oracleId": "22dcba0a-4ab5-48db-b246-6f0b206e0d15",
+  "name": "Gluetius Maximus",
+  "set": "unh",
+  "cn": "98"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "42a33e3a-f1ee-4901-810d-59e8b9bf6be0",
+  "oracleId": "a6fd90dc-0ec3-4dce-a77a-4d04f5e254bf",
+  "name": "Winds of Rath",
+  "set": "ddl",
+  "cn": "31"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "f220afb1-8638-4b54-b6af-0043b4cc1cef",
+  "oracleId": "78eb5fb1-cb91-4300-9056-4225a416aec0",
+  "name": "Downpour",
+  "set": "m13",
+  "cn": "48"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "e8364ce0-4c11-4af0-9f4b-e4c20d640dfc",
+  "oracleId": "d2458d63-c627-4e75-8bda-23bca38cae93",
+  "name": "Psychic Possession",
+  "set": "dis",
+  "cn": "30"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "0d6df801-abe1-4c49-84c9-c2737bb4fbf2",
+  "oracleId": "f9e31993-bfe1-46fb-8a32-418e97f9cfe1",
+  "name": "Deny Reality",
+  "set": "pc2",
+  "cn": "85"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "5f0ff150-e9cc-4e20-96e4-6d6bce8d83c3",
+  "oracleId": "e00f8d6b-5bb1-4625-9fa4-114cdc381bd4",
+  "name": "Curse of the Forsaken",
+  "set": "c13",
+  "cn": "8"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "1132218d-56cd-441e-9006-df3c50344491",
+  "oracleId": "a011aefe-5853-4435-b686-179e931ba897",
+  "name": "Joraga Treespeaker",
+  "set": "roe",
+  "cn": "190"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "94fc1361-bcd9-4521-a58c-ee2db2f82b10",
+  "oracleId": "fda3c312-1a76-425c-8b23-0196452c4a5e",
+  "name": "Vorosh, the Hunter",
+  "set": "cmd",
+  "cn": "235"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "6e603e05-2cf1-49f6-9280-f2bcbc457748",
+  "oracleId": "1f3c2b00-0000-4ae1-9650-9553accac52e",
+  "name": "Ninja of the Deep Hours",
+  "set": "pc2",
+  "cn": "21"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "85160859-9a2d-470b-a924-4b1b4caba860",
+  "oracleId": "9971697b-2acc-4bc2-a44e-074d03a51df7",
+  "name": "Archangel",
+  "set": "c13",
+  "cn": "5"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "7e4b42e5-0e60-4148-907e-456d9f3043be",
+  "oracleId": "8985e545-07c3-45f9-9058-fe3c1f50de04",
+  "name": "Blade of the Bloodchief",
+  "set": "zen",
+  "cn": "196"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "8af270e2-3bf2-4a53-9160-4ccdab34f3b3",
+  "oracleId": "0d16e52a-a7d0-4850-b49d-99f7978133e4",
+  "name": "Blightspeaker",
+  "set": "mma",
+  "cn": "73"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "c9704ea0-4dad-4b37-a316-d00766e2a723",
+  "oracleId": "7a7425ba-4478-4bc4-855f-abf947ea4fa2",
+  "name": "Lure",
+  "set": "m12",
+  "cn": "183"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "d9a38381-5fce-4192-a3f4-7bba3b522ea4",
+  "oracleId": "1e8be8b4-f7be-49cb-b32e-d92015dea7a2",
+  "name": "Murmurs from Beyond",
+  "set": "cmd",
+  "cn": "53"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "2b6e1d03-ad24-4bde-ab3c-28f94e776a4e",
+  "oracleId": "fdb10291-b5e0-4da8-a103-8e7ac7f8177b",
+  "name": "Psychic Intrusion",
+  "set": "ths",
+  "cn": "200"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "19bcd780-70a6-4c25-8611-8b750a50aa3d",
+  "oracleId": "248e0dfa-0bcb-402c-badf-ca59f02792f7",
+  "name": "Phantasmagorian",
+  "set": "plc",
+  "cn": "77"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "310a1b54-56d9-496a-b910-90cc55996ad4",
+  "oracleId": "e3d4dd61-d646-449c-84f4-0ff927ca6b0a",
+  "name": "Bog-Strider Ash",
+  "set": "lrw",
+  "cn": "198"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "ef276e2e-7e4d-48a0-af51-70cd843c6561",
+  "oracleId": "ebb68e03-b2a5-4c5c-8e3b-968cd241d1f0",
+  "name": "Thornscape Apprentice",
+  "set": "dde",
+  "cn": "37"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "7e2fcd27-c068-468f-9825-2825c0cf217d",
+  "oracleId": "0f7d76a9-3f47-4cfa-882b-1790256d15b2",
+  "name": "Sightless Brawler",
+  "set": "jou",
+  "cn": "24"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "e106b6af-a13c-42be-9368-9109795de517",
+  "oracleId": "58aee5cb-7b88-446e-ab10-9f83c10d7227",
+  "name": "Lightning Elemental",
+  "set": "m12",
+  "cn": "149"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "d4ef3a8e-ef8b-417a-a3a9-cb0ce88cb0c9",
+  "oracleId": "422876dd-2801-4d0e-93ad-d9d48178f0d0",
+  "name": "Font of Vigor",
+  "set": "jou",
+  "cn": "11"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "28ccfc78-b2d6-4eb7-b8bf-ba8bd876d2b8",
+  "oracleId": "378a78d8-9001-4aa5-a66b-2aca27fa8180",
+  "name": "Borderland Behemoth",
+  "set": "mor",
+  "cn": "87"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "b34e3f7c-468a-456c-8ed0-0cb88f6d86fc",
+  "oracleId": "4eafe158-abff-43e9-aeae-596430c5ce21",
+  "name": "Scar",
+  "set": "shm",
+  "cn": "194"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "e60ac6f0-fdec-4e2c-86c6-02d36c7bbaf5",
+  "oracleId": "186b2fbd-8a59-4447-bd54-45a7c3ff5af2",
+  "name": "Esper Stormblade",
+  "set": "arb",
+  "cn": "132"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "760f4d9c-779b-48cc-b597-05bf83fd6f9b",
+  "oracleId": "5045cfc3-ea63-4e0d-bf6a-bdeaf841ae3c",
+  "name": "Knight of Cliffhaven",
+  "set": "ddg",
+  "cn": "4"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "31593a02-d026-4108-82e0-21ad5ff8c890",
+  "oracleId": "65afedc9-9446-4417-8576-807279061342",
+  "name": "Phyrexian Totem",
+  "set": "dde",
+  "cn": "20"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "e652229d-81fe-4261-bebc-9e405bb2d991",
+  "oracleId": "ce29f71a-6662-4be4-9915-5a4be87288e0",
+  "name": "Dauntless Onslaught",
+  "set": "ths",
+  "cn": "6"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "b2081bf0-09f5-4c95-b4cc-48a8784294d4",
+  "oracleId": "ebf2974a-963e-425a-8f8c-55f0a36984c3",
+  "name": "Nyxborn Rollicker",
+  "set": "bng",
+  "cn": "102"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "befef095-3429-4dd7-aa01-2f7f619675d4",
+  "oracleId": "9697cd05-474e-46f3-8bcc-d4b6fb2059a1",
+  "name": "Eyes in the Skies",
+  "set": "rtr",
+  "cn": "10"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "c6049e92-6c52-44be-a3c7-aa8e8bf9c10a",
+  "oracleId": "78bc8b7c-ca94-485c-b7bf-53c3724b7339",
+  "name": "Towering Indrik",
+  "set": "rtr",
+  "cn": "137"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "e5c48950-c246-47ad-94e1-bf42a62c2fe7",
+  "oracleId": "5fff2bf4-9e26-4815-9bf6-672ed7e55b96",
+  "name": "Ordeal of Nylea",
+  "set": "ths",
+  "cn": "170"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "3686eb57-e9c8-480f-8ab4-2894e1b5fe20",
+  "oracleId": "3e070d7a-6a1e-4cce-b196-73f4052c049c",
+  "name": "Onyx Goblet",
+  "set": "ala",
+  "cn": "81"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "4e14fc60-f300-40f0-b712-4e339dc27929",
+  "oracleId": "cd3d1e5d-db12-4878-92a2-23eb8d23eaf3",
+  "name": "Blazing Torch",
+  "set": "isd",
+  "cn": "216"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "6f614bb4-92e3-4ae0-9f2f-294434706c48",
+  "oracleId": "79d290ea-c095-4135-9711-f3ce089dae43",
+  "name": "Architects of Will",
+  "set": "arc",
+  "cn": "77"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "3defc506-537e-4659-815d-5dab15fbf199",
+  "oracleId": "9291f31d-6953-4fe1-9a88-b8dd09fde89c",
+  "name": "Guardian Lions",
+  "set": "m13",
+  "cn": "17"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "6aceeffd-f6d9-46ff-97f8-8accad49ff8d",
+  "oracleId": "58ed1294-ba7d-43a1-b988-8d78d9fa0e3e",
+  "name": "Phyrexian Battleflies",
+  "set": "dde",
+  "cn": "3"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "c088d28d-16c2-4dd2-b036-946dfdb8ec98",
+  "oracleId": "e82308d5-29ee-48eb-9d1c-f24897ef191c",
+  "name": "Sanity Gnawers",
+  "set": "arb",
+  "cn": "44"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "8a57cdbd-3cd2-47c1-aec8-7f4fd7a7b804",
+  "oracleId": "9738f9b7-f281-44f6-a746-9c83380b35b7",
+  "name": "Leonin Armorguard",
+  "set": "arb",
+  "cn": "72"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "661580bc-b5e5-48ce-b855-c177f1c61742",
+  "oracleId": "83419229-c266-4022-8297-d1b05ec5ee20",
+  "name": "Wurmweaver Coil",
+  "set": "gpt",
+  "cn": "99"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "78aa9a89-b7bf-49bc-a6e8-793d52120a22",
+  "oracleId": "e81da4a7-4b03-4107-b7d9-4b635faa615d",
+  "name": "Lich's Mirror",
+  "set": "ala",
+  "cn": "210"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "2b5f4072-47d6-46e2-affb-3affb908124e",
+  "oracleId": "7df49476-7b6c-4b5d-bede-463a7d2e0a58",
+  "name": "Sentinel Dispatch",
+  "set": "cns",
+  "cn": "11"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "6b640ff8-8baa-4069-b5a9-8a4fb22a056e",
+  "oracleId": "12971527-aa8e-4517-9b00-71474caebfd0",
+  "name": "Azorius Aethermage",
+  "set": "dis",
+  "cn": "104"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "2b388381-9e13-4ce7-b5b3-56a74cc23d93",
+  "oracleId": "59edd0e7-37c2-45f9-9f9d-8002be459662",
+  "name": "Grizzled Leotau",
+  "set": "arb",
+  "cn": "69"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "ce8d9db6-5737-4a1f-ae4e-75821a602784",
+  "oracleId": "bc628018-f5d0-4bd2-91e7-ee4e4a5af9aa",
+  "name": "Vanguard's Shield",
+  "set": "avr",
+  "cn": "223"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "a0d13a9c-8757-46f4-be83-eb9917a5bbe3",
+  "oracleId": "3951f13e-f6dd-4d67-a088-23925baaf99b",
+  "name": "Sphinx of Jwar Isle",
+  "set": "zen",
+  "cn": "68"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "2b2e6027-598d-4ba0-93ae-f76d031de8af",
+  "oracleId": "500663c1-390c-4598-b614-4168c4f7debe",
+  "name": "Hedge Troll",
+  "set": "plc",
+  "cn": "151"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "28accc5f-63a5-47d0-b0e6-747aa0aa43e5",
+  "oracleId": "19a4010f-f5bf-48be-a1d7-eacc3bbeeb59",
+  "name": "Drowner Initiate",
+  "set": "shm",
+  "cn": "36"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "0b50620d-430e-4c38-a95d-3d69a4c29ff9",
+  "oracleId": "965139fb-2e58-4ef2-b639-3ceaa2995c00",
+  "name": "Catalog",
+  "set": "8ed",
+  "cn": "65"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "7e3dee86-23e1-42c7-b5c0-ad9a326a45e6",
+  "oracleId": "266c2f49-82eb-48e9-a7ea-e0da787fa40e",
+  "name": "Boros Guildmage",
+  "set": "cmd",
+  "cn": "186"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "06127e05-d1d6-4dd5-90e1-a93e3a51b1b0",
+  "oracleId": "b6a50858-a013-4703-a9d7-5b69ef9bd9ae",
+  "name": "Myr Servitor",
+  "set": "5dn",
+  "cn": "139"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "dea002c6-d15f-4536-9349-92c77ae5021a",
+  "oracleId": "026b7221-0caf-4c8b-8c1b-e7de836797b7",
+  "name": "Mirrorweave",
+  "set": "shm",
+  "cn": "143"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "407a0ef5-a63e-4013-b3d9-b42f2c42c7a4",
+  "oracleId": "db616096-ce15-4c32-b8ff-0fda4dd3b0de",
+  "name": "Reins of the Vinesteed",
+  "set": "mor",
+  "cn": "134"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "9cbc98ab-9f8a-41ed-b368-22f1f4ae594b",
+  "oracleId": "8aa0125c-29fe-4f31-985c-de2da3dbc602",
+  "name": "Trapmaker's Snare",
+  "set": "zen",
+  "cn": "74"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "b5b3c413-96ca-42c5-b263-f2da195c1854",
+  "oracleId": "2a41f61b-a419-4b79-a25f-2506eaf05f55",
+  "name": "Hate Weaver",
+  "set": "10e",
+  "cn": "147"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "168d790f-9163-498c-b96d-fdeb2070bda0",
+  "oracleId": "3a5937de-5957-47a9-9bd4-0dc7f8b833ef",
+  "name": "Splitting Headache",
+  "set": "shm",
+  "cn": "79"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "9513c206-b578-4973-93cc-077e5a6658b0",
+  "oracleId": "f0367926-4380-4d22-8cb8-46c2076f102a",
+  "name": "Coastal Tower",
+  "set": "8ed",
+  "cn": "323"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "18d00132-6c25-42d3-bfe5-5f893b63a292",
+  "oracleId": "bc6ee33a-4245-4edb-a6b3-0bdcc2883fbc",
+  "name": "Torrent of Stone",
+  "set": "mma",
+  "cn": "137"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "a3fcbbd1-ee51-42a3-ad11-2fd41728c35d",
+  "oracleId": "33bea2f0-c5aa-44b5-8714-5f50f7f2bb05",
+  "name": "Blood Bairn",
+  "set": "m14",
+  "cn": "87"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "df38c422-7830-4f25-b74b-ed90b7047f53",
+  "oracleId": "6643fc8e-548e-48db-9f67-ffbca9e57016",
+  "name": "Lich Lord of Unx",
+  "set": "arb",
+  "cn": "24"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "653cc07b-0f53-4b5b-9c5f-885b8b4a6e5f",
+  "oracleId": "6b8119e9-a9a9-4349-be32-adcb84b8eb79",
+  "name": "Mobilization",
+  "set": "ons",
+  "cn": "44"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "59f34850-fb6f-4ac5-8309-4d53d770e28c",
+  "oracleId": "093daf01-d83b-4d49-a6b3-ec9a799b9582",
+  "name": "Metathran Aerostat",
+  "set": "inv",
+  "cn": "61"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "80b7923b-eb1c-49ce-8250-a1ea6efbb56e",
+  "oracleId": "d139294c-36bb-4a1e-800d-50c4a4ae9877",
+  "name": "Congregate",
+  "set": "usg",
+  "cn": "8"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "30b09e65-5e69-48f8-be9b-a1e9706f18bf",
+  "oracleId": "db130ff4-7525-421f-b7e7-200921ecbdec",
+  "name": "Dwarven Nomad",
+  "set": "mir",
+  "cn": "170"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "84e8cbd4-f49d-420d-a027-3be64ca58989",
+  "oracleId": "6a71deb3-6659-47ea-8687-136cf75fa381",
+  "name": "Unstable Shapeshifter",
+  "set": "tmp",
+  "cn": "100"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "d879226b-8ee3-4a48-b03a-d183594dc586",
+  "oracleId": "83134570-debe-4bc0-9656-2a16801a3592",
+  "name": "Turbulent Dreams",
+  "set": "tor",
+  "cn": "49"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "bb61443d-e47a-4fe1-b777-67a3670a5a56",
+  "oracleId": "70ecc25b-2004-4a3c-80c3-6d97bf0711eb",
+  "name": "Symbiotic Beast",
+  "set": "ons",
+  "cn": "287"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "f17f95c0-1470-4282-ba26-4908ed36a557",
+  "oracleId": "ed4cd3a1-688b-4c05-948d-39d3336e00c0",
+  "name": "Oversold Cemetery",
+  "set": "dmr",
+  "cn": "309"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "99121a2b-c735-47be-b01e-cdf59809e7f3",
+  "oracleId": "ed076c39-9bfc-424a-8ce8-8572f7c0de73",
+  "name": "Rabid Wolverines",
+  "set": "exo",
+  "cn": "119"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "57e45de5-0e8b-41d3-979b-ec5a29cac682",
+  "oracleId": "e20e5ad9-36b5-4962-acc2-555d069c5daf",
+  "name": "Wayfaring Giant",
+  "set": "inv",
+  "cn": "44"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "d8a49d29-6d01-4b1d-80c8-9e5378a76878",
+  "oracleId": "ee5fc6e9-0c10-4015-8853-dd1f33dcc27e",
+  "name": "Minotaur Illusionist",
+  "set": "apc",
+  "cn": "111"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "a7d64600-84fc-42a5-a6a6-b26f98fac0a4",
+  "oracleId": "a0397f06-d557-4c9f-af89-238ab38ada3e",
+  "name": "Asmira, Holy Avenger",
+  "set": "mir",
+  "cn": "256"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "0b101b5e-d478-4686-b3cf-bdc545f089e5",
+  "oracleId": "24f7143c-d43a-4120-baa0-0235b15d8186",
+  "name": "Wave of Reckoning",
+  "set": "mmq",
+  "cn": "56"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "342fd427-baec-435f-9dc7-339c93f43f89",
+  "oracleId": "f835a8d3-e117-4669-9952-6e9ce13b35fa",
+  "name": "Okk",
+  "set": "7ed",
+  "cn": "204"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "36590526-2f1b-4959-ba9e-55f3ebcffd1e",
+  "oracleId": "556dd333-4066-41f7-98f6-41794754de71",
+  "name": "Vile Entomber",
+  "set": "mh2",
+  "cn": "403"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "db90a5e7-8238-442a-a6a4-78c59a6adb3d",
+  "oracleId": "1c69fdcf-ba87-480a-88df-70aa4ec9fff0",
+  "name": "Amber Prison",
+  "set": "6ed",
+  "cn": "272"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "bc8320ef-af97-4cf6-9aaf-17818174d842",
+  "oracleId": "6eb427e9-e679-4891-a29e-ea54b1935892",
+  "name": "Profane Prayers",
+  "set": "ons",
+  "cn": "162"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "9047075e-9fca-484d-bb79-32c0d6821281",
+  "oracleId": "55c60b29-52c5-428c-9229-11ed0e26bd71",
+  "name": "Glory Seeker",
+  "set": "ons",
+  "cn": "31"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "c75cc38d-aee6-44ab-be69-26491fb9b808",
+  "oracleId": "0c016ccc-a341-4b76-87ba-69c639d2746d",
+  "name": "Dragon's Rage Channeler",
+  "set": "h2r",
+  "cn": "9"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "8642e530-914c-4149-944a-c4966ee27299",
+  "oracleId": "dd257eb3-4112-41e5-9c7d-00d1f683dbdb",
+  "name": "Saproling Infestation",
+  "set": "inv",
+  "cn": "208"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "6a27f90e-d156-439c-b5e5-6d53bd510fe7",
+  "oracleId": "76ec76b9-da0f-4b9d-ad0a-d734052a5f2b",
+  "name": "Heat Ray",
+  "set": "usg",
+  "cn": "199"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "ee49bae4-b53f-4d62-9ba6-6105b0087bcf",
+  "oracleId": "561c68d8-b727-48d8-a832-2e42d1345fac",
+  "name": "Skeletal Scrying",
+  "set": "ody",
+  "cn": "161"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "16638976-8a78-4233-8ebc-42ea9bb49e0a",
+  "oracleId": "52fcc5b6-6ada-457f-be76-fa674c74b4fd",
+  "name": "Ramosian Sky Marshal",
+  "set": "mmq",
+  "cn": "40"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "7e71fc2d-643b-4fad-89a8-624d330895d6",
+  "oracleId": "5f4138e9-5471-467f-a15e-89e9e7929f0c",
+  "name": "Elvish Pioneer",
+  "set": "ons",
+  "cn": "257"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "bf1ea89d-4b9d-455f-a7f4-a26026e0c272",
+  "oracleId": "fd8722e1-9c41-4037-ab7e-47e2aa9858a0",
+  "name": "Paladin en-Vec",
+  "set": "exo",
+  "cn": "12"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "fb6e5814-e1b5-48d2-9c4f-62b5727f333f",
+  "oracleId": "5ea4d1d7-219b-4842-99ea-291842baca0d",
+  "name": "Zodiac Rat",
+  "set": "ptk",
+  "cn": "98"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "b3a03c68-0ebe-488a-8e6c-7cbf7a448416",
+  "oracleId": "b8d395a3-0bfe-45c3-bb3a-820d4f235b88",
+  "name": "Nomads en-Kor",
+  "set": "sth",
+  "cn": "9"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "309bc2e7-bece-493d-b7ab-0e08a9f40909",
+  "oracleId": "23b518ab-561f-4551-8270-082cde99b993",
+  "name": "Patriarch's Desire",
+  "set": "ody",
+  "cn": "156"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "38c82a1d-5db1-4090-b446-cc5bc6dc811d",
+  "oracleId": "b50c2f63-750c-4cfc-8a74-5a7a3d9b46c4",
+  "name": "Lightning Hounds",
+  "set": "mmq",
+  "cn": "201"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "ca7363dc-fc0d-4fe0-a90c-6ce1782be3ae",
+  "oracleId": "00b3971b-5bf7-4a3f-9607-6265f9af9098",
+  "name": "Crypt Creeper",
+  "set": "ody",
+  "cn": "125"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "57e79610-8cfe-4711-bc71-8c25d68036da",
+  "oracleId": "ee51365b-9f36-44a7-8706-ae5b2f86bd29",
+  "name": "Possessed Barbarian",
+  "set": "tor",
+  "cn": "111"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "e2e10742-77c9-4f91-81b2-37b2ac910f09",
+  "oracleId": "888a5071-24b1-48ce-a97b-39f108976c6d",
+  "name": "Earth Rift",
+  "set": "ody",
+  "cn": "189"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "76952add-6ca8-4db0-97bd-4a85432be997",
+  "oracleId": "b13cc6be-ee35-491e-a437-f7fc191f24c7",
+  "name": "Fighting Drake",
+  "set": "7ed",
+  "cn": "73"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "aebab65c-7d5f-4086-8eb1-7dc445e801e9",
+  "oracleId": "b2f92310-3725-44c2-8953-8b280437217e",
+  "name": "Leaf Dancer",
+  "set": "ody",
+  "cn": "249"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "29866d0b-f9be-4284-9d21-03598ef6ae4f",
+  "oracleId": "fcf0bb85-bca9-4f4c-b954-ca3bc5f91dd8",
+  "name": "Aven Flock",
+  "set": "ody",
+  "cn": "8"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "94c73e3f-00d5-4ed9-bb28-67ae5851528b",
+  "oracleId": "14d5fdb3-14a3-461d-8515-a520c2c9e666",
+  "name": "Fleshtaker",
+  "set": "inr",
+  "cn": "429"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "eea658dd-7567-4b93-88a4-08b4ffb3dad7",
+  "oracleId": "59cd56d2-42f3-44de-b1b8-a5f9105dcaa8",
+  "name": "Narcissism",
+  "set": "tor",
+  "cn": "134"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "be8e7286-4166-4d79-8fd6-4232826dc8d8",
+  "oracleId": "09b895ff-e729-48d1-bfc1-ea5fd7adda6a",
+  "name": "Caged Sun",
+  "set": "brr",
+  "cn": "9"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "401678d7-11dc-47ec-be28-4facdd949bc1",
+  "oracleId": "3c756eda-4fc1-4766-99be-32d8c9f35262",
+  "name": "Sword of the Chosen",
+  "set": "sth",
+  "cn": "141"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "c1bcde1e-d379-4b0c-8e59-01fbb3217f04",
+  "oracleId": "e740ce2f-2134-473c-afa1-1b6d2d1e38ef",
+  "name": "Giant Spider",
+  "set": "7ed",
+  "cn": "249"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "52e14dbe-4d33-405c-ab84-2fc6b1e000b8",
+  "oracleId": "084e11d9-dd1d-4e8e-afc1-9be4ee04a510",
+  "name": "Savage Firecat",
+  "set": "ody",
+  "cn": "218"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "669ad60b-4053-4f07-9072-52e6ff65b4e3",
+  "oracleId": "f536acf3-ff8e-48da-8509-00e7ce4a1678",
+  "name": "Pit Spawn",
+  "set": "exo",
+  "cn": "70"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "89b8c392-da68-4894-b6e8-eb430141a0d7",
+  "oracleId": "c4dee5fe-36f0-4155-9437-2c0504feba2c",
+  "name": "Skinthinner",
+  "set": "lgn",
+  "cn": "80"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "a0c76784-c4b2-48c8-9513-dd7196d27360",
+  "oracleId": "32d9fd98-142b-41d2-b8f0-40ae1d4cb991",
+  "name": "Jalum Tome",
+  "set": "7ed",
+  "cn": "303"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "ec9f72b2-e3d0-4b24-9a73-b95d54695fa4",
+  "oracleId": "8785f9b4-eea2-4b45-9ae4-194b9a715702",
+  "name": "Diving Griffin",
+  "set": "pcy",
+  "cn": "6"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "8ded4ee8-d6d3-41d1-b439-03427091d217",
+  "oracleId": "8ffe4986-9e09-4421-ad26-296a4c0df9e4",
+  "name": "Wall of Bone",
+  "set": "itp",
+  "cn": "27"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "5bded615-62bc-40f6-9a54-7c9d0d551d4c",
+  "oracleId": "5b7515f2-7a5a-4e2a-9784-6cbacd768172",
+  "name": "Lich",
+  "set": "2ed",
+  "cn": "114"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "78446ead-61b0-485f-a5a9-b3e72d8075a7",
+  "oracleId": "ad5d27ea-cead-4c95-8561-283855ce952e",
+  "name": "Formation",
+  "set": "ice",
+  "cn": "25"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "add2b82a-9aa5-4d5c-a1c2-e313541f12c8",
+  "oracleId": "123bfa86-4265-448f-97cd-2c0614212862",
+  "name": "Flame Spirit",
+  "set": "ice",
+  "cn": "184"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "0458b733-d689-4cb5-8970-3b675c67fc4d",
+  "oracleId": "683e7135-de54-49c8-a978-4f84628a6a91",
+  "name": "Serendib Djinn",
+  "set": "arn",
+  "cn": "19"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "ea0891f0-83ce-4eb7-b0a9-cbc8168bafff",
+  "oracleId": "44412804-aa69-4e62-b118-123741d91914",
+  "name": "Rohgahh of Kher Keep",
+  "set": "leg",
+  "cn": "255"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "d4133ceb-6176-411a-9eb8-51721c1bb435",
+  "oracleId": "86cebe2a-95e7-4f22-99cc-e805aeaf347e",
+  "name": "Merchant Scroll",
+  "set": "hml",
+  "cn": "33"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "784cc686-e5a2-4835-8ff2-820461868ffa",
+  "oracleId": "e8e35b49-8cfb-4fb5-89aa-8050f15b11bf",
+  "name": "Earthbind",
+  "set": "sum",
+  "cn": "147"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "bff7f6a6-0e90-4eb4-b76e-d98454975fb6",
+  "oracleId": "bc6449c8-f0cd-4c07-8acf-436f97e8bbb2",
+  "name": "Pestilence Rats",
+  "set": "ice",
+  "cn": "157"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "0d16e024-7865-43d0-8cd8-8933ef741d05",
+  "oracleId": "0561043a-3896-4bb1-8ff5-ee674ddfea2a",
+  "name": "Sengir Autocrat",
+  "set": "hml",
+  "cn": "56"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "18787a2d-6688-47e9-94bc-ccf229df823f",
+  "oracleId": "ebed900f-6de3-4ae7-9795-fae34882298d",
+  "name": "All Hallow's Eve",
+  "set": "leg",
+  "cn": "88"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "797c84fa-3704-4fec-bd72-468d6415ae70",
+  "oracleId": "120e9013-b07b-49d9-8b86-f6c26315581d",
+  "name": "Gustha's Scepter",
+  "set": "all",
+  "cn": "120"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "23243752-25c5-407e-9ce4-4bc1f02d01c1",
+  "oracleId": "30254aa2-2307-4f42-926a-54a416f55f87",
+  "name": "Wall of Opposition",
+  "set": "chr",
+  "cn": "56"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "ee266113-34ce-4189-84e7-ee2c86a2722c",
+  "oracleId": "2111588d-9af5-4a33-989e-b074d83f0463",
+  "name": "Library of Alexandria",
+  "set": "arn",
+  "cn": "76"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "84d88a33-3990-4044-a5fe-4123d5781f18",
+  "oracleId": "6048b9ac-7d5e-4486-a89a-30adb45aab27",
+  "name": "Lodestone Bauble",
+  "set": "all",
+  "cn": "122"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "b6329bd9-1e03-43e6-b50b-8abe1356ffcc",
+  "oracleId": "cabcc2b7-0cdb-4ec2-b6a3-47644335abff",
+  "name": "Eron the Relentless",
+  "set": "hml",
+  "cn": "73"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "068bb15a-fc2d-42a2-859b-837b946d23c0",
+  "oracleId": "4b22be3a-8ce1-47d1-b82e-6c3ccfb0548b",
+  "name": "Underground Sea",
+  "set": "sum",
+  "cn": "290"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "2ff721e2-b12a-4cd1-b846-fccd61c6b69b",
+  "oracleId": "c7a15ca4-085f-4d92-8387-c3711c04c8fa",
+  "name": "Plateau",
+  "set": "sum",
+  "cn": "284"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "6cff3547-8c72-439a-91fe-ebe729dab748",
+  "oracleId": "39419d29-47e7-4d71-953b-96a2e14ae964",
+  "name": "Songs of the Damned",
+  "set": "ice",
+  "cn": "160"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "18607bf6-ce11-41cb-b001-0c9538406ba0",
+  "oracleId": "cb558dda-0c05-426d-aedc-bc07cc54db76",
+  "name": "Khabál Ghoul",
+  "set": "arn",
+  "cn": "30"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "1005a00a-6a0e-44cb-abea-37e2e53125e2",
+  "oracleId": "ec7ae9ed-dc5b-47ed-a4ad-086f3c7c377c",
+  "name": "Deflection",
+  "set": "ice",
+  "cn": "65"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "06673800-22a7-4ee3-92fa-7c7cd4865d30",
+  "oracleId": "5cb495a2-c683-4066-b6ee-d0b7d8843cb9",
+  "name": "Aerathi Berserker",
+  "set": "leg",
+  "cn": "131"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "d5208dbb-63d2-4789-8ef9-f82499a43b3a",
+  "oracleId": "b1f857c5-cd22-4a4e-8039-1e7eeb3754d8",
+  "name": "Fire and Brimstone",
+  "set": "drk",
+  "cn": "9"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "61648ddb-6efb-43d0-b2b1-418cc957854c",
+  "oracleId": "80459049-bd89-4736-82f8-03c603644033",
+  "name": "Errant Minion",
+  "set": "ice",
+  "cn": "68"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "e3d3df64-1e90-4aef-86ae-0062aa23ff30",
+  "oracleId": "c44f40da-867e-4237-b4b1-ed6feb1f37b7",
+  "name": "Dark Heart of the Wood",
+  "set": "drk",
+  "cn": "95"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "1f29a24b-0c45-4192-a855-4c414c016bb8",
+  "oracleId": "c886eeb5-f86f-48c8-9adb-af13015972b1",
+  "name": "Rabid Wombat",
+  "set": "chr",
+  "cn": "67"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "66641d88-b3f0-4bcd-8d2d-29aa2de69e30",
+  "oracleId": "f71f01bc-caae-426b-a25a-bfbfeb9feb67",
+  "name": "Seafarer's Quay",
+  "set": "leg",
+  "cn": "306"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "ccc5cb36-c43d-4c71-8019-9b683e160a0a",
+  "oracleId": "313d7b2f-05fb-49f3-8d8a-361be4412d3c",
+  "name": "Order of the Sacred Torch",
+  "set": "ice",
+  "cn": "45"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "3fb2a11f-a8e4-4acf-871a-11171e3304ef",
+  "oracleId": "4d4b9512-d29d-4b99-9249-d37e1199a1f5",
+  "name": "Ebon Stronghold",
+  "set": "fem",
+  "cn": "95"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "df25ffdd-995d-46ae-856b-f6368f9438ed",
+  "oracleId": "39bfe194-1662-4c0e-a7c6-ea7764d29b65",
+  "name": "Barbary Apes",
+  "set": "leg",
+  "cn": "176"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "49dcda11-4200-4ee2-b353-2321282463be",
+  "oracleId": "a6a43190-cca2-4f07-afe9-8af681d777da",
+  "name": "Sedge Troll",
+  "set": "sum",
+  "cn": "174"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "649a33aa-7eac-4161-ae1a-fcbc758abccf",
+  "oracleId": "7ce9513e-50f3-4d36-889b-b180a8a16252",
+  "name": "Mold Demon",
+  "set": "leg",
+  "cn": "112"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "b926a189-90b6-47bb-b5d6-b033e57007b4",
+  "oracleId": "57d7deaf-ee08-49ab-b239-1c77a1f65225",
+  "name": "Halls of Mist",
+  "set": "ice",
+  "cn": "354"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "e5cfaefb-764c-4c56-bdb3-5f0375168597",
+  "oracleId": "7744bae4-a8b7-44a5-9b4c-0048ad4cc448",
+  "name": "Air Elemental",
+  "set": "4ed",
+  "cn": "59"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "789dfae7-fe23-4e2e-9f5f-304535d22a78",
+  "oracleId": "63bc0a02-0d6c-4a00-8b17-1b024f830219",
+  "name": "Stone Spirit",
+  "set": "ice",
+  "cn": "218"
+ }
+]

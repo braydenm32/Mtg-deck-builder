@@ -1,0 +1,962 @@
+[
+ {
+  "tag": "2015 frame",
+  "id": "efcb00e5-2caa-45c8-ad19-05d45c683d16",
+  "oracleId": "0f77c0c9-4dc4-489a-b547-e93287c4d1a5",
+  "name": "Eldritch Evolution",
+  "set": "emn",
+  "cn": "155"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "2098bb0f-6ab5-407c-93f7-fee3b385926e",
+  "oracleId": "3a7a27fe-60f0-4a21-a1c1-5fef8a528391",
+  "name": "Night Market Guard",
+  "set": "bbd",
+  "cn": "242"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "20f30aca-5055-45f1-9121-e7a5675f07e4",
+  "oracleId": "e262b226-9463-40a9-95b2-fe2c3eafc043",
+  "name": "Kenku Artificer",
+  "set": "clb",
+  "cn": "80"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "289b649b-c93a-44ad-bdd6-866f8b2f1bc2",
+  "oracleId": "c0171343-9c0f-4001-8f4e-a5af9256c4d2",
+  "name": "Thunderkin Awakener",
+  "set": "m20",
+  "cn": "162"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "141f7948-3140-40f2-95dd-ab6c79f2a821",
+  "oracleId": "ae6dc45c-b8c9-4cbf-892f-8c00f4199aaf",
+  "name": "Laid to Rest",
+  "set": "vow",
+  "cn": "207"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "9158965b-b705-4922-8ea9-9e3a93838eab",
+  "oracleId": "24e39d26-6a2b-461e-b194-bda575bcf898",
+  "name": "Legion Loyalty",
+  "set": "clb",
+  "cn": "31"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "1b4354c6-ea21-46c0-93c4-744dbacbfcf4",
+  "oracleId": "13ebe447-1f8f-4b12-9e35-9d334a863c19",
+  "name": "Flare of Faith",
+  "set": "mid",
+  "cn": "19"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "6ef7c1a5-eb4e-4f75-ad41-1b84741ecab1",
+  "oracleId": "3b1f8108-6911-49e9-8f78-f950bb58cb6c",
+  "name": "Hornet Queen",
+  "set": "clb",
+  "cn": "825"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "97de6e92-e0e8-444e-baba-09c97510b1ab",
+  "oracleId": "94f14f42-ea66-4432-81cc-667ad62a4497",
+  "name": "Sunstreak Phoenix",
+  "set": "mid",
+  "cn": "162"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "a9119c90-716b-4884-9b1e-471f262c2639",
+  "oracleId": "f5ded323-75c8-471e-a516-238b9d6b06d3",
+  "name": "Hidden Stockpile",
+  "set": "2xm",
+  "cn": "201"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "8ef728f1-5153-47d6-8f9c-dfd473ee0750",
+  "oracleId": "819fc966-434e-470f-91e9-a38df974ad17",
+  "name": "Drowned Catacomb",
+  "set": "xln",
+  "cn": "253"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "70c9e4fd-e987-4653-abb1-e32971745db2",
+  "oracleId": "21e9e1a9-5d6d-473e-adab-6a1e8e2b0ebd",
+  "name": "Kongming, \"Sleeping Dragon\"",
+  "set": "a25",
+  "cn": "20"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "e2128105-de04-4f51-81c7-37f30cf324d4",
+  "oracleId": "380e9992-b5d2-4fbe-a8c3-c37220846e0a",
+  "name": "Oona's Grace",
+  "set": "c19",
+  "cn": "91"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "b2781c44-aa90-4a37-a812-33c643ba4deb",
+  "oracleId": "55bceb83-bbba-477f-98ce-6e0a80b91080",
+  "name": "Vizier of Many Faces",
+  "set": "akh",
+  "cn": "74"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "d27c6aaa-289e-451e-8fde-97a044c53fc4",
+  "oracleId": "a044474a-cd72-4e9d-bd8d-a08f2de9cdc0",
+  "name": "Reanimate",
+  "set": "cc2",
+  "cn": "5"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "40d0ddcc-e6df-4fe1-9ac9-f895885ccc84",
+  "oracleId": "185d84f4-6095-46ef-917f-3d662a86aa81",
+  "name": "Outmuscle",
+  "set": "eld",
+  "cn": "170"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "9bfaa187-580f-4bb7-bc9b-0d3998098833",
+  "oracleId": "337e322b-6144-4e0b-b998-df475166fcf6",
+  "name": "Crash the Party",
+  "set": "ncc",
+  "cn": "57"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "43c8bdb1-fa35-462e-ac3f-6953fe7f3476",
+  "oracleId": "fe3c524e-10b7-485a-9285-973092eeb214",
+  "name": "Thrive",
+  "set": "2x2",
+  "cn": "161"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "f9ed455f-95cd-48ca-8b0d-4db259347bb6",
+  "oracleId": "f9b02a7c-c122-4282-90e2-81fcfa663193",
+  "name": "Diminishing Returns",
+  "set": "ema",
+  "cn": "46"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "4911016c-b92a-47cc-9553-b424d7be196a",
+  "oracleId": "0507a9d2-cbad-4a7b-b888-fbd5ac1ed02f",
+  "name": "Karfell Harbinger",
+  "set": "khm",
+  "cn": "65"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "89f51602-0ab8-4acd-9734-16ef05953970",
+  "oracleId": "0c4e0e46-77f1-4ff6-afbc-1a67feceedfb",
+  "name": "Rile",
+  "set": "afc",
+  "cn": "136"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "fb01a161-49a1-407c-8410-6933bc8f7b6a",
+  "oracleId": "1f79de2a-6cef-4285-b008-5b5527c406ab",
+  "name": "Bioessence Hydra",
+  "set": "war",
+  "cn": "186"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "6172da14-9a87-4cf9-aff5-aca3470a67ef",
+  "oracleId": "19d258fb-4cda-4cbb-b07a-8b4670488867",
+  "name": "Thrasta, Tempest's Roar",
+  "set": "mh2",
+  "cn": "178"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "5cf5c549-1e2a-4c47-baf7-e608661b3088",
+  "oracleId": "7ebde396-6672-491a-a6ce-1de49b12379b",
+  "name": "Destined // Lead",
+  "set": "akh",
+  "cn": "217"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "a7939170-f84e-44c6-b8bc-a180cf7f85d9",
+  "oracleId": "4f66489c-5a19-40ad-9126-461fa8231f1b",
+  "name": "Liliana, Untouched by Death",
+  "set": "m19",
+  "cn": "106"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "c63f3eba-bc92-4119-94bd-cf95ac91c9ad",
+  "oracleId": "f796b090-bec1-4486-ae78-56ce72cf66c1",
+  "name": "Mana Abundance",
+  "set": "cmb2",
+  "cn": "58"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "10474e9b-213c-4134-ad49-e3d17d7e0a8f",
+  "oracleId": "9610176a-dcd6-4117-89db-45f56b16cdd6",
+  "name": "Vigilante Justice",
+  "set": "c20",
+  "cn": "164"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "47faee66-b274-466a-890e-bb396dda943d",
+  "oracleId": "94d57b98-0f96-43c6-bf04-441339c89063",
+  "name": "Rune of Speed",
+  "set": "khm",
+  "cn": "148"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "034b8d6d-95ea-434a-967a-e6675a7ce88a",
+  "oracleId": "9e2e3272-d4e1-4329-b1d2-f393b3511b82",
+  "name": "Subira, Tulzidi Caravanner",
+  "set": "m21",
+  "cn": "162"
+ },
+ {
+  "tag": "2015 frame",
+  "id": "6c972b40-4b65-4b58-864d-41c650782cae",
+  "oracleId": "270a21c1-4c44-46ef-8c4f-e08484f360e1",
+  "name": "Enduring Scalelord",
+  "set": "mic",
+  "cn": "149"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "5503c9aa-faac-427b-9e6e-5272d1b407a7",
+  "oracleId": "83f0b573-58a0-457d-80e5-6e0b690e5f4e",
+  "name": "Revoke Demise",
+  "set": "j25",
+  "cn": "10"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "0f4f6de2-1c3d-4f3b-b999-70879f9cbb26",
+  "oracleId": "f088817a-570d-4480-bc59-f2ad6675a71b",
+  "name": "Tromell, Seymour's Butler",
+  "set": "fic",
+  "cn": "73"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "15396cc4-d302-4076-9367-c8312f6a2e61",
+  "oracleId": "e49d745c-5130-4b54-bcbb-643b08528456",
+  "name": "Kytheon, Hero of Akros // Gideon, Battle-Forged",
+  "set": "plst",
+  "cn": "ORI-23"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "88667198-3bec-413c-b41e-de96abc8db7b",
+  "oracleId": "cb8289e9-1e59-41f1-a994-6e34d2da2da2",
+  "name": "Eivor, Wolf-Kissed",
+  "set": "acr",
+  "cn": "54"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "2c093ce0-2561-4847-ab58-f6f1650d743e",
+  "oracleId": "9fc7aba7-eda2-4134-9c10-31ee35201b72",
+  "name": "Ichormoon Gauntlet",
+  "set": "one",
+  "cn": "56"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "d1ab6e14-26e0-4174-b5c6-bc0f5c26b177",
+  "oracleId": "d17d4003-e1c9-42be-ac76-3b5500fad485",
+  "name": "Three Tree Rootweaver",
+  "set": "blb",
+  "cn": "198"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "a564c2e8-f49f-4ed7-850f-7c8bc92e4926",
+  "oracleId": "340bbe8b-e987-4c3e-ab4e-9dee63e57d4f",
+  "name": "Phyrexian Metamorph",
+  "set": "eoc",
+  "cn": "75"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "65015afb-cfdb-4373-a0db-0ca5e95c49a1",
+  "oracleId": "58d5b285-eb0c-4478-b137-26a897075f70",
+  "name": "The Parting of the Ways",
+  "set": "who",
+  "cn": "91"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "2220ed60-3f8f-4dd2-8319-6a06896a5350",
+  "oracleId": "7ba550a5-81fc-42c2-8df8-ad455d938605",
+  "name": "Bonehoard Dracosaur",
+  "set": "lci",
+  "cn": "134"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "2d7d83a8-3bad-40cf-991c-fc7f8e399c42",
+  "oracleId": "e04688e0-672b-407f-a2c9-fd7292926483",
+  "name": "Body Snatcher",
+  "set": "dmr",
+  "cn": "75"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "d4d87223-fc4a-49d8-aae9-67129c27a574",
+  "oracleId": "894176e3-af9c-41ef-9f35-59dfdda3c17f",
+  "name": "Spark Reaper",
+  "set": "plst",
+  "cn": "WAR-106"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "8ba16590-26bb-4bc9-9147-b7f4728da549",
+  "oracleId": "b1914241-6b2b-4b3e-8626-aeb0b8cbc12d",
+  "name": "Ceti Eel",
+  "set": "trc",
+  "cn": "153"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "3b9d771f-24dc-4ed6-8051-62df576a2ba5",
+  "oracleId": "2154cc68-41a4-4e88-9fe0-e0150dc0be45",
+  "name": "Teeming Dragonstorm",
+  "set": "tdm",
+  "cn": "30"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "3e1c9b1a-e306-47bb-9f68-2083660319c0",
+  "oracleId": "508189e1-9cef-4f9c-8ff1-078c99a0f603",
+  "name": "Sunken Citadel",
+  "set": "lci",
+  "cn": "285"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "f4907e7b-d6d5-4e9b-968f-bce34ae4a577",
+  "oracleId": "1b5e6560-ff2e-4475-96cb-63f64c8a86db",
+  "name": "Soul-Guide Lantern",
+  "set": "eoc",
+  "cn": "143"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "95a5d742-187a-4eba-82e4-7a4cc5c4e6f3",
+  "oracleId": "3875aef0-3102-4fbf-be90-e4139f7a2348",
+  "name": "Wayward Swordtooth",
+  "set": "lcc",
+  "cn": "263"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "4c62dcfc-4bc8-4551-b3c7-9eec26be3362",
+  "oracleId": "cf6d10ed-85c3-48f2-8ba0-2960e03b408b",
+  "name": "Spectator Seating",
+  "set": "msc",
+  "cn": "268"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
+  "oracleId": "176f5ba8-6e7b-4234-a298-b6164f51656f",
+  "name": "Inti, Seneschal of the Sun",
+  "set": "lci",
+  "cn": "156"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "cb91c551-8dde-4b07-bd8c-63aee651ac5e",
+  "oracleId": "5219c41d-c25e-41be-ba16-9933b4bc29aa",
+  "name": "Spaghetti Junction",
+  "set": "pf25",
+  "cn": "16"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "f471e9ce-73bb-4090-98f2-f591c7cf4efe",
+  "oracleId": "e50fecff-8872-42f5-8882-41ad13d9d1ae",
+  "name": "Too Evil to Stay Dead",
+  "set": "msh",
+  "cn": "118"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "23fcd6a8-be83-4304-ae32-d3dfc855f596",
+  "oracleId": "3e2ae59a-40a1-46ca-8f24-3231ebd4e4eb",
+  "name": "Flickering Ward",
+  "set": "soc",
+  "cn": "109"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "d2a70a9d-2d9f-4afd-9393-8d6518936ee2",
+  "oracleId": "0e25faa2-efb0-4ca5-b280-18c38faa860c",
+  "name": "Coastal Peak",
+  "set": "msc",
+  "cn": "232"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "ba2c8c25-1fa9-4cc4-a378-5eccc25bacf0",
+  "oracleId": "8b70aad1-bcb1-4359-b27e-ba8b40ef2752",
+  "name": "The Torment of Gollum",
+  "set": "ltr",
+  "cn": "110"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "9f09166a-78de-4136-8a3c-034e1ef73ede",
+  "oracleId": "09763d9a-056f-49db-a72b-1c7325075789",
+  "name": "Mister Gutsy",
+  "set": "pip",
+  "cn": "136"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "80b3e815-0e2e-4325-b1d5-5531b7b92da6",
+  "oracleId": "a090be5a-b0f2-4c17-8f7d-e742f9de8f6b",
+  "name": "Fecund Greenshell",
+  "set": "blb",
+  "cn": "171"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "b50d697c-8358-429b-8f79-7ad9d01a5edd",
+  "oracleId": "dcfa0476-e88f-43b4-8011-d78a3de97f2a",
+  "name": "Spineseeker Centipede",
+  "set": "dsk",
+  "cn": "199"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "7fddd17b-8282-408e-a319-7f0bb437c52e",
+  "oracleId": "d751580b-bb72-4d1d-be27-d0410f883b2a",
+  "name": "Inspired Skypainter // Maestro's Gift",
+  "set": "soc",
+  "cn": "48"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "afb8ebe9-8648-4bd1-b725-e0d9656f53e3",
+  "oracleId": "01ac8323-28c5-4ab6-984c-5067aacb89c5",
+  "name": "You Compleat Me",
+  "set": "mb2",
+  "cn": "556"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "fc3191cb-7213-41d6-98d8-0330dbc86449",
+  "oracleId": "f184755d-a523-47f9-abd6-227e3f7af050",
+  "name": "Sort of _____ and _____",
+  "set": "unk",
+  "cn": "20230258"
+ },
+ {
+  "tag": "2023+ collector line",
+  "id": "d521b80b-4b0b-4d69-bd95-4c83feaf2145",
+  "oracleId": "4bdfc580-de51-445b-b170-8c6832e44704",
+  "name": "Epic Fight",
+  "set": "msh",
+  "cn": "166"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "fbedfc40-7c2f-4a6e-8157-219cafca3548",
+  "oracleId": "048f4bb9-c5da-42d4-9af0-bd8754afce1a",
+  "name": "Venser's Diffusion",
+  "set": "fut",
+  "cn": "47"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "54af13f6-7a7b-431d-9dda-6492d135563f",
+  "oracleId": "676c4cfa-f929-43aa-95cc-df81a596c2a2",
+  "name": "Persecute",
+  "set": "9ed",
+  "cn": "151"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "b662bca8-229e-4d25-b995-462176edbbf9",
+  "oracleId": "018107d1-ebf7-4657-bc91-c8374af55cc5",
+  "name": "Cabal Therapy",
+  "set": "pd3",
+  "cn": "12"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "a8e360ae-4c78-47a9-81d4-1849cfa518b7",
+  "oracleId": "1c2c2329-fdae-4894-a43f-41fd91cfd2a8",
+  "name": "Scab-Clan Giant",
+  "set": "dgm",
+  "cn": "101"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "e0195ee6-c5d9-402e-8339-2caa50c4e46b",
+  "oracleId": "277ff122-2d6e-441e-9ec1-980cdb393982",
+  "name": "Sigiled Behemoth",
+  "set": "arb",
+  "cn": "79"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "523ab784-c77e-4b78-99fc-b5d7ed985d76",
+  "oracleId": "668312dd-7b6e-46bf-9c6a-bfb03dd75b8f",
+  "name": "Icatian Crier",
+  "set": "tsp",
+  "cn": "23"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "b2154a16-1fb8-45bb-9b9b-e995e701c330",
+  "oracleId": "da587161-da7e-48ae-8af6-7f02ee71afd8",
+  "name": "Elvish Warrior",
+  "set": "mor",
+  "cn": "120"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "ad22937d-f56a-4a2b-b98e-0214f19d4350",
+  "oracleId": "4c046368-5899-42ef-9972-3a3a6c8fe3fd",
+  "name": "Blazing Specter",
+  "set": "ddh",
+  "cn": "52"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "28f26fb7-43cc-4a3b-8ba3-b90101c8ee3a",
+  "oracleId": "3635e4e5-e655-45f4-a444-39756f55129a",
+  "name": "Eldrazi Conscription",
+  "set": "roe",
+  "cn": "3"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "919a51f8-e7b5-4544-85a3-2d76f9d2d41d",
+  "oracleId": "67f43ac6-2a58-4b53-b5d7-0330e2a252e2",
+  "name": "Reflecting Pool",
+  "set": "cns",
+  "cn": "210"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "2e220c87-1223-4998-b0e5-23e2d930fa6b",
+  "oracleId": "10849bbb-50ca-4194-a7cb-fa872272b29b",
+  "name": "Goblin Wardriver",
+  "set": "mbs",
+  "cn": "64"
+ },
+ {
+  "tag": "2003 frame",
+  "id": "ab427d46-936d-4e1b-9968-0ee1a261cedc",
+  "oracleId": "9dd7f27a-e862-47d7-9158-034cf4d353b8",
+  "name": "Fireblast",
+  "set": "dd2",
+  "cn": "55"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "bcf16fb0-f60f-4b96-b5a6-2a42ae01e8cb",
+  "oracleId": "cabcc2b7-0cdb-4ec2-b6a3-47644335abff",
+  "name": "Eron the Relentless",
+  "set": "tsb",
+  "cn": "61"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "d518e2fd-7767-43d7-92e3-62a4a465154c",
+  "oracleId": "cf5cf174-d976-4cd8-9721-c30fe784fb70",
+  "name": "Dark Suspicions",
+  "set": "pls",
+  "cn": "40"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "e069d90a-e7d9-4967-a872-0dd8a0a9934a",
+  "oracleId": "cee8ec5f-e36d-4bca-9b19-cb33113835b1",
+  "name": "Flame Wave",
+  "set": "sth",
+  "cn": "81"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "ec2a7910-61b5-42a0-900c-b06e520e20c4",
+  "oracleId": "cf3b79cc-ce97-48e9-a578-625e323d1b62",
+  "name": "Mystic Enforcer",
+  "set": "tsb",
+  "cn": "96"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "ba42881b-9275-4b54-a17f-dec87d21a270",
+  "oracleId": "da286f5d-6fc9-498f-9629-b4dcb02d1a01",
+  "name": "Once More with Feeling",
+  "set": "ugl",
+  "cn": "11"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "ca65ee0f-fdd7-4a5e-a4a3-5dd9c62096ab",
+  "oracleId": "fcb03c54-5b9a-428d-bbf6-ef8977770c8d",
+  "name": "Anoint",
+  "set": "tmp",
+  "cn": "3"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "acfcd559-374e-4e6f-9333-2e5c855abff5",
+  "oracleId": "2677c0d9-1251-478e-b157-072859c593a9",
+  "name": "Gravegouger",
+  "set": "tor",
+  "cn": "62"
+ },
+ {
+  "tag": "1997 frame",
+  "id": "bee3a23a-6ecf-439c-8637-e096fa8c1a80",
+  "oracleId": "d87ab916-5d49-4840-8d5b-805af800a83c",
+  "name": "Duskrider Falcon",
+  "set": "wth",
+  "cn": "12"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "c5266aa1-e2ea-46b9-91ab-b94a7bb7e9f9",
+  "oracleId": "13745b92-1e30-4075-9733-5d00da11408c",
+  "name": "Seasinger",
+  "set": "fem",
+  "cn": "25"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "b622e694-858d-482f-a67d-0e52d268708c",
+  "oracleId": "cf58682f-c305-4803-b54b-37f0841788e9",
+  "name": "White Mana Battery",
+  "set": "4ed",
+  "cn": "357"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "1c3b33bf-3074-406e-86f3-2a9843cf4862",
+  "oracleId": "ce5e52c9-4cb1-42aa-8403-bcd143d68704",
+  "name": "Quarum Trench Gnomes",
+  "set": "leg",
+  "cn": "162"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "503256f8-3aab-49d0-b78b-6502aa29ce52",
+  "oracleId": "fef452ee-9018-4175-bb79-476544e48433",
+  "name": "Rasputin Dreamweaver",
+  "set": "leg",
+  "cn": "253"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "4a92484b-064c-4588-a1ea-6de8fd485ca4",
+  "oracleId": "3d5b71d4-ed5e-4c6d-be70-bebbb1475257",
+  "name": "Clockwork Avian",
+  "set": "4ed",
+  "cn": "306"
+ },
+ {
+  "tag": "1993 frame",
+  "id": "48d2cd18-a24d-40e0-a654-777d9e623ae2",
+  "oracleId": "84f1e596-f56f-48c9-9bff-2c0bb2cea2d3",
+  "name": "Touch of Vitae",
+  "set": "ice",
+  "cn": "271"
+ },
+ {
+  "tag": "borderless",
+  "id": "5c4e88ae-7f5c-4dea-add0-a53a6a9bd8e4",
+  "oracleId": "60f20f32-b6db-4ee7-a0aa-535647e6fcd5",
+  "name": "Marshals' Pathcruiser",
+  "set": "dft",
+  "cn": "330"
+ },
+ {
+  "tag": "borderless",
+  "id": "6ef3f55e-b8e6-4ef1-85e4-2aef5afc15ab",
+  "oracleId": "a62e6cf4-1adb-4c28-b24b-91287bb23e96",
+  "name": "Geralf, the Fleshwright",
+  "set": "otj",
+  "cn": "287"
+ },
+ {
+  "tag": "borderless",
+  "id": "f30c5bb1-58c6-40a4-9e87-3f71b026c523",
+  "oracleId": "0dc158ba-7ec8-4558-91f5-0a87ef8380d4",
+  "name": "High-Society Hunter",
+  "set": "fdn",
+  "cn": "320"
+ },
+ {
+  "tag": "borderless",
+  "id": "97728b94-7807-45d8-9048-996ece5447e1",
+  "oracleId": "25443ea4-3177-4e29-a2b1-f3fee60b3205",
+  "name": "Secret Invasion",
+  "set": "msh",
+  "cn": "301"
+ },
+ {
+  "tag": "borderless",
+  "id": "0a2b418b-4a1a-400b-896f-512130d4c1e7",
+  "oracleId": "6fd5e591-fae8-4128-a4d3-a848c8a8ffda",
+  "name": "Fist of Suns",
+  "set": "lcc",
+  "cn": "113"
+ },
+ {
+  "tag": "borderless",
+  "id": "c452702c-4780-4f1f-aa96-38342943043c",
+  "oracleId": "c803b788-4213-4fab-b841-7e5bbf66088e",
+  "name": "Jhoira, Weatherlight Captain",
+  "set": "sds",
+  "cn": "21"
+ },
+ {
+  "tag": "borderless",
+  "id": "f802db1f-6533-4118-b677-562bfb135904",
+  "oracleId": "16052b52-ade1-406f-a06b-ce7ea607fb63",
+  "name": "Stomping Ground",
+  "set": "eoe",
+  "cn": "283"
+ },
+ {
+  "tag": "borderless",
+  "id": "3ea597a5-0057-4328-9f6e-a446cde91ece",
+  "oracleId": "9a10668a-df42-40c2-88d1-ad3b2aba5b03",
+  "name": "Blitzwing, Cruel Tormentor // Blitzwing, Adaptive Assailant",
+  "set": "bot",
+  "cn": "19"
+ },
+ {
+  "tag": "borderless",
+  "id": "26a7c62c-12ed-493c-ba95-0f55fec83686",
+  "oracleId": "92eed395-62ca-4293-882b-8565c40daab5",
+  "name": "Sylvan Library",
+  "set": "spg",
+  "cn": "155"
+ },
+ {
+  "tag": "borderless",
+  "id": "cd9db319-e658-4c3e-ab48-6facca62e78b",
+  "oracleId": "50a228a2-c8b6-4416-b0ab-417926a9b9b6",
+  "name": "Warp World",
+  "set": "sld",
+  "cn": "7172"
+ },
+ {
+  "tag": "showcase",
+  "id": "ef89827b-39b0-4dbb-9516-ee2e47012938",
+  "oracleId": "b5c46daa-a2cf-453d-b47c-94e86ac58780",
+  "name": "Katerina of Myra's Marvels",
+  "set": "unf",
+  "cn": "245"
+ },
+ {
+  "tag": "showcase",
+  "id": "28216a47-709f-41fc-834c-7e4c99c806f7",
+  "oracleId": "65d4ebdb-8757-4e5e-9411-d78597e20d57",
+  "name": "Pia Nalaar, Consul of Revival",
+  "set": "mat",
+  "cn": "92"
+ },
+ {
+  "tag": "showcase",
+  "id": "edf5e45d-0f1a-4c85-a944-770fc525dc01",
+  "oracleId": "cc5370e0-a0e6-4958-a6f2-093a3868b575",
+  "name": "Curious Cadaver",
+  "set": "mkm",
+  "cn": "358"
+ },
+ {
+  "tag": "showcase",
+  "id": "aa9c6f43-ea54-4ab3-afd5-683e4bd0d3e0",
+  "oracleId": "fb1c507d-ef94-438e-bee5-29eb48dc8e70",
+  "name": "Zalto, Fire Giant Duke",
+  "set": "afr",
+  "cn": "323"
+ },
+ {
+  "tag": "showcase",
+  "id": "707fd76b-08c3-4c3c-b4e3-43282ce3d5ba",
+  "oracleId": "7f2579ef-0422-4cb1-a0f8-6ad0d942515b",
+  "name": "Banquet Guests",
+  "set": "ltc",
+  "cn": "450"
+ },
+ {
+  "tag": "showcase",
+  "id": "b1e666d9-d2ba-49a6-a2c7-cd2639bf4663",
+  "oracleId": "6d03971a-8365-449a-8fbe-07b5b9bb42dc",
+  "name": "Prosperous Thief",
+  "set": "neo",
+  "cn": "336"
+ },
+ {
+  "tag": "showcase",
+  "id": "a48c2751-fd12-42f2-b8c1-eaf78c5e29eb",
+  "oracleId": "98636623-bbc6-4935-a2bb-2234691eb6d8",
+  "name": "Thousand-Faced Shadow",
+  "set": "neo",
+  "cn": "337"
+ },
+ {
+  "tag": "showcase",
+  "id": "7c81ea48-163f-48e5-830f-085e01a1dfdc",
+  "oracleId": "96c96842-42c2-4aa3-95e2-6186d4ab5693",
+  "name": "Old Man Willow",
+  "set": "ltr",
+  "cn": "668"
+ },
+ {
+  "tag": "extended art",
+  "id": "59732d7d-2afc-4460-a9e3-e94080c7d42f",
+  "oracleId": "83cb9ab7-6a8f-40b5-b076-6fa669ff15f2",
+  "name": "Farid, Enterprising Salvager",
+  "set": "brc",
+  "cn": "60"
+ },
+ {
+  "tag": "extended art",
+  "id": "4c376103-a651-4c91-ab3b-0da7bb84485c",
+  "oracleId": "46c3a69a-4984-40b0-905f-4b0762c7ad72",
+  "name": "Titania, Nature's Force",
+  "set": "brc",
+  "cn": "45"
+ },
+ {
+  "tag": "extended art",
+  "id": "c0a9853c-8335-45e1-87a3-03cc2d35988c",
+  "oracleId": "e2f98813-4f39-4135-b05b-407e9eb797f6",
+  "name": "Jaspera Sentinel",
+  "set": "sld",
+  "cn": "770"
+ },
+ {
+  "tag": "extended art",
+  "id": "a61a6ff1-146c-4e2c-83d4-6d9fd3830a18",
+  "oracleId": "84c24e62-26bd-4ca4-b6b9-d31e2065f13b",
+  "name": "Carmen, Cruel Skymarcher",
+  "set": "lcc",
+  "cn": "26"
+ },
+ {
+  "tag": "extended art",
+  "id": "ce91ba62-09ed-483c-a62f-689d59352e2a",
+  "oracleId": "dcb7e046-f01b-497c-88e5-57794eb30ce5",
+  "name": "Canopy Vista",
+  "set": "trc",
+  "cn": "368"
+ },
+ {
+  "tag": "extended art",
+  "id": "bd9438c0-080b-4541-bfb7-6214be694584",
+  "oracleId": "bb504fb1-1d19-4d0b-958f-e8f2433e0575",
+  "name": "Frondland Felidar",
+  "set": "iko",
+  "cn": "334"
+ },
+ {
+  "tag": "extended art",
+  "id": "109b3d46-8f46-4ddf-b4bb-53b0dfd1ab37",
+  "oracleId": "a1ea2cba-f184-4a27-9971-3a56b0a0e390",
+  "name": "Mascot Exhibition",
+  "set": "stx",
+  "cn": "285"
+ },
+ {
+  "tag": "extended art",
+  "id": "081cb05a-e6d6-46fe-8809-b537c0a49fa7",
+  "oracleId": "f5619a13-b229-4202-a217-bf6509706e77",
+  "name": "Queen Mother Ramonda",
+  "set": "msc",
+  "cn": "320"
+ },
+ {
+  "tag": "double-faced",
+  "id": "c7ceaf83-09c0-4492-a75d-4c47bd421858",
+  "oracleId": "cede233b-4e27-4738-8099-c8e46862ba96",
+  "name": "Howlpack Piper // Wildsong Howler",
+  "set": "vow",
+  "cn": "205"
+ },
+ {
+  "tag": "double-faced",
+  "id": "99255a66-b868-45fc-a2a9-0c89bd851b69",
+  "oracleId": "a75b02ba-b0c8-47e3-a05c-e9ba221a7578",
+  "name": "Tarrian's Journal // The Tomb of Aclazotz",
+  "set": "lci",
+  "cn": "126"
+ },
+ {
+  "tag": "double-faced",
+  "id": "94c5f7fe-9ca6-4040-bf7c-062ab22e6a02",
+  "oracleId": "a46454ad-d912-42f7-b228-492796161d82",
+  "name": "Sage of Ancient Lore // Werewolf of Ancient Hunger",
+  "set": "soi",
+  "cn": "225"
+ },
+ {
+  "tag": "double-faced",
+  "id": "3cdf691e-96a5-45c7-9b94-6f04af81c8e4",
+  "oracleId": "740aa9d9-91a9-431e-8bf9-1344e5273e27",
+  "name": "Twists and Turns // Mycoid Maze",
+  "set": "lci",
+  "cn": "217"
+ },
+ {
+  "tag": "double-faced",
+  "id": "3140320d-b932-441f-bff3-9bdf4419b88a",
+  "oracleId": "462fa2a4-651b-4fc1-b73b-1bd4508c8f75",
+  "name": "Invasion of Kamigawa // Rooftop Saboteurs",
+  "set": "mom",
+  "cn": "62"
+ },
+ {
+  "tag": "double-faced",
+  "id": "7b63f2ae-5bfd-452f-b1f5-8459bcecd3bb",
+  "oracleId": "4f5da665-e880-4325-a9e2-6fc4ca1d807a",
+  "name": "Baneblade Scoundrel // Baneclaw Marauder",
+  "set": "mid",
+  "cn": "85"
+ },
+ {
+  "tag": "double-faced",
+  "id": "ee648500-a213-4aa4-a97c-b7223c11bebd",
+  "oracleId": "280d5601-802c-4607-9655-75cc83248210",
+  "name": "Tangleclaw Werewolf // Fibrous Entangler",
+  "set": "emn",
+  "cn": "174"
+ },
+ {
+  "tag": "double-faced",
+  "id": "e61b3afa-66e0-4f7b-84bc-7ae2cc6d28d4",
+  "oracleId": "aa2c0d23-8df8-408b-a8c0-c4cd005f078d",
+  "name": "Catapult Fodder // Catapult Captain",
+  "set": "vow",
+  "cn": "99"
+ }
+]

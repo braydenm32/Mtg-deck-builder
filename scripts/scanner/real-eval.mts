@@ -104,8 +104,8 @@ for (const e of expected) {
     const quickMs = Date.now() - t;
     if (quick?.result) {
       res = quick.result;
-      where = ` | on the phone (${reads} reads, ${quickMs} ms)`;
-      s.onPhone++;
+      where = ` | ${res.status === "matched" ? "on the phone" : "asked on the phone"} (${reads} reads, ${quickMs} ms)`;
+      if (res.status === "matched") s.onPhone++;
     } else {
       // Sent as the page sends it: a JPEG of the flattened card.
       const jpeg = await sharp(Buffer.from(card.data.buffer, card.data.byteOffset, card.data.length), { raw: { width: card.width, height: card.height, channels: 4 } }).jpeg({ quality: 92 }).toBuffer();
@@ -141,6 +141,7 @@ for (const e of expected) {
       ` | lang ${lang}${finish === "foil" ? " foil" : ""} | det ${detection.usedGuide ? "GUIDE" : detection.confidence.toFixed(2)}` +
       (res.art ? ` | art ${res.art.sure ? "SURE" : "unsure"} ${res.art.similarity.toFixed(2)} +${res.art.margin.toFixed(2)} ${JSON.stringify(res.art.name.slice(0, 24))}` : "") +
       ` | ${Date.now() - t} ms` +
+      (res.ask ? ` | asks: ${res.ask}` : "") +
       where +
       ` | name(${res.read.nameConfidence.toFixed(0)}, ${(res.read.nameMatches[0]?.score ?? 0).toFixed(2)}) ${JSON.stringify(res.read.nameText.slice(0, 40))} | col ${JSON.stringify(res.read.collectorText.replace(/\n/g, " / ").slice(0, 60))}` +
       (res.read.copyrightText !== undefined ? ` | (c) ${JSON.stringify(res.read.copyrightText.replace(/\n/g, " / "))}` : ""),
