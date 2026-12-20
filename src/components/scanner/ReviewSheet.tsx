@@ -23,6 +23,7 @@ export function ReviewSheet({
   onAdd,
   onSkip,
   queued,
+  verb = "Add",
 }: {
   item: ReviewItem;
   settings: ScanSettings;
@@ -30,6 +31,8 @@ export function ReviewSheet({
   onSkip: () => void;
   /** How many more scans are waiting behind this one. */
   queued: number;
+  /** The main button's word: "Add", or what a scan of a card you own does ("Move"). */
+  verb?: string;
 }) {
   const { scan } = item;
   const initialName = scan.best?.printing.name ?? scan.name?.name ?? "";
@@ -323,7 +326,7 @@ export function ReviewSheet({
           {item.replaces ? "Cancel" : "Skip"}
         </Button>
         <Button ref={addRef} className="min-h-12 text-base" onClick={add} disabled={!printing || !lang || busy || editingName} data-autofocus={editingName ? undefined : true}>
-          {busy ? "Saving…" : item.replaces ? "Save" : printing ? `Add ${printingLabel(printing)}` : "Add"}
+          {busy ? "Saving…" : item.replaces ? "Save" : printing ? `${verb} ${printingLabel(printing)}` : verb}
         </Button>
       </div>
       {!item.replaces && <p className="-mt-2 text-center text-xs text-muted">Skip leaves it out. Close keeps it here to check later.</p>}

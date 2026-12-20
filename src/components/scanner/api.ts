@@ -1,3 +1,4 @@
+import type { LookupAnswer } from "@/lib/collection/scan-owned";
 import type { Finish, Printing, ScanResult } from "./types";
 
 export class ApiError extends Error {}
@@ -151,4 +152,15 @@ export async function sendInto(body: { kind: "deck"; deckId: number; oracleId: s
 export async function undoInto(body: { kind: "deck"; deckId: number; cardId: number } | { kind: "wants"; oracleId: string; previous: number }) {
   const res = await fetch("/api/scan/into", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok) throw new ApiError(await errorText(res));
+}
+
+/**
+ * Where your copies of a scanned card are and which decks hold one (Scan, "Cards I own"). A network
+ * failure throws a TypeError, not an ApiError.
+ */
+export async function lookUpOwned(oracleId: string, printingId: string): Promise<LookupAnswer> {
+  const res = await fetch(`/api/scan/owned?oracleId=${encodeURIComponent(oracleId)}&printingId=${encodeURIComponent(printingId)}`);
+  if (res.status >= 500) throw new TypeError(`Server error ${res.status}`);
+  if (!res.ok) throw new ApiError(await errorText(res));
+  return res.json();
 }

@@ -1,6 +1,8 @@
 import type { CandidateScore, ScanResult } from "@/scanner/identify";
 import type { FinishSetting, FoilVerdict } from "@/scanner/finish";
 import type { Printing } from "@/scanner/lookup";
+import type { CardCue } from "@/lib/collection/scan-cues";
+import type { LookupAnswer } from "@/lib/collection/scan-owned";
 
 export type { CandidateScore, FinishSetting, FoilVerdict, Printing, ScanResult };
 
@@ -22,6 +24,10 @@ export interface ScanSettings {
   sound: boolean;
   /** Where cards go: "collection", "wants" (the want list, not the collection) or "deck:<id>" (the collection and that deck). */
   into?: string;
+  /** "add" (the default): each card is a new copy. "owned": cards you already have, for `owned`'s job. */
+  mode?: "add" | "owned";
+  /** With cards you own: "look" (look each one up), "move" (to `location`) or "deck:<id>" (pull it into that deck). */
+  owned?: string;
 }
 
 /** A deck the scanner can add cards to. */
@@ -36,6 +42,26 @@ export function scanTarget(into: string | undefined, decks: readonly ScanDeck[])
   const deck = m ? decks.find((d) => d.id === Number(m[1])) : undefined;
   return deck ? { kind: "deck", deckId: deck.id, name: deck.name } : { kind: "collection" };
 }
+
+/** What a scan of a card you already own does. */
+export type OwnedJob = { kind: "look" } | { kind: "move"; location: string } | { kind: "pull"; deckId: number; name: string };
+
+/** The job while scanning cards you own; null while adding. A deck that's gone falls back to looking up. */
+export function ownedJob(s: Pick<ScanSettings, "mode" | "owned" | "location">, decks: readonly ScanDeck[]): OwnedJob | null {
+  if (s.mode !== "owned") return null;
+  if (s.owned === "move") return { kind: "move", location: s.location.trim() };
+  const m = /^deck:(\d+)$/.exec(s.owned ?? "");
+  const deck = m ? decks.find((d) => d.id === Number(m[1])) : undefined;
+  return deck ? { kind: "pull", deckId: deck.id, name: deck.name } : { kind: "look" };
+}
+
+/** What a scan of a card you own did (or found), for its line in the list and its Undo. */
+export type OwnedOutcome =
+  /** `answer` null: there was no connection to look it up. */
+  | { kind: "look"; answer: LookupAnswer | null }
+  /** `already`: every copy was there. `destId`/`from` are unknown while the move waits on this device. */
+  | { kind: "move"; to: string; from: string | null; destId: number | null; exact: boolean; inDeck: boolean; already: boolean }
+  | { kind: "pull"; deckId: number; deck: string; cardId: number | null; held: boolean; from: string | null; idea: boolean };
 
 export const DEFAULT_SETTINGS: ScanSettings = { finish: "nonfoil", condition: "NM", location: "", autoAdd: true, tower: false, torch: false, sound: true };
 
@@ -59,6 +85,10 @@ export interface SessionEntry {
   into?: { kind: "deck"; deckId: number; deck: string; cardId: number | null } | { kind: "wants"; previous: number };
   /** Saved on this device while offline: the waiting writes (the add first, then the deck or want-list step). */
   waitKeys?: string[];
+  /** Scanned as a card you already own: what that did. No copy was added. */
+  owned?: OwnedOutcome;
+  /** Decks missing it and the want list, when it was scanned (see lib/collection/scan-cues.ts). */
+  cue?: CardCue;
 }
 
 /** A scan waiting for the user: not sure which card or printing, or not found. */
@@ -75,6 +105,10 @@ export interface ReviewItem {
   askFinish?: boolean;
   /** Tower mode: this card's place in the pile, counting from the first card dropped (1). */
   pile?: number;
+  /** When it was scanned (ms), so cards kept on the device come back in order. */
+  at?: number;
+  /** Kept on the device from an earlier visit. */
+  earlier?: boolean;
 }
 
 /** What one copy is worth in its finish (US dollars), falling back to the non-foil price. */
