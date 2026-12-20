@@ -76,3 +76,26 @@ describe("collection", () => {
     expect((await db.select().from(collectionItems)).find((r) => r.id === itemId)).toBeUndefined();
   });
 });
+
+describe("limits a stack keeps", () => {
+  it("keeps a place name to the same length when adding as when moving, so you can always move into a place you made", async () => {
+    const { updateItemSchema } = await import("@/lib/collection/schemas");
+    const { PLACE_MAX_LENGTH } = await import("@/lib/collection/limits");
+    const long = "Shoebox under the bed, behind the board games, ".repeat(5);
+    expect(long.length).toBeGreaterThan(200);
+    const { itemId } = await addPrinting(db, { scryfallId: SOL_RING_C21, location: long.slice(0, 180) }, { source: "manual" });
+    const [row] = (await db.select().from(collectionItems)).filter((r) => r.id === itemId);
+    expect(row.location.length).toBe(PLACE_MAX_LENGTH);
+    expect(updateItemSchema.safeParse({ location: row.location }).success).toBe(true);
+    expect(updateItemSchema.safeParse({ location: `${row.location}x` }).success).toBe(false);
+  });
+
+  it("keeps tags trimmed, unique and within their limits", async () => {
+    const { cleanTags } = await import("@/lib/collection/service");
+    const { updateItemSchema } = await import("@/lib/collection/schemas");
+    expect(cleanTags([" trade ", "trade", "", "cube"])).toEqual(["trade", "cube"]);
+    expect(cleanTags([])).toBeNull();
+    expect(updateItemSchema.safeParse({ tags: ["x".repeat(40)] }).success).toBe(true);
+    expect(updateItemSchema.safeParse({ tags: ["x".repeat(41)] }).success).toBe(false);
+  });
+});

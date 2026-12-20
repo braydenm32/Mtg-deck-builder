@@ -29,6 +29,8 @@ export type ExportStack = {
   proxy: boolean;
   purchasePrice: number | null;
   printingConfidence: string;
+  /** Your own labels ("trade" puts the stack on the for-trade list). */
+  tags: string[];
   addedAt: string;
   /** Market price of one copy in its finish (US$), null when Scryfall has none. */
   priceUsd: number | null;
@@ -39,7 +41,7 @@ export async function exportStacks(db: Db): Promise<ExportStack[]> {
   const res = await db.all<Record<string, unknown>>(sql`
     SELECT ci.quantity, p.name, p.set_code, p.set_name, p.collector_number, p.rarity, p.id AS scryfall_id, p.tcgplayer_id,
       ci.lang, ci.finish, ci.condition, ci.location, ci.altered, ci.signed, ci.misprint, ci.proxy, ci.purchase_price,
-      ci.printing_confidence, ci.added_at,
+      ci.printing_confidence, ci.tags, ci.added_at,
       CASE WHEN ci.finish = 'foil' THEN COALESCE(p.price_usd_foil, p.price_usd)
         WHEN ci.finish = 'etched' THEN COALESCE(p.price_usd_etched, p.price_usd_foil, p.price_usd)
         ELSE COALESCE(p.price_usd, p.price_usd_foil) END AS price_usd
@@ -64,9 +66,20 @@ export async function exportStacks(db: Db): Promise<ExportStack[]> {
     proxy: Boolean(Number(r.proxy)),
     purchasePrice: r.purchase_price == null ? null : Number(r.purchase_price),
     printingConfidence: String(r.printing_confidence),
+    tags: parseTags(r.tags),
     addedAt: String(r.added_at),
     priceUsd: r.price_usd == null ? null : Number(r.price_usd),
   }));
+}
+
+function parseTags(raw: unknown): string[] {
+  if (typeof raw !== "string" || !raw) return [];
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return Array.isArray(v) ? v.filter((t): t is string => typeof t === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 const LANG_NAMES: Record<string, string> = {
@@ -160,6 +173,8 @@ export function collectionCsvRows(stacks: ExportStack[], format: CollectionExpor
     "Scryfall ID": s.scryfallId,
     "TCGplayer ID": s.tcgplayerId ?? "",
     "Printing Confidence": s.printingConfidence,
+    // Tags can't hold a comma (the tag box splits on them), so a comma-separated list reads back exactly.
+    Tags: s.tags.join(", "),
     "Date Added": s.addedAt,
   }));
 }
@@ -192,6 +207,7 @@ const BLANK: ExportStack = {
   proxy: false,
   purchasePrice: null,
   printingConfidence: "exact",
+  tags: [],
   addedAt: "",
   priceUsd: null,
 };

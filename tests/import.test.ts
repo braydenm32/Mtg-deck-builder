@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { collectionItems, deckCards } from "@/db/schema";
-import { getBatch, importCollection } from "@/lib/collection/import";
+import { getBatch, importCollection, looksPartial, previewImport } from "@/lib/collection/import";
 import { addPrinting, moveItem } from "@/lib/collection/service";
 import { storeScryfallCards } from "@/lib/cards/store";
 import { FIXTURE_JA, seededDb } from "./helpers";
@@ -177,5 +177,59 @@ describe("match review cases", () => {
     const after = await rows();
     expect(after.map((r) => [r.location, r.quantity])).toEqual([["Binder 1", 1], ["Box A", 1]]);
     expect(after.find((r) => r.location === "Box A")!.id).toBe(boxed.id);
+  });
+});
+
+describe("the recommended import choice", () => {
+  const d = (copiesBefore: number, copiesAfter: number, copiesRemoved: number) => ({ copiesBefore, copiesAfter, copiesRemoved });
+
+  it("calls a file partial when updating would take out a large share of the app's cards", () => {
+    // A 10-row file against 8,000 copies from the same app.
+    expect(looksPartial(d(8000, 10, 7999))).toBe(true);
+    // One binder's worth out of a big collection.
+    expect(looksPartial(d(6000, 1500, 4600))).toBe(true);
+    // A tiny collection and a much smaller file.
+    expect(looksPartial(d(8, 2, 6))).toBe(true);
+  });
+
+  it("keeps a full re-export that drops a few sold cards an update", () => {
+    expect(looksPartial(d(6000, 5970, 30))).toBe(false);
+    expect(looksPartial(d(6000, 4600, 1400))).toBe(false); // under a quarter
+    expect(looksPartial(d(8, 5, 3))).toBe(false); // a few out of a small collection
+    expect(looksPartial(d(40, 40, 0))).toBe(false);
+  });
+
+  it("previews a small file from a big earlier import as Add on top, with the update's removals counted", async () => {
+    const rows = ["Name,Edition,Collector Number,Count,Foil", "Sol Ring,c21,263,20,", "Lightning Bolt,m10,146,10,foil", "Viscera Seer,soc,229,10,"];
+    await importCollection(db, { text: rows.join("\n"), online: false });
+    const small = await previewImport(db, { text: [rows[0], rows[2]].join("\n") });
+    expect(small).toMatchObject({ partial: true, suggestedMode: "add" });
+    expect(small.diff).toMatchObject({ copiesBefore: 40, copiesAfter: 10, copiesRemoved: 30 });
+
+    // The same file again, less two sold Sol Rings: still an update.
+    const full = await previewImport(db, { text: [rows[0], "Sol Ring,c21,263,18,", rows[2], rows[3]].join("\n") });
+    expect(full).toMatchObject({ partial: false, suggestedMode: "update" });
+    expect(full.diff).toMatchObject({ copiesRemoved: 2 });
+  });
+});
+
+describe("reading imports without their undo copy", () => {
+  it("lists and opens imports without loading the snapshot, which only Undo reads", async () => {
+    const { canUndo, recentBatches, undoImport } = await import("@/lib/collection/import");
+    const v1 = "Name,Edition,Collector Number,Count\nSol Ring,c21,263,2\n";
+    await importCollection(db, { text: v1, online: false });
+    const s = await importCollection(db, { text: "Name,Edition,Collector Number,Count\nSol Ring,c21,263,3\n", mode: "update", online: false });
+
+    const [latest] = await recentBatches(db, 1);
+    expect(latest).toMatchObject({ id: s.batchId, hasSnapshot: true });
+    expect(latest).not.toHaveProperty("snapshot");
+    expect(latest).not.toHaveProperty("result");
+    const b = (await getBatch(db, s.batchId))!;
+    expect(b.batch).not.toHaveProperty("snapshot");
+    expect(b.result?.diff).toMatchObject({ changed: 1 });
+
+    expect(await canUndo(db, s.batchId)).toBe(true);
+    expect(await undoImport(db, s.batchId)).toBe(true);
+    expect((await db.select().from(collectionItems))[0].quantity).toBe(2);
   });
 });

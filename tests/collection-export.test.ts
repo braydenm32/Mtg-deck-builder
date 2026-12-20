@@ -13,7 +13,7 @@ let db: Db;
 let cleanup: () => void;
 beforeAll(async () => {
   ({ db, cleanup } = await seededDb());
-  await addPrinting(db, { scryfallId: SOL_RING_C21, quantity: 2, condition: "NM", location: "Box A", purchasePrice: 1.5 }, { source: "scanner" });
+  await addPrinting(db, { scryfallId: SOL_RING_C21, quantity: 2, condition: "NM", location: "Box A", purchasePrice: 1.5, tags: ["trade", "cube"] }, { source: "scanner" });
   await addPrinting(db, { scryfallId: SOL_RING_C21, finish: "nonfoil", lang: "ja", proxy: true }, { source: "manual" });
   await addCards(db, [{ identity: { name: "Lightning Bolt" }, quantity: 3, finish: "foil", condition: "LP", location: "Binder 1" }], { source: "manual" }, { online: false });
 });
@@ -23,7 +23,7 @@ const SOL_RING_C21 = "4cbc6901-6a4a-4d0a-83ea-7eefa3b35021";
 
 const stacks = async (d: Db) =>
   (await d.select().from(collectionItems))
-    .map((r) => [r.printingId, r.quantity, r.finish, r.condition, r.lang, r.location, r.proxy, r.printingConfidence, r.purchasePrice].join("|"))
+    .map((r) => [r.printingId, r.quantity, r.finish, r.condition, r.lang, r.location, r.proxy, r.printingConfidence, r.purchasePrice, (r.tags ?? []).join(";")].join("|"))
     .sort();
 
 describe("collection export", () => {
@@ -41,6 +41,16 @@ describe("collection export", () => {
     } finally {
       fresh.cleanup();
     }
+  });
+
+  it("keeps tags (the for-trade tag too) through our own CSV, and reads them only from our own layout", async () => {
+    const csv = await exportCollectionCsv(db, "tutor");
+    expect(csv.split("\n")[0]).toContain("Tags");
+    const tagged = parseCollectionCsv(csv).rows.find((r) => r.entry.tags);
+    expect(tagged?.entry).toMatchObject({ quantity: 2, location: "Box A", tags: ["trade", "cube"] });
+    // Moxfield's own "Tags" column is where we write the place, and it stays that way.
+    const mox = parseCollectionCsv(await exportCollectionCsv(db, "moxfield"));
+    expect(mox.rows.every((r) => r.entry.tags === undefined)).toBe(true);
   });
 
   it("writes Moxfield and ManaBox layouts that this app's importer recognises", async () => {
