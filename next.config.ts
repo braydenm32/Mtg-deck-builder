@@ -57,9 +57,23 @@ const nextConfig: NextConfig = {
     ],
   },
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
-  // The service worker must never be served stale from a cache, or fixes to it would be slow to arrive.
+  poweredByHeader: false,
   async headers() {
     return [
+      // Every response: files are only what they say they are, other sites can't show the app in a
+      // frame, and links to other sites (Scryfall, EDHREC, stores) don't tell them the app's address.
+      // No script or style Content-Security-Policy: Next.js's inline scripts make one easy to get
+      // wrong, and a wrong one breaks the app; frame-ancestors is the only part set.
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
+      // The service worker must never be served stale from a cache, or fixes to it would be slow to arrive.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Service-Worker-Allowed", value: "/" }] },
       // What the phone needs to recognise cards itself (scripts/scan-assets.mjs): the list of files is
       // always asked for afresh; the files sit in a folder named after their contents and never change.

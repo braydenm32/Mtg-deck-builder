@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { sql } from "drizzle-orm";
-import type { Db } from "@/db/client";
+import { databaseUrl, openDb, type Db } from "@/db/client";
+import { envDatabaseToken } from "@/db/env";
 import { cards, printings } from "@/db/schema";
 import { checkPassword, lockRequired, newSession, safeEqual, safeNext, validSession } from "@/lib/auth";
 import { catalogCounts } from "@/lib/cards/name-cache";
@@ -109,5 +110,27 @@ describe("the password lock", () => {
     expect(safeNext(undefined)).toBe("/");
     expect(safeEqual("abc", "abc")).toBe(true);
     expect(safeEqual("abc", "abcd")).toBe(false);
+  });
+});
+
+describe("preview deployments", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("never use the live database, only one of their own", async () => {
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("TURSO_DATABASE_URL", "libsql://live.example");
+    vi.stubEnv("DATABASE_URL", "libsql://live2.example");
+    vi.stubEnv("TURSO_AUTH_TOKEN", "live-token");
+    vi.stubEnv("PREVIEW_DATABASE_URL", "");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(databaseUrl()).toBe("libsql://live2.example");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(() => databaseUrl()).toThrow(/preview/i);
+    await expect(openDb()).rejects.toThrow(/preview/i);
+    expect(envDatabaseToken()).toBeUndefined();
+    vi.stubEnv("PREVIEW_DATABASE_URL", "libsql://preview.example");
+    vi.stubEnv("PREVIEW_DATABASE_AUTH_TOKEN", "preview-token");
+    expect(databaseUrl()).toBe("libsql://preview.example");
+    expect(envDatabaseToken()).toBe("preview-token");
   });
 });
