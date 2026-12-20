@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { edhrecCache } from "@/db/schema";
 import { findCombos, KNOWN_TWO_CARD_COMBOS, nearCombos, type Combo } from "@/lib/deck/combos";
@@ -123,19 +123,40 @@ export function prefetchDeckCombos(
   db: Db,
   deckId: number,
   entries: () => Promise<readonly DeckEntry[] | undefined>,
-  opts: Pick<FindOptions, "fetchImpl" | "retryDelayMs" | "background"> = {},
+  opts: Pick<FindOptions, "fetchImpl" | "retryDelayMs" | "background"> & {
+    /** Called with Spellbook's answer for the list (not with the built-in fallback), still in the background. */
+    onAnswer?: (found: DeckCombos, list: readonly DeckEntry[]) => Promise<void>;
+  } = {},
 ): boolean {
   if (!spellbookEnabled()) return false;
   let go!: () => void;
   const ready = new Promise<void>((r) => (go = r));
+  const { onAnswer, ...rest } = opts;
   const work = ready.then(async () => {
     const list = await entries();
     // Already in the background: wait for Spellbook here rather than hand the request on again.
-    if (list?.length) await deckCombos(db, list, { ...opts, deckId, background: () => false });
+    if (!list?.length) return;
+    const found = await deckCombos(db, list, { ...rest, deckId, background: () => false });
+    if (onAnswer && found.source === "spellbook") await onAnswer(found, list);
   });
   if (!(opts.background ?? inBackground)(work)) return false;
   go();
   return true;
+}
+
+/**
+ * Spellbook's combos for a deck's last list (complete or one card away), from the cache only: one
+ * read, never a request. Empty when Spellbook has never answered for the deck. Names as Spellbook
+ * spells them. The builder uses these to keep a rebuild free of two-card combos.
+ */
+export async function cachedDeckCombos(db: Db, deckId: number): Promise<Combo[]> {
+  const [row] = await db
+    .select({ json: edhrecCache.json, status: edhrecCache.status })
+    .from(edhrecCache)
+    .where(sql`${edhrecCache.key} = (SELECT json FROM edhrec_cache WHERE key = ${latestKey(deckId)})`);
+  if (row?.status !== 200) return [];
+  const old = JSON.parse(row.json) as SpellbookCombos;
+  return [...old.included, ...old.almostIncluded];
 }
 
 /** The deck's last answer (by the key it points at), with both lists merged for any list of cards. */

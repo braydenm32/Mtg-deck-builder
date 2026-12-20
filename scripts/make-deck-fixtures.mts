@@ -62,6 +62,10 @@ export const DECK_FIXTURE_NAMES = [
   "Griselbrand", "Sylvan Primordial", "Entomb", "Mox Opal", "Mox Diamond", "Chrome Mox", "Mox Amber", "Gemstone Caverns",
   // Found by scripts/check-precons.mts
   "Stormtide Leviathan", "From the Ashes", "Scourglass", "Magus of the Moon",
+  // The builder's mana base, theme fit and off-colour checks
+  "Misty Rainforest", "Sliver Hive", "Ancient Ziggurat", "Rupture Spire", "Scoured Barrens", "Godless Shrine", "Caves of Koilos",
+  "Painted Bluffs", "Archaeological Dig", "Emerald Medallion", "Oketra's Monument", "Naturalize", "Mana Sculpt", "Soul Warden",
+  "Vampire Nighthawk", "Eldrazi Confluence", "Elvish Mystic", "Quicksilver Elemental", "Vivi Ornitier",
 ];
 
 const unique = [...new Set(DECK_FIXTURE_NAMES)];
