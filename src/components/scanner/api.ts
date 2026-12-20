@@ -66,11 +66,15 @@ export function addBody(o: AddOptions) {
   };
 }
 
-/** Adds one copy; returns the stack id and its new total. A network failure throws a TypeError, not an ApiError. */
-export async function addToCollection(o: AddOptions): Promise<{ itemId: number; quantity: number }> {
+/**
+ * Adds one copy; returns the stack id and its new total. A network failure throws a TypeError, not an
+ * ApiError. `key`: the add's Idempotency-Key, which the copy kept on the device reuses if this fails,
+ * so an add the server did but couldn't answer isn't added twice.
+ */
+export async function addToCollection(o: AddOptions, key?: string): Promise<{ itemId: number; quantity: number }> {
   const res = await fetch("/api/collection/items", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) },
     body: JSON.stringify(addBody(o)),
   });
   if (res.status >= 500) throw new TypeError(`Server error ${res.status}`);
@@ -137,8 +141,8 @@ export async function searchNames(q: string): Promise<{ name: string; imageSmall
 }
 
 /** Send a scanned card to a deck (it's in the collection already) or the want list (instead of the collection). */
-export async function sendInto(body: { kind: "deck"; deckId: number; oracleId: string } | { kind: "wants"; oracleId: string }) {
-  const res = await fetch("/api/scan/into", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export async function sendInto(body: { kind: "deck"; deckId: number; oracleId: string } | { kind: "wants"; oracleId: string }, key?: string) {
+  const res = await fetch("/api/scan/into", { method: "POST", headers: { "Content-Type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) }, body: JSON.stringify(body) });
   if (res.status >= 500) throw new TypeError(`Server error ${res.status}`);
   if (!res.ok) throw new ApiError(await errorText(res));
   return (await res.json()) as { cardId?: number | null; deck?: string; previous?: number; quantity?: number };

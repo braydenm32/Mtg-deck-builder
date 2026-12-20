@@ -16,7 +16,7 @@ import { hammingHex } from "@/scanner/hash";
 import { TowerTracker } from "@/scanner/tower";
 import { formatMoney } from "@/lib/money";
 import type { PriceView } from "@/lib/money";
-import { cancelCollectionWrite, queueCollectionWrites, sentAnswer, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
+import { cancelCollectionWrite, newWriteKey, queueCollectionWrites, sentAnswer, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
 import { dropWaitingScan, keepWaitingScan, waitingScans } from "@/lib/offline/scan-store";
 import { addBody, addToCollection, ApiError, printingDetails, scanImage, sendInto, undoAdd, undoInto, warmScanner } from "./api";
 import { cue, unlockSound } from "./feedback";
@@ -350,20 +350,24 @@ export function Scanner({
       const save = saving.current.then(async (): Promise<{ itemId: number; into?: SessionEntry["into"]; waitKeys?: string[] }> => {
         const oracleId = printing.oracleId;
         const opts = { printing, finish, lang, condition: settings.condition, location: settings.location, confidence };
+        // Each step's key goes with it when it's sent now and when it's kept to send later, so a step
+        // the server did but couldn't answer isn't done twice.
+        const addKey = newWriteKey();
+        const intoKey = newWriteKey();
         try {
           if (target.kind === "wants" && oracleId) {
-            const r = await sendInto({ kind: "wants", oracleId });
+            const r = await sendInto({ kind: "wants", oracleId }, intoKey);
             return { itemId: 0, into: { kind: "wants", previous: r.previous ?? 0 } };
           }
-          const { itemId } = await addToCollection(opts);
+          const { itemId } = await addToCollection(opts, addKey);
           if (target.kind !== "deck" || !oracleId) return { itemId };
           try {
-            const r = await sendInto({ kind: "deck", deckId: target.deckId, oracleId });
+            const r = await sendInto({ kind: "deck", deckId: target.deckId, oracleId }, intoKey);
             return { itemId, into: { kind: "deck", deckId: target.deckId, deck: r.deck ?? target.name, cardId: r.cardId ?? null } };
           } catch (e) {
             if (e instanceof ApiError) throw e;
             // The copy is in; the deck step waits on this device.
-            queueCollectionWrites([{ label: `${printing.name} into ${target.name}`, url: "/api/scan/into", method: "POST", body: { kind: "deck", deckId: target.deckId, oracleId } }]);
+            queueCollectionWrites([{ key: intoKey, label: `${printing.name} into ${target.name}`, url: "/api/scan/into", method: "POST", body: { kind: "deck", deckId: target.deckId, oracleId } }]);
             return { itemId, into: { kind: "deck", deckId: target.deckId, deck: target.name, cardId: null } };
           }
         } catch (e) {
@@ -372,10 +376,10 @@ export function Scanner({
           const label = entryLabel(printing, finish, lang);
           const writes: NewCollectionWrite[] =
             target.kind === "wants"
-              ? [{ label: `Want ${printing.name}`, url: "/api/scan/into", method: "POST", body: { kind: "wants", oracleId } }]
+              ? [{ key: intoKey, label: `Want ${printing.name}`, url: "/api/scan/into", method: "POST", body: { kind: "wants", oracleId } }]
               : [
-                  { label: `Add ${label}`, url: "/api/collection/items", method: "POST", body: addBody(opts) },
-                  ...(target.kind === "deck" ? [{ label: `${printing.name} into ${target.name}`, url: "/api/scan/into", method: "POST" as const, body: { kind: "deck", deckId: target.deckId, oracleId } }] : []),
+                  { key: addKey, label: `Add ${label}`, url: "/api/collection/items", method: "POST", body: addBody(opts) },
+                  ...(target.kind === "deck" ? [{ key: intoKey, label: `${printing.name} into ${target.name}`, url: "/api/scan/into", method: "POST" as const, body: { kind: "deck", deckId: target.deckId, oracleId } }] : []),
                 ];
           const waitKeys = queueCollectionWrites(writes);
           const into: SessionEntry["into"] =

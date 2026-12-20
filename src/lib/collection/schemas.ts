@@ -55,14 +55,20 @@ export const addRequestSchema = z.object({
   reclaim: z.array(z.number().int().positive()).max(50).optional(),
 });
 
+/**
+ * The stack's updatedAt as the device last saw it, sent with a change to a copy count, tags or what
+ * you paid: the server turns the change down (409) when the stack has changed since. Optional.
+ */
+const seen = z.string().max(40).optional();
+
 /** { quantity } sets the stack's size (0 removes it); { location, moveQuantity? } moves copies to another box or binder. */
 export const updateItemSchema = z.union([
-  z.object({ quantity: z.number().int().min(0).max(1000) }),
+  z.object({ quantity: z.number().int().min(0).max(1000), seen }),
   z.object({ location: z.string().max(PLACE_MAX_LENGTH), moveQuantity: z.number().int().min(1).max(1000).optional() }),
   /** What you paid for each copy, in US dollars; null forgets it. */
-  z.object({ purchasePrice: z.number().min(0).max(1_000_000).nullable() }),
+  z.object({ purchasePrice: z.number().min(0).max(1_000_000).nullable(), seen }),
   /** Your own labels for the stack; "trade" puts it on the for-trade list. */
-  z.object({ tags }),
+  z.object({ tags, seen }),
 ]);
 
 /** Sell copies of a stack: how many, what each fetched (US dollars), and a note (who bought them). */
