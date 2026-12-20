@@ -8,6 +8,7 @@ import { CollectionSearch } from "@/components/CollectionSearch";
 import { BulkSelect } from "@/components/collection/BulkSelect";
 import { CollectionGrid } from "@/components/collection/CollectionGrid";
 import { knownLocations } from "@/lib/collection/locations";
+import { viewTotals } from "@/lib/collection/summary";
 import { money } from "@/components/ui";
 import { getPriceView } from "@/lib/settings";
 
@@ -42,7 +43,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
   const db = await getDb();
   // The set list for the filters loads when they open (/api/collection/sets); here only the chosen set's name.
   const [result, pv, places, set] = await Promise.all([
-    queryCollection(db, f),
+    queryCollection(db, f, { totals: viewTotals }),
     getPriceView(),
     knownLocations(db),
     f.set ? setName(db, f.set).then((name) => ({ code: f.set!, name: name ?? f.set!.toUpperCase() })) : undefined,

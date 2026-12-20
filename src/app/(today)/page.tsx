@@ -11,7 +11,7 @@ import { Badge, money, Progress } from "@/components/ui";
 import { openMissCounts, recentBatches, sourceLabel } from "@/lib/collection/import";
 import { knownLocations, type Place } from "@/lib/collection/locations";
 import { cardsNeedingAHome, type NeedsAHome } from "@/lib/collection/needs-home";
-import { collectionTotals } from "@/lib/collection/query";
+import { wholeCollectionTotals } from "@/lib/collection/summary";
 import { todayStats } from "@/lib/collection/stats";
 import { sharedCards } from "@/lib/deck/allocate";
 import { listDecks, STATUS_LABEL } from "@/lib/deck/store";
@@ -68,7 +68,7 @@ export default async function Today() {
     listDecks(db),
     sharedCards(db),
     cardsNeedingAHome(db),
-    collectionTotals(db),
+    wholeCollectionTotals(db),
     recentBatches(db, 1),
     getPriceView(),
     readMovers(db),

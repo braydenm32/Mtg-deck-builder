@@ -120,6 +120,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/decks/themes": (s) => ["/api/decks/themes", `/api/decks/themes?commander=${s.oracleId}`],
   "/api/import/[id]": (s) => [`/api/import/${s.batch}`],
   "/api/import/[id]/undo": (s) => [`/api/import/${s.batch}/undo`],
+  "/api/offline/version": () => ["/api/offline/version"],
   "/api/push": () => ["/api/push"],
   "/api/push/notice": () => ["/api/push/notice"],
   "/api/search": () => ["/api/search?q=sol"],

@@ -183,7 +183,7 @@ export type CollectionCard = {
   group?: string;
 };
 
-export async function queryCollection(db: Db, f: CollectionFilters) {
+export async function queryCollection(db: Db, f: CollectionFilters, opts: { totals?: (db: Db, f: CollectionFilters) => Promise<CollectionTotals> } = {}) {
   const pageSize = f.pageSize ?? 48;
   const page = f.page ?? 1;
   const w = where(f);
@@ -210,7 +210,7 @@ export async function queryCollection(db: Db, f: CollectionFilters) {
     GROUP BY c.oracle_id
     ORDER BY ${f.group ? sql.raw(f.group === "set" ? "group_key DESC, " : "group_key, ") : sql``}${orderBy(f)}
     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`),
-    collectionTotals(db, f),
+    (opts.totals ?? collectionTotals)(db, f),
   ]);
   const cards: CollectionCard[] = rows.map((r) => ({
     oracleId: String(r.oracle_id),
