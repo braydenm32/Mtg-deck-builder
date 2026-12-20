@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ColorPips, Skeleton } from "./ui";
 import { ChevronIcon, PRIMARY, SECONDARY, fmt } from "./decks/bits";
 import { ColourPicker } from "./ColourPicker";
@@ -57,6 +57,15 @@ export function NewDeckForm({
   /** EDHREC's themes for one commander; loading while `for` isn't the chosen commander. */
   const [edh, setEdh] = useState<{ for: string; themes: Theme[]; failed: boolean }>();
   const [theme, setTheme] = useState(initial?.theme ?? "");
+  const buildButton = useRef<HTMLButtonElement>(null);
+  /** A theme you pick brings the Build button into view (below the fold on a phone); no glide with reduced motion. */
+  function pickTheme(slug: string) {
+    setTheme(slug);
+    requestAnimationFrame(() => {
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      buildButton.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    });
+  }
   const [buy, setBuy] = useState(true);
   const [status, setStatus] = useState<"building" | "idea">("idea");
   const [busy, setBusy] = useState(false);
@@ -243,7 +252,7 @@ export function NewDeckForm({
         {!commander ? (
           <p className="text-sm text-muted">Pick a commander first. Its most popular themes on EDHREC show up here.</p>
         ) : (
-          <fieldset className="space-y-3">
+          <fieldset className="min-w-0 space-y-3">
             <legend className="sr-only">Theme for {commander.name}</legend>
             {lookFirst && <p className="text-sm text-muted">The deck is built around its look ({aestheticLabel(look) || "none yet"}). A theme is optional: “No theme” plays the strongest cards in the look.</p>}
             {themesLoading ? (
@@ -264,7 +273,7 @@ export function NewDeckForm({
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <ThemeChip slug="" label="No theme" detail="strongest cards" checked={theme === ""} onPick={setTheme} />
+                  <ThemeChip slug="" label="No theme" detail="strongest cards" checked={theme === ""} onPick={pickTheme} />
                   {chips.map((t) => (
                     <ThemeChip
                       key={t.slug}
@@ -272,7 +281,7 @@ export function NewDeckForm({
                       label={t.label}
                       detail={t.count ? `${fmt(t.count)} decks` : undefined}
                       checked={theme === t.slug}
-                      onPick={setTheme}
+                      onPick={pickTheme}
                     />
                   ))}
                 </div>
@@ -283,7 +292,7 @@ export function NewDeckForm({
                     <select
                       className="h-12 w-full rounded-xl border border-line bg-panel px-3 text-base"
                       value={menu.some((t) => t.slug === theme) ? theme : ""}
-                      onChange={(e) => setTheme(e.target.value)}
+                      onChange={(e) => pickTheme(e.target.value)}
                     >
                       <option value="">Choose…</option>
                       {menu.map((t) => (
@@ -353,7 +362,13 @@ export function NewDeckForm({
             {hasAesthetic(look) ? ` · ${aestheticLabel(look)}` : ""} · {status === "idea" ? "saved as an idea" : "building"}
           </p>
         )}
-        <button type="button" className={`${PRIMARY} min-h-12 w-full rounded-xl text-base sm:w-auto sm:px-6`} disabled={!commander || busy} onClick={build}>
+        <button
+          ref={buildButton}
+          type="button"
+          className={`${PRIMARY} min-h-12 w-full scroll-mb-28 rounded-xl text-base sm:w-auto sm:px-6`}
+          disabled={!commander || busy}
+          onClick={build}
+        >
           {busy ? "Building… this takes a few seconds" : "Build deck"}
         </button>
         {error && (
