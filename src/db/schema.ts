@@ -476,6 +476,8 @@ export const games = sqliteTable(
     players: integer("players").notNull().default(4),
     turns: integer("turns"),
     notes: text("notes").notNull().default(""),
+    /** The pod, when noted: your seat (1 goes first) and the other players' commanders, by name. */
+    pod: text("pod", { mode: "json" }).$type<{ seat?: number; opponents?: string[] }>(),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("games_deck_idx").on(t.deckId)],
