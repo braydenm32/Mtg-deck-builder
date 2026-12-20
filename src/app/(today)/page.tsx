@@ -188,7 +188,7 @@ export default async function Today() {
         chip="↓"
         tone="plain"
         title={backup ? `No backup for ${backupDays(backup.at, now)} days` : "No backup yet"}
-        detail="Keep a copy somewhere safe"
+        detail="Keep a copy safe"
         action={{ label: "Back up", href: "/settings#data" }}
       />,
     );
