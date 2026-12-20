@@ -2,7 +2,7 @@ import type { LoadedDeck } from "@/lib/deck/loaded";
 import { analyzeDeck } from "./analyze";
 import { findCombos, KNOWN_TWO_CARD_COMBOS, nearCombos, type Combo } from "./combos";
 import { deckEntries } from "./entries";
-import { targetBracketOf } from "./status";
+import { targetBracketOf, type BuildSettings } from "./status";
 
 /**
  * The deck overview's analysis, from the deck and what it needs from outside it (combos, and which
@@ -22,7 +22,12 @@ export type AnalysisInputs = {
 };
 
 export function finishAnalysis(v: Pick<LoadedDeck, "deck" | "commanders" | "cards">, inputs: AnalysisInputs) {
-  const { validation, stats, bracket, advice } = analyzeDeck(deckEntries(v), { targetBracket: targetBracketOf(v.deck.settings), combos: inputs.combos });
+  const { validation, stats, bracket, advice } = analyzeDeck(deckEntries(v), {
+    targetBracket: targetBracketOf(v.deck.settings),
+    combos: inputs.combos,
+    // The deck's own role targets (Deck settings), which the builder uses too.
+    targets: (v.deck.settings as BuildSettings | null)?.targets,
+  });
   return {
     advice: [...advice].sort((a, b) => a.priority - b.priority),
     validation,

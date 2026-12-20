@@ -9,6 +9,8 @@ import { currencySymbol, DEFAULT_PRICE_VIEW, convert, toUsd, type PriceView } fr
 import { showDeckToast } from "./deck/DeckRowActions";
 import { dropPutBack, readTicks, savePutBack, writeTicks, type PullRow } from "./deck/pull-list";
 import { pullChanged, PullSheet } from "./deck/PullSheet";
+import { RoleTargets } from "./deck/RoleTargets";
+import type { Targets } from "@/lib/deck/build";
 import { Sheet } from "./deck/Sheet";
 import { QrCode } from "./share/QrCode";
 import { Button } from "./ui";
@@ -36,6 +38,8 @@ export function DeckActions({
   look = null,
   cut = 0,
   pull = [],
+  targets,
+  landGuess = 36,
 }: {
   deckId: number;
   name: string;
@@ -57,6 +61,9 @@ export function DeckActions({
   cut?: number;
   /** The copies the deck holds, by where they live: the put-back list offered before retiring. */
   pull?: PullRow[];
+  /** The deck's own role targets (unset ones use the usual template), and the curve's land count for Auto. */
+  targets?: Partial<Targets>;
+  landGuess?: number;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string>();
@@ -233,6 +240,8 @@ export function DeckActions({
           ))}
         </select>
       </section>
+
+      <RoleTargets key={JSON.stringify(targets ?? {})} deckId={deckId} targets={targets} landGuess={landGuess} />
 
       <section className="space-y-2">
         <h2 className="font-semibold">Look</h2>

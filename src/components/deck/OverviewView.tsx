@@ -523,6 +523,8 @@ export function OverviewView({
         folders={folders}
         cut={cutOf(settings).length}
         pull={v.claiming ? pullRows(v) : []}
+        targets={settings.targets}
+        landGuess={a.stats.landAdvice.recommended}
         look={
           hasAesthetic(settings.aesthetic)
             ? { label: aestheticLabel(settings.aesthetic), strength: STRENGTHS.find((s) => s.id === strengthOf(settings.aesthetic))!.label }

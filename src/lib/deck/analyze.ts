@@ -11,6 +11,7 @@ import type { Combo } from "./combos";
 import { ROLE_LABELS } from "./roles";
 import { deckStats, type DeckStats } from "./stats";
 import { DEFAULT_TARGET_BRACKET } from "./status";
+import type { Targets } from "./build";
 import type { DeckEntry } from "./types";
 import { validateDeck, type ValidationResult } from "./validate";
 
@@ -34,10 +35,10 @@ const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 export function analyzeDeck(
   entries: readonly DeckEntry[],
-  opts: { targetBracket?: Bracket | null; prices?: boolean; combos?: readonly Combo[] } = {},
+  opts: { targetBracket?: Bracket | null; prices?: boolean; combos?: readonly Combo[]; targets?: Partial<Targets> } = {},
 ): DeckAnalysis {
   const validation = validateDeck(entries);
-  const stats = deckStats(entries, { prices: opts.prices });
+  const stats = deckStats(entries, { prices: opts.prices, targets: opts.targets });
   const bracket = estimateBracket(entries, { combos: opts.combos });
   const advice: Advice[] = [];
 
@@ -59,17 +60,18 @@ export function analyzeDeck(
   // Only give tuning advice once the deck is roughly full; an empty draft would be all noise.
   const nearlyFull = stats.totalCards >= 90;
   if (nearlyFull) {
-    const { delta, recommended, lands } = stats.landAdvice;
+    const { delta, recommended, lands, own } = stats.landAdvice;
+    const aim = own ? `you aim for ${recommended}` : `about ${recommended} is typical`;
     if (delta > 1) {
       // Official precons sit 1-3 lands under the formula, so only a bigger gap is a "should fix".
       advice.push({
         priority: delta >= 3 ? 2 : 3,
         kind: "lands",
-        message: `Consider about ${Math.round(delta)} more land${Math.round(delta) === 1 ? "" : "s"}: ${lands} is on the light side for this curve (about ${recommended} is typical).`,
+        message: `Consider about ${Math.round(delta)} more land${Math.round(delta) === 1 ? "" : "s"}: ${lands} is on the light side${own ? "" : " for this curve"} (${aim}).`,
         cards: [],
       });
     } else if (delta < -2) {
-      advice.push({ priority: 3, kind: "lands", message: `You could cut about ${Math.round(-delta)} lands for spells: ${lands} is more than this curve needs (about ${recommended} is typical).`, cards: [] });
+      advice.push({ priority: 3, kind: "lands", message: `You could cut about ${Math.round(-delta)} lands for spells: ${lands} is more than ${own ? "you aim for" : "this curve needs"} (${aim}).`, cards: [] });
     }
 
     for (const line of stats.checklist) {
@@ -78,7 +80,7 @@ export function analyzeDeck(
       advice.push({
         priority: 2,
         kind: "roles",
-        message: `${ROLE_LABELS[line.role]}: ${line.count}. Most decks want about ${line.target}; add ${need}.`,
+        message: `${ROLE_LABELS[line.role]}: ${line.count}. ${line.own ? `You aim for ${line.target}` : `Most decks want about ${line.target}`}; add ${need}.`,
         cards: [],
       });
     }
