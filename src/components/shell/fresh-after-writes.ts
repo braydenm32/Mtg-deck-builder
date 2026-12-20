@@ -13,7 +13,7 @@ import { useEffect } from "react";
  */
 
 /** Asks with POST but changes nothing. */
-const READ_ONLY = new Set(["/api/scan", "/api/scan/printings", "/api/import/preview", "/api/push/test"]);
+const READ_ONLY = new Set(["/api/scan", "/api/scan/page", "/api/scan/printings", "/api/import/preview", "/api/push/test"]);
 
 /** How long a write's own page waits for its router.refresh() before this one does it. */
 const GRACE_MS = 1500;

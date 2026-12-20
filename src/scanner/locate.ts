@@ -255,7 +255,7 @@ function body(along: Float32Array, across: Float32Array, min: number, max: numbe
  * ±20°. Returns corners TL, TR, BR, BL (image coordinates, y down), with the
  * card's long side vertical (cards lying sideways come back as portrait).
  */
-function minAreaRect(points: number[], w: number): Quad {
+export function minAreaRect(points: number[], w: number): Quad {
   let best: { area: number; a: number; u0: number; u1: number; v0: number; v1: number } | null = null;
   for (let deg = -20; deg <= 20; deg += 0.5) {
     const a = (deg * Math.PI) / 180;
@@ -458,11 +458,11 @@ function median(values: number[]): number {
   return s[Math.floor(s.length / 2)];
 }
 
-function dilate(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
+export function dilate(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
   return morph(src, w, h, r, 1);
 }
 
-function erode(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
+export function erode(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
   return morph(src, w, h, r, 0);
 }
 
@@ -494,7 +494,7 @@ function morph(src: Uint8Array, w: number, h: number, r: number, target: 0 | 1):
 }
 
 /** Sets every 0-region not connected to the border to 1. */
-function fillHoles(mask: Uint8Array, w: number, h: number): void {
+export function fillHoles(mask: Uint8Array, w: number, h: number): void {
   const outside = new Uint8Array(w * h);
   const stack: number[] = [];
   const push = (i: number) => {
@@ -535,7 +535,7 @@ interface Blob {
   y1: number;
 }
 
-function components(mask: Uint8Array, w: number, h: number): Blob[] {
+export function components(mask: Uint8Array, w: number, h: number): Blob[] {
   const seen = new Uint8Array(w * h);
   const blobs: Blob[] = [];
   const stack: number[] = [];
