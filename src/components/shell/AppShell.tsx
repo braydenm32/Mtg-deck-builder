@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AREAS, areaOf, findPage, LAST_URL_KEY } from "@/lib/nav";
+import { AREAS, areaHref, areaOf, findPage, LAST_URL_KEY } from "@/lib/nav";
+import { useAddMemory } from "./add-tab";
+import { useFreshAfterWrites } from "./fresh-after-writes";
+import { noteLink } from "./came-from";
 import { CommandPalette } from "./CommandPalette";
 import { Icon, Mark } from "./icons";
 import { OutboxRunner } from "../offline/OutboxRunner";
@@ -41,12 +44,26 @@ function SharedFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * A plain tap on a link to another in-app page: note where it was tapped, with the title that page
+ * showed (a deck's name, from its own top bar), so the next page's Back can return there.
+ */
+function noteOrigin(e: MouseEvent, a: HTMLAnchorElement) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hasAttribute("download") || (a.target && a.target !== "_self")) return;
+  // Back itself isn't a new origin (and the page's Back must stay as it is while it's being tapped).
+  if (a.pathname === window.location.pathname || a.classList.contains("topbar-back")) return;
+  const title = document.querySelector(".topbar-page .topbar-title") ?? document.querySelector(".topbar-default .topbar-title");
+  noteLink(window.location.pathname + window.location.search, a.pathname, title?.textContent ?? "");
+}
+
 function FullShell({ path, children }: { path: string; children: React.ReactNode }) {
   const area = areaOf(path);
   const [searchOpen, setSearchOpen] = useState(false);
   const [keyHint, setKeyHint] = useState("⌘K");
   const [navigating, setNavigating] = useState(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  const addMemory = useAddMemory(path);
+  useFreshAfterWrites();
 
   useEffect(() => {
     if (!/Mac|iPhone|iPad/.test(navigator.userAgent)) setKeyHint("Ctrl K");
@@ -72,6 +89,7 @@ function FullShell({ path, children }: { path: string; children: React.ReactNode
       if (!a || (a as HTMLAnchorElement).origin !== window.location.origin) return;
       const here = findPage(window.location.pathname);
       if (!here) return;
+      noteOrigin(e, a as HTMLAnchorElement);
       try {
         sessionStorage.setItem(LAST_URL_KEY(here.page.route), window.location.pathname + window.location.search);
       } catch {
@@ -142,7 +160,7 @@ function FullShell({ path, children }: { path: string; children: React.ReactNode
           </nav>
           <div className="shell-grow" />
           {AREAS.filter((a) => a.action).map((a) => (
-            <Link key={a.id} href={a.href} aria-current={area === a.id ? "page" : undefined} className="shell-add">
+            <Link key={a.id} href={areaHref(a, { phone: false, ...addMemory })} aria-current={area === a.id ? "page" : undefined} className="shell-add">
               <Icon name={a.icon} />
               <span>{a.label}</span>
             </Link>
@@ -170,7 +188,7 @@ function FullShell({ path, children }: { path: string; children: React.ReactNode
           {AREAS.map((a) => (
             <Link
               key={a.id}
-              href={a.phoneHref ?? a.href}
+              href={areaHref(a, { phone: true, ...addMemory })}
               aria-current={area === a.id ? "page" : undefined}
               className={`shell-bar-item${a.action ? " is-action" : ""}`}
             >

@@ -11,6 +11,7 @@ import { currentTheme } from "@/lib/theme";
 import { totpConfigured } from "@/lib/totp";
 import { recentFailures } from "@/lib/unlock-limit";
 import { SignOut } from "@/components/SignOut";
+import { AddTabChoice } from "@/components/shell/AddTabChoice";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +25,12 @@ export default async function SettingsPage() {
     lastBackup(db),
     locked ? recentFailures(db) : 0,
   ]);
-  // The top bar says "Settings", so the page is just the form: prices, this device's theme, then your data.
+  // The top bar says "Settings", so the page is just the form: prices, this device's theme and Add button, then your data.
   return (
     <div className="max-w-xl space-y-3">
       <SettingsForm initial={settings} rate={{ audPerUsd: rate.rate, date: rate.date ? formatDate(rate.date) : null }} />
       <ThemeChoice initial={theme} />
+      <AddTabChoice />
       <YourData lastBackup={last ? backupAge(last.at) : null} />
       {locked && <TwoStepSignIn on={totpConfigured()} wrongTries={wrongTries} authSecret={!!process.env.AUTH_SECRET} />}
       {locked && <SignOut />}
