@@ -50,6 +50,8 @@ Threads merge their own pull requests once CI is green, so CI is the only check.
 
 Every data or logic change gets a Vitest test that fails before and passes after. `tests/helpers.ts` has `tempDb()` and `seededDb()`; `tests/deck-fixtures.ts` has real cards for deck logic. Tests make no network calls (pass a `fetchImpl`). Never compare a hard-coded date with the real clock: pass `now` in. While working run `npx vitest run tests/<file>`; before pushing, the CI list above.
 
+**Deck builds:** after any change to what the builder picks (`src/lib/deck/build.ts`, `lands.ts`, `themes.ts`, upgrade pairing), compare before and after on several commanders (land and ramp counts, colour sources, bracket by the app's own check, two-card combos, filler): `tests/deck-build-quality.test.ts` holds the bars, `scripts/eval-themes.mts` checks theme fit against EDHREC. A build keeps its notes with the deck (`settings.lastBuild`).
+
 **Scanner:** after any change to recognition (`src/scanner/`, its thresholds or indexes) re-run `npm run scan:eval` and `npm run scan:real -- --live --device` (Brayden's photos in `data/scan-real`, not in the repo) and compare with [`docs/scanner.md`](docs/scanner.md). Cards added without asking must stay at **zero wrong**.
 
 ## Where things are
