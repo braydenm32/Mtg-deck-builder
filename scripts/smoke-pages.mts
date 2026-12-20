@@ -161,11 +161,12 @@ function coverageProblems(): string[] {
     if (!p.route.includes("[") || p.route.startsWith("/decks/[id]") || PARAMS[p.route]) continue;
     out.push(`PAGES has ${p.route}, but scripts/smoke-pages.mts doesn't know what to put in its [params]: add it to PARAMS there (and seed what it needs).`);
   }
-  for (const r of listGetRoutes()) {
+  const gets = listGetRoutes();
+  for (const r of gets) {
     if (!API_GETS[r] && !API_SKIPPED[r]) out.push(`${r} answers GET, but scripts/smoke-pages.mts doesn't call it: add it to API_GETS there (or to API_SKIPPED with the reason).`);
   }
   for (const r of [...Object.keys(API_GETS), ...Object.keys(API_SKIPPED)]) {
-    if (!listGetRoutes().includes(r)) out.push(`scripts/smoke-pages.mts lists ${r}, which no longer answers GET: take it out.`);
+    if (!gets.includes(r)) out.push(`scripts/smoke-pages.mts lists ${r}, which no longer answers GET: take it out.`);
   }
   return out;
 }
