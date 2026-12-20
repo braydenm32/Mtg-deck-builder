@@ -3,6 +3,9 @@ import { getDb } from "@/db/client";
 import { DeckToast } from "@/components/deck/DeckRowActions";
 import { GameList, LogGameForm, RecordPanel } from "@/components/deck/GameLog";
 import { listGames, recordOf } from "@/lib/deck/games";
+import { snapshotRows } from "@/lib/deck/history";
+import { lastChange, recordWords, sinceChange } from "@/lib/deck/since-change";
+import { formatDate } from "@/lib/format";
 import { loadDeck } from "../data";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +13,10 @@ export const dynamic = "force-dynamic";
 /** The deck's game log: log a game in a few taps, and see the record it adds up to. */
 export default async function DeckGames({ params }: { params: Promise<{ id: string }> }) {
   const v = await loadDeck((await params).id);
-  const games = await listGames(await getDb(), { deckId: v.deck.id });
+  const db = await getDb();
+  const [games, change] = await Promise.all([listGames(db, { deckId: v.deck.id }), lastChange(db, v.deck.id, snapshotRows(v.cards))]);
+  // How the deck has done since its last change, when there were games before it too.
+  const since = sinceChange(games, change);
   return (
     <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
       <div className="min-w-0 space-y-4">
@@ -30,6 +36,13 @@ export default async function DeckGames({ params }: { params: Promise<{ id: stri
         {games.length > 0 ? (
           <>
             <RecordPanel record={recordOf(games)} />
+            {since && (
+              <p className="px-1 text-sm text-muted">
+                {since.record.played
+                  ? `Since you changed ${since.change.cards} ${since.change.cards === 1 ? "card" : "cards"} on ${formatDate(since.change.at)}: ${recordWords(since.record)}.`
+                  : `No games yet since you changed ${since.change.cards} ${since.change.cards === 1 ? "card" : "cards"} on ${formatDate(since.change.at)}.`}
+              </p>
+            )}
             <GameList games={games} />
           </>
         ) : (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -11,8 +12,11 @@ import { useEffect, useState } from "react";
  */
 
 const TOAST_EVENT = "deck-toast";
-/** `local`: the undo goes through the outbox, which redraws the page itself once it's sent. */
-export type Toast = { message: string; undo?: () => Promise<unknown>; error?: boolean; local?: boolean };
+/**
+ * `local`: the undo goes through the outbox, which redraws the page itself once it's sent.
+ * `link`: a page to look at what was done ("See changes" after a rebuild), shown where Undo would be.
+ */
+export type Toast = { message: string; undo?: () => Promise<unknown>; error?: boolean; local?: boolean; link?: { label: string; href: string } };
 
 /** The last toast, so a tab drawn afresh (on the device, when an edit has to wait) still shows it. */
 let last: (Toast & { at: number }) | undefined;
@@ -37,7 +41,7 @@ export function DeckToast() {
   }, []);
   // A plain "saved" goes away by itself; one with Undo stays until you dismiss it or do something else.
   useEffect(() => {
-    if (!t || t.undo) return;
+    if (!t || t.undo || t.link) return;
     const h = setTimeout(
       () => {
         setT(undefined);
@@ -67,6 +71,18 @@ export function DeckToast() {
         >
           <span className={`min-w-0 py-2 text-sm ${t.error ? "text-danger" : ""}`}>{t.message}</span>
           <span className="flex shrink-0">
+            {t.link && !t.undo && (
+              <Link
+                href={t.link.href}
+                className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-accent"
+                onClick={() => {
+                  setT(undefined);
+                  last = undefined;
+                }}
+              >
+                {t.link.label}
+              </Link>
+            )}
             {t.undo && (
               <button type="button" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-accent" onClick={undo}>
                 Undo

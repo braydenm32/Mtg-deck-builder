@@ -69,6 +69,8 @@ export function DeckActions({
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
+  /** The note is a rebuild's: it links to the deck's history, which shows what changed. */
+  const [rebuilt, setRebuilt] = useState(false);
   const [newName, setNewName] = useState(name);
   const [newFolder, setNewFolder] = useState(folder ?? "");
   const [buy, setBuy] = useState(suggestUnowned);
@@ -86,6 +88,7 @@ export function DeckActions({
     setBusy(label);
     setError(undefined);
     setNote(undefined);
+    setRebuilt(false);
     const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
     setBusy(undefined);
     if (!res.ok) {
@@ -102,6 +105,7 @@ export function DeckActions({
     const r = await call("rebuild", `/api/decks/${deckId}/rebuild`, { method: "POST", body: JSON.stringify(body) });
     if (r) {
       setNote(r.warnings?.length ? r.warnings.join(" ") : "Rebuilt. Locked and hand-added cards were kept.");
+      setRebuilt(true);
       router.refresh();
     }
   }
@@ -206,7 +210,19 @@ export function DeckActions({
         <Button onClick={rebuild} disabled={!!busy} className="min-h-11" variant="secondary">
           {busy === "rebuild" ? "Rebuilding…" : "Rebuild deck"}
         </Button>
-        {note && <p className="text-sm text-muted" role="status">{note}</p>}
+        {note && (
+          <p className="text-sm text-muted" role="status">
+            {note}
+            {rebuilt && (
+              <>
+                {" "}
+                <Link href={`/decks/${deckId}/history`} className="inline-flex min-h-11 items-center font-medium text-accent">
+                  See changes
+                </Link>
+              </>
+            )}
+          </p>
+        )}
         {cut > 0 && (
           <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted">
             <span>{cut === 1 ? "1 card you cut stays out when you rebuild." : `${cut} cards you cut stay out when you rebuild.`}</span>
