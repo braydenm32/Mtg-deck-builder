@@ -15,6 +15,11 @@
  *   out of date: they're fetched first from the network next time, and saved again by the warm-up.
  * - With each deck's pages, the warm-up keeps the device's copy of the deck (/api/decks/:id/snapshot,
  *   in DATA), which the deck's tabs are drawn from while edits wait to send (src/lib/offline/kept.ts).
+ * - The warm-up first asks /api/offline/version (one small read), which changes when anything those
+ *   pages show has changed (src/lib/versions.ts). A page saved under the same version is left alone
+ *   for up to KEEP_FOR_MS; one saved under another is fetched again once it's WARM_AFTER_MS old.
+ *   Before, every page was fetched again every half hour of use: about 50 pages and 300,000
+ *   database rows a time, the largest reader of the hosted database.
  *
  * Bump VERSION to start every cache afresh.
  */
@@ -26,8 +31,12 @@ const PAGES = `tutor-pages-${VERSION}`;
 const DATA = "tutor-data-v1";
 /** Oldest entries go first past these counts. */
 const LIMIT = { [STATIC]: 600, [IMAGES]: 2500, [PAGES]: 150 };
-/** Saved pages are fetched again in the background (see "warm") when older than this. */
+/** Saved pages whose data has changed are fetched again in the background (see "warm") once older than this. */
 const WARM_AFTER_MS = 30 * 60 * 1000;
+/** ...and the rest once older than this, for what the version doesn't cover (EDHREC's data, say). */
+const KEEP_FOR_MS = 6 * 60 * 60 * 1000;
+/** On a saved page or DATA entry: the version of the data it was fetched under (/api/offline/version). */
+const DATA_VERSION = "x-tutor-version";
 const SAVED_AT = "x-tutor-saved-at";
 /** On a DATA entry: when its request started (Date.now()), so edits sent after that aren't in it. */
 const STARTED_AT = "x-tutor-started-at";
@@ -143,10 +152,24 @@ async function put(cache, name, key, res) {
 /** What the open pages need to know: which page was shown from a saved copy, and whether a newer one came. */
 const served = new Map();
 
+/** The data's version as last asked (by the warm-up): pages fetched after that show at least that. */
+let knownVersion;
+
+/** Is a saved copy still good enough that the warm-up can leave it? */
+function current(saved) {
+  if (!saved || saved.headers.get(STALE)) return false;
+  const age = Date.now() - Date.parse(saved.headers.get(SAVED_AT) ?? "");
+  if (!(age >= 0)) return false;
+  if (age < WARM_AFTER_MS) return true;
+  return age < KEEP_FOR_MS && !!knownVersion && saved.headers.get(DATA_VERSION) === knownVersion;
+}
+
 async function page(event, req, url) {
   const cache = await caches.open(PAGES);
   const key = pageKey(url);
   const saved = await cache.match(key);
+  // Asked before the request went out, so the page shows at least this version.
+  const version = knownVersion;
   const network = fetch(req);
   if (saved && !saved.headers.get(STALE)) {
     // Recently shown from a saved copy (a reload, or the app restarting itself after an update):
@@ -156,7 +179,7 @@ async function page(event, req, url) {
       served.set(key, { at: Date.now(), savedAt: saved.headers.get(SAVED_AT), updated: false });
       event.waitUntil(
         network
-          .then((res) => save(cache, key, res.clone(), saved))
+          .then((res) => save(cache, key, res.clone(), saved, version))
           .then((changed) => changed && notify(key, "page-updated"))
           .catch(() => notify(key, "page-unreachable")),
       );
@@ -165,7 +188,7 @@ async function page(event, req, url) {
   }
   try {
     const res = await network;
-    event.waitUntil(save(cache, key, res.clone(), saved).catch(() => {}));
+    event.waitUntil(save(cache, key, res.clone(), saved, version).catch(() => {}));
     return res;
   } catch {
     if (!saved) return offlinePage();
@@ -174,8 +197,11 @@ async function page(event, req, url) {
   }
 }
 
-/** Keep a page if it's a real one (not a redirect to /unlock or an error). True when it differs from `before`. */
-async function save(cache, key, res, before) {
+/**
+ * Keep a page if it's a real one (not a redirect to /unlock or an error). True when it differs from
+ * `before`. `version`: the data's version asked for before the page was fetched, if known.
+ */
+async function save(cache, key, res, before, version) {
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok || res.status !== 200 || res.redirected || res.type !== "basic" || !type.includes("text/html")) return false;
   const body = await res.text();
@@ -188,6 +214,7 @@ async function save(cache, key, res, before) {
   const hash = await digest(body);
   // Only what the browser needs: the body is stored decoded, so no content-encoding or length.
   const headers = new Headers({ "content-type": type, [SAVED_AT]: new Date().toISOString(), [HASH]: hash });
+  if (version) headers.set(DATA_VERSION, version);
   await put(cache, PAGES, key, new Response(body, { status: 200, headers }));
   return !before || before.headers.get(HASH) !== hash;
 }
@@ -268,17 +295,17 @@ async function markStale(paths) {
   }
 }
 
-/** Keep the device's copy of a deck (JSON) if it's older than WARM_AFTER_MS or out of date. */
-async function warmData(path) {
+/** Keep the device's copy of a deck (JSON) unless the copy saved is still current (see current()). */
+async function warmData(path, version) {
   const cache = await caches.open(DATA);
   const key = self.location.origin + path;
   const saved = await cache.match(key);
-  const at = saved ? Date.parse(saved.headers.get(SAVED_AT) ?? "") : 0;
-  if (saved && !saved.headers.get(STALE) && Date.now() - at < WARM_AFTER_MS) return;
+  if (current(saved)) return;
   const startedAt = Date.now();
   const res = await fetch(key, { credentials: "same-origin", headers: { "x-tutor-warm": "1" } });
   if (!res.ok || res.redirected || !(res.headers.get("content-type") ?? "").includes("json")) return;
   const headers = new Headers({ "content-type": "application/json", [SAVED_AT]: new Date().toISOString(), [STARTED_AT]: String(startedAt) });
+  if (version) headers.set(DATA_VERSION, version);
   await cache.put(key, new Response(await res.text(), { status: 200, headers }));
 }
 
@@ -286,7 +313,7 @@ let warming = false;
 
 /**
  * Save the main pages and every deck's tabs while online, so they open offline even if you haven't
- * visited them lately. One page at a time, and only pages saved more than WARM_AFTER_MS ago.
+ * visited them lately. One page at a time, and only pages that aren't current (see current()).
  */
 async function warm(extra) {
   if (warming) return;
@@ -294,14 +321,19 @@ async function warm(extra) {
   try {
     const cache = await caches.open(PAGES);
     const origin = self.location.origin;
+    // What the data's version is now. Signed out: nothing to save. No answer (an older server): every
+    // page counts as changed, and the half-hour rule alone decides, as before.
+    const asked = await fetch(origin + "/api/offline/version", { credentials: "same-origin", cache: "no-store", headers: { "x-tutor-warm": "1" } });
+    if (asked.redirected) return;
+    const version = asked.ok ? ((await asked.json().catch(() => ({}))).version ?? undefined) : undefined;
+    knownVersion = version;
     const base = ["/", "/decks", "/collection", ...extra.filter((p) => typeof p === "string" && p.startsWith("/"))];
     const fetchOne = async (path) => {
       const key = origin + path;
       const saved = await cache.match(key);
-      const at = saved ? Date.parse(saved.headers.get(SAVED_AT) ?? "") : 0;
-      if (saved && !saved.headers.get(STALE) && Date.now() - at < WARM_AFTER_MS) return saved;
+      if (current(saved)) return saved;
       const res = await fetch(key, { credentials: "same-origin", headers: { "x-tutor-warm": "1" } });
-      await save(cache, key, res.clone(), saved);
+      await save(cache, key, res.clone(), saved, version);
       return cache.match(key);
     };
     for (const p of [...new Set(base)]) await fetchOne(p);
@@ -310,7 +342,7 @@ async function warm(extra) {
     const ids = decks ? [...new Set([...(await decks.text()).matchAll(/href="\/decks\/(\d+)"/g)].map((m) => m[1]))] : [];
     for (const id of ids) {
       for (const tab of ["", "/cards", "/missing", "/suggestions", "/playtest"]) await fetchOne(`/decks/${id}${tab}`);
-      await warmData(`/api/decks/${id}/snapshot`).catch(() => {});
+      await warmData(`/api/decks/${id}/snapshot`, version).catch(() => {});
     }
   } finally {
     warming = false;
