@@ -28,6 +28,8 @@ export interface ScanSettings {
   mode?: "add" | "owned";
   /** With cards you own: "look" (look each one up), "move" (to `location`) or "deck:<id>" (pull it into that deck). */
   owned?: string;
+  /** Show "Scan a binder page" (several cards from one photo; components/scanner/PageScan.tsx). Off until tested on real binders. */
+  pages?: boolean;
 }
 
 /** A deck the scanner can add cards to. */

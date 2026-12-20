@@ -24,6 +24,7 @@ import { addBody, addToCollection, ApiError, lookUpOwned, printingDetails, scanI
 import { cue as sound, unlockSound } from "./feedback";
 import { cardJpeg, centreDrift, detectAnywhere, detectHeld, flattenCard, foilView, growQuad, grabFrame, photoForUpload, quadDrift, quickHash, goodFoilView, sceneChange, sceneThumb, sharpness, WORK_HEIGHT } from "./capture";
 import { type DeviceProgress, DeviceScanner } from "./device";
+import { PageScan } from "./PageScan";
 import { PlacePicker } from "./PlacePicker";
 import { prefetchScanData } from "./scan-data";
 import { ReviewSheet } from "./ReviewSheet";
@@ -228,6 +229,7 @@ export function Scanner({
   const [status, setStatus] = useState<Status>();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pageOpen, setPageOpen] = useState(false);
   const [hint, setHint] = useState("Line the card up with the frame");
   /** Waiting for the user to tilt the card so the foil check can see the light move. */
   const [tilting, setTilting] = useState(false);
@@ -1413,6 +1415,11 @@ export function Scanner({
             )}
           </div>
         )}
+        {!job && settings.pages && (
+          <button type="button" onClick={() => setPageOpen(true)} className="inline-flex min-h-11 items-center text-sm font-medium text-muted hover:text-foreground">
+            Scan a binder page
+          </button>
+        )}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => onFiles(e.target.files)} />
       </section>
 
@@ -1592,6 +1599,16 @@ export function Scanner({
         )}
       </Sheet>
 
+      <PageScan
+        open={pageOpen}
+        onClose={() => setPageOpen(false)}
+        settings={settings}
+        where={settingsSummary(settings, target)}
+        add={(p, finish, confidence, scan, lang) => addEntry(p, finish, confidence, scan, lang, undefined, true)}
+        remove={removeEntry}
+        say={say}
+      />
+
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Scan settings">
         <div className="space-y-4">
           <p className="-mt-1 text-sm text-muted">These stay set for every card you scan, until you change them.</p>
@@ -1744,6 +1761,22 @@ export function Scanner({
               </span>
             </span>
           </label>
+          {!job && (
+            <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
+                checked={!!settings.pages}
+                onChange={(e) => setSettings((s) => ({ ...s, pages: e.target.checked }))}
+              />
+              <span className="text-sm">
+                <span className="block font-medium">Binder pages</span>
+                <span className="block text-muted">
+                  Scan a whole page of a binder in one photo, then check the cards before they&apos;re added. Still being tested on real binders.
+                </span>
+              </span>
+            </label>
+          )}
           {settings.tower && live && !torchSupported && (
             <p className="text-sm text-muted">This browser can&apos;t switch the phone&apos;s torch, so use room light.</p>
           )}

@@ -164,6 +164,35 @@ Until 9 Dec the one miss was a photo with a blurred finger over the card, which 
 
 Brayden's hand-held tilt videos (`scan-real/tilt/`, cards being tilted on purpose, so harder than scanning): Thrakkus the Butcher (foil) named by picture on most frames; Cloudshredder Sliver on frames held flatter (similarity just at the bar when tilted); Megantic Sliver (a foil prerelease promo) only by reading. Foil isn't detected from a single photo; see "Foil from the camera" for the moving-card check.
 
+## Binder pages (Dec 2026, off by default)
+
+Scan settings → "Binder pages" turns on "Scan a binder page" under the camera (adding cards only, not "Cards I own"). One photo of a 9-pocket page (or 12 or 4) → every card is found, flattened and read, and shown as a grid to check. Nothing is added until "Add N cards".
+
+- **Finding the pockets** (`src/scanner/page.ts`). The single-card finder (`detectCard`, a line fit near a guide) doesn't carry over: on a page, cards float in their pockets so their edges don't line up across the page, the lines inside a card (frame, text box) repeat at the same pitch as the pockets, and a black border on a black page has no edge at all. Edge-based grid fits latched onto those inner lines. What works is finding each card as a *busy* blob (text, art and frame lines are busy; backing, seams and sleeves aren't), after taking off a soft glare veil, then numbering the blobs into columns and rows and fitting the grid through their centres (a homography from 4 or more, a turned and scaled grid from fewer). Pockets with no blob (empty, or washed out by glare) come from the grid. Each card is cut out at its blob's centre at the grid's card size and flattened with the same `warpQuad`. A page photographed with the phone turned a quarter turn is found too; a page upside down is told by the reader turning most cards over (`upright` in `page-scan.ts`).
+- **Reading** (`src/scanner/page-scan.ts`): each pocket goes through `identifyCard` unchanged. A pocket with little detail is empty and left out. Then the page's own, stricter rules: *sure* (ticked) only when the reader would add it without asking *and* no look-alike printing could be it: a same-number twin (prerelease "s", promo "p", The List's "SET-123") or a so-so picture match (under 0.6) that the collector line didn't back while the card has other printings. Those are ticked as **printing guessed** and saved as a guessed printing. Not sure of the card, or of its language: it asks, with the same review sheet as a single card. In a page photo a card is under 900 px tall, so its collector line is often too small to read.
+- **Adding** (`src/components/scanner/PageScan.tsx`): the ticked cards go one at a time through the scanner's own add (collection outbox with idempotency keys, want-list ticking, deck cues, into the box from Scan settings); one Undo takes the page back out. Auto finish can't see foil in a still photo, so cards go in non-foil unless only made in foil; tap a card to change it.
+- `POST /api/scan/page?pockets=9|12|4` (photo in, pockets with a small picture each out; changes nothing).
+
+**Measured on composed pages, not on photos of a real binder.** `scripts/scanner/page-sample.mts` builds pages from real card scans (from `cards.scryfall.io`): pockets with seams and welds, black, dark, blue or light backing, clear, black or matte sleeves on some, cards loose in their pockets, some empty pockets or card backs, then "photographs" them at 2250 × 3000 with perspective (up to 12%), a turn of up to 7°, uneven light, a colour cast, a glare band on three in four, noise, blur and JPEG. `npx tsx scripts/scanner/page-eval.mts` measures them. The page rules above were tuned on the first set; the second (`--seed=7`, with quarter-turned photos) was made afterwards and not tuned on.
+
+| 20 Dec | Tuning set, 36 pages | Held-out set, 24 pages |
+|---|---|---|
+| Pockets found | 31 of 36 pages | 19 of 24 pages |
+| Cards on the pages | 291 (and 27 empty pockets) | 189 (and 23 empty) |
+| Cards found | 258 (89%) | 156 (83%) |
+| Right card / right printing | 244 / 204 | 141 / 106 |
+| Ticked as sure | 131 (45%): **0 wrong card, 0 wrong printing** | 70 (37%): **0 wrong card, 0 wrong printing** |
+| Ticked, printing guessed | 78: 0 wrong card, 30 another printing | 45: 0 wrong card, 21 another printing |
+| Asks | 49 (best guess right on 35) | 41 (26) |
+| Empty pockets | 22 of 27 left out, none ticked | 15 of 23 left out, none ticked |
+| Server time per page (shared 4-core machine) | median 6.6 s, slowest 9.5 s | median 5.9 s, slowest 13.2 s |
+
+Before the page's own rules, 3 of 140 sure cards were another printing (a Commander Masters reprint for Modern Horizons 2, a showcase for its borderless twin, a The List copy). Pages where no grid was found: light backing with a page small in the photo, black sleeves on a black page (only the text boxes show), 2 × 2 pages, and too few cards seen in more than one row and column.
+
+Why it's off by default: it hasn't seen a real binder photo; on composed pages under half the cards come ticked as sure and about one page in six isn't found; a 9-card page takes 6-10 s to read. Nothing wrong was ticked as sure, so it's safe to try.
+
+To check it for real, photograph (whole page in the photo, held by hand at a slight angle, as you would): 5 or 6 nine-pocket pages of unsleeved cards in a black page, the same in a clear page, 3 pages of clear-sleeved and 3 of black-sleeved cards, 2 with glare from a lamp across them, 2 with 2 or 3 empty pockets, 1 with the phone turned sideways, and a 12-pocket and a 4-pocket page if you have them. With a list of what's in each pocket, they can go through `page-eval.mts`'s numbers.
+
 ## Next
 
 - Time it on a real phone (`scripts/scanner/live-timing.mts make` turns photos into a fake-camera video, `run` times a build against it in headless Chromium; a phone needs the same by hand with `scanner.debug`). Cards scanned offline are already saved: a card the phone recognised waits in the collection outbox (`src/lib/offline/collection-outbox.ts`), and a picture it couldn't settle waits on the device (`src/lib/offline/scan-store.ts`) and is read once the app can be reached.
@@ -177,4 +206,4 @@ Brayden's hand-held tilt videos (`scan-real/tilt/`, cards being tilted on purpos
 - Read the ★ on the collector line (foil promos), which OCR can't yet tell from •.
 - Read non-English cards' names (the collector line, the number and the picture are used for them today).
 - Optional vision-model fallback for cards OCR can't read.
-- Multi-card scanning (several cards in one photo, e.g. a binder page).
+- Binder pages: check on real photos (see "Binder pages"), then decide whether to turn it on. Pages on a light backing, black sleeves on black pages, and reading pockets two at a time (the reader has one text worker) are the next things to try.
