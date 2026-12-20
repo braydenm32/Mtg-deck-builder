@@ -113,5 +113,53 @@ describe("the deck outbox's send loop", () => {
   });
 });
 
+describe("undoing an add", () => {
+  it("removes the new row once the add has been sent, without cutting the card", async () => {
+    answers = (url, init) => (init.method === "POST" ? json(201, { ok: true, rowId: 42, before: null, wasCut: false }) : json(200, { removed: { id: 42 } }));
+    const key = await queue(add("o-cult"));
+    expect(outbox.undoDeckEdit(key)).toBe(true);
+    await outbox.flushOutbox();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/decks/7/cards", "DELETE /api/decks/7/cards/42?cut=0"]);
+    expect(queued()).toEqual([]);
+  });
+
+  it("puts a suggestion it took back where it was", async () => {
+    const before = { id: 9, deckId: 7, oracleId: "o-cult", quantity: 1, board: "upgrade", role: "ramp", acquire: null, collectionItemId: null, locked: false, addedBy: "builder", score: 3, synergy: null, reason: "Upgrade" };
+    answers = (url, init) => (url.endsWith("/cards") ? json(201, { ok: true, rowId: 9, before, wasCut: false }) : init.method === "DELETE" ? json(200, { removed: { ...before, board: "main" } }) : json(200, { ok: true }));
+    const key = await queue(add("o-cult"));
+    outbox.undoDeckEdit(key);
+    await outbox.flushOutbox();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/decks/7/cards", "DELETE /api/decks/7/cards/9?cut=0", "POST /api/decks/7/cards/restore"]);
+    expect(calls[2].body).toEqual({ removed: before });
+  });
+
+  it("undoes an add tapped while it was on its way, once the server has it", async () => {
+    let answer!: (r: Response) => void;
+    answers = (url, init) => (init.method === "POST" ? new Promise<Response>((r) => (answer = r)) : json(200, { removed: { id: 5 } }));
+    const key = outbox.queueDeckEdit(add("o-cult"));
+    const sending = outbox.flushOutbox();
+    await Promise.resolve();
+    expect(outbox.undoDeckEdit(key)).toBe(true);
+    answer(json(201, { ok: true, rowId: 5, before: null, wasCut: false }));
+    await sending;
+    await outbox.flushOutbox();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/decks/7/cards", "DELETE /api/decks/7/cards/5?cut=0"]);
+    expect(queued()).toEqual([]);
+  });
+
+  it("drops an add undone on its way when it didn't go through", async () => {
+    let answer!: (r: Response) => void;
+    answers = () => new Promise<Response>((r) => (answer = r));
+    const key = outbox.queueDeckEdit(add("o-cult"));
+    const sending = outbox.flushOutbox();
+    await Promise.resolve();
+    outbox.undoDeckEdit(key);
+    answer(json(503));
+    await sending;
+    expect(queued()).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+});
+
 /** The not-saved list, as the page reads it (useOutbox's snapshot). */
 const snapshotFailed = () => outbox.useOutbox().failed;

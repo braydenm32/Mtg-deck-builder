@@ -125,6 +125,29 @@ function newRow(
   };
 }
 
+type RestoredFields = { quantity?: number; board: string; role?: string; acquire?: string | null; locked?: boolean; addedBy?: string; score?: number | null; synergy?: number | null; reason?: string };
+
+/** A row put back with the fields it had before an add changed it, its slot state worked out again. */
+function putBack(v: Pick<LoadedDeck, "deck" | "claiming">, row: DeviceRow, r: RestoredFields, owned?: OwnedIndex): DeviceRow {
+  const board = r.board as DeckRow["board"];
+  const quantity = r.quantity ?? row.quantity;
+  const own = ownership(v, row.oracleId, row.basic, row.state !== "no-data", board, quantity, owned);
+  const acquire = (r.acquire as DeckRow["acquire"]) ?? null;
+  return {
+    ...row,
+    board,
+    quantity,
+    role: r.role ?? row.role,
+    locked: r.locked ?? row.locked,
+    addedBy: r.addedBy ?? row.addedBy,
+    score: r.score !== undefined ? r.score : row.score,
+    synergy: r.synergy !== undefined ? r.synergy : row.synergy,
+    reason: r.reason ?? row.reason,
+    ...own,
+    acquire: own.state === "placed" ? null : acquire,
+  };
+}
+
 /**
  * The deck after `edits`, in order. `details` has the card data for cards added that the deck didn't
  * have rows for; `owned` says whether you have copies of them. Rows an edit names that aren't there
@@ -142,10 +165,11 @@ export function applyDeckEdits(
   for (const e of edits) {
     if (e.deckId !== base.deck.id) continue;
     if (e.kind === "remove") {
-      const row = rows.find((r) => r.id === e.rowId);
-      if (row) gone.set(row.id, row);
-      if (row && (row.board === "main" || row.board === "maybe") && !row.basic) settings = withCut(settings, row.oracleId) ?? settings;
-      rows = rows.filter((r) => r.id !== e.rowId);
+      // Undoing an add: the row may still be the one the device drew for it (its id is the add's key).
+      const row = rows.find((r) => r.id === e.rowId) ?? (e.undoes ? rows.find((r) => r.pendingKey === e.undoes) : undefined);
+      if (row) gone.set(e.rowId, row);
+      if (row && e.cut !== false && (row.board === "main" || row.board === "maybe") && !row.basic) settings = withCut(settings, row.oracleId) ?? settings;
+      rows = rows.filter((r) => r !== row);
     } else if (e.kind === "patch") {
       rows = rows.map((r) => {
         if (r.id !== e.rowId) return r;
@@ -160,20 +184,24 @@ export function applyDeckEdits(
       const id = e.removed.id;
       settings = withoutCut(settings, [e.removed.oracleId]) ?? settings;
       if (rows.some((r) => r.id === id)) continue;
-      const r = e.removed as { quantity?: number; board: string; role?: string; acquire?: string | null; locked?: boolean; addedBy?: string; score?: number | null; synergy?: number | null; reason?: string };
+      const r = e.removed as RestoredFields;
       const before = gone.get(id);
+      // Put back as it was before an add changed it (a suggestion taken, a basic land counted up).
+      const changed = before && (before.board !== r.board || (r.quantity !== undefined && before.quantity !== r.quantity));
       rows.push(
-        before ??
-          newRow(base, id, e.removed.oracleId, e.name, r.board as DeckRow["board"], ctx.details?.get(e.removed.oracleId), ctx.owned, {
-            quantity: r.quantity,
-            role: r.role,
-            acquire: (r.acquire as DeckRow["acquire"]) ?? null,
-            locked: r.locked,
-            addedBy: r.addedBy,
-            score: r.score,
-            synergy: r.synergy,
-            reason: r.reason,
-          }),
+        changed
+          ? putBack(base, before, r, ctx.owned)
+          : (before ??
+              newRow(base, id, e.removed.oracleId, e.name, r.board as DeckRow["board"], ctx.details?.get(e.removed.oracleId), ctx.owned, {
+                quantity: r.quantity,
+                role: r.role,
+                acquire: (r.acquire as DeckRow["acquire"]) ?? null,
+                locked: r.locked,
+                addedBy: r.addedBy,
+                score: r.score,
+                synergy: r.synergy,
+                reason: r.reason,
+              })),
       );
     } else if (e.kind === "add") {
       settings = withoutCut(settings, [e.oracleId]) ?? settings;

@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui";
 import type { AverageCard, AverageCompare as Data } from "@/lib/deck/average";
+import { editsWait, queueDeckEdit, undoDeckEdit } from "@/lib/offline/outbox";
 import { showDeckToast } from "./DeckRowActions";
 
 /** Where you'd get the card: a free copy, one in another deck, or none. */
@@ -21,11 +21,9 @@ function ownership(c: AverageCard) {
  * the picks that are yours alone. Looked up when asked.
  */
 export function AverageCompare({ deckId }: { deckId: number }) {
-  const router = useRouter();
   const [data, setData] = useState<Data>();
   const [state, setState] = useState<"idle" | "looking" | "failed">("idle");
   const [added, setAdded] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<string>();
   const [all, setAll] = useState(false);
 
   async function look() {
@@ -36,19 +34,20 @@ export function AverageCompare({ deckId }: { deckId: number }) {
     setState("idle");
   }
 
-  async function addToMaybe(c: AverageCard) {
+  function addToMaybe(c: AverageCard) {
     if (!c.oracleId) return;
-    setBusy(c.oracleId);
-    const res = await fetch(`/api/decks/${deckId}/cards`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ oracleId: c.oracleId, board: "maybe" }),
-    }).catch(() => undefined);
-    setBusy(undefined);
-    if (!res?.ok) return showDeckToast({ message: "That didn’t save. Try again.", error: true });
+    // Through the device's outbox, like every deck edit: it shows at once, and Undo takes it out again.
+    const key = queueDeckEdit({ kind: "add", deckId, oracleId: c.oracleId, name: c.name, board: "maybe" });
     setAdded((s) => new Set(s).add(c.oracleId!));
-    showDeckToast({ message: `Added ${c.name} to Maybe` });
-    router.refresh();
+    showDeckToast({
+      message: editsWait() ? `Added ${c.name} to Maybe. Saved on this device until it can be sent.` : `Added ${c.name} to Maybe`,
+      undo: async () => {
+        const ok = undoDeckEdit(key);
+        if (ok) setAdded((s) => new Set([...s].filter((x) => x !== c.oracleId)));
+        return ok;
+      },
+      local: true,
+    });
   }
 
   const shown = data?.ok ? (all ? data.missing : data.missing.slice(0, 12)) : [];
@@ -126,10 +125,9 @@ export function AverageCompare({ deckId }: { deckId: number }) {
                         <button
                           type="button"
                           className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm font-semibold text-accent hover:bg-background disabled:opacity-50"
-                          disabled={busy !== undefined}
-                          onClick={() => void addToMaybe(c)}
+                          onClick={() => addToMaybe(c)}
                         >
-                          {busy === c.oracleId ? "Adding…" : "Maybe"}
+                          Maybe
                         </button>
                       ))}
                   </li>

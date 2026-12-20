@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeEdit, editRequest, enqueue, inverseEdit, outcomeOf, rowOverlay, type DeckEdit, type RowSnapshot } from "@/lib/offline/deck-edits";
+import { describeEdit, editRequest, enqueue, inverseEdit, outcomeOf, rowOverlay, undoEdits, type DeckEdit, type RowSnapshot } from "@/lib/offline/deck-edits";
 
 const card: RowSnapshot = { oracleId: "o-sol", name: "Sol Ring", board: "main", locked: false, acquire: null };
 let n = 0;
@@ -64,6 +64,28 @@ describe("deck edits kept on the device", () => {
     // Without the row the server sent back, or for an added card, there's nothing to send.
     expect(inverseEdit(remove(3), { ok: true })).toBeUndefined();
     expect(inverseEdit(add("o"))).toBeUndefined();
+  });
+
+  it("undoes a sent add from the server's answer, without cutting the card", () => {
+    const a = add("o-cult");
+    // A new row: remove it again, and don't put the card on the cut list.
+    const [remove1, ...rest] = undoEdits(a, { ok: true, rowId: 41, before: null, wasCut: false });
+    expect(rest).toEqual([]);
+    expect(remove1).toMatchObject({ kind: "remove", deckId: 7, rowId: 41, cut: false, undoes: a.key, card: { oracleId: "o-cult", name: "Cultivate", board: "main" } });
+    expect(editRequest({ ...(remove1 as DeckEdit), key: "u", at: 0 })).toEqual({ url: "/api/decks/7/cards/41?cut=0", method: "DELETE" });
+    // A card you had cut before adding it goes back on the cut list.
+    expect(undoEdits(a, { rowId: 41, before: null, wasCut: true })[0]).not.toHaveProperty("cut");
+    // A row the add changed (a suggestion taken, a basic land counted up): removed and put back as it was.
+    const before = { id: 9, deckId: 7, oracleId: "o-cult", board: "upgrade", quantity: 1, locked: false };
+    expect(undoEdits(a, { rowId: 9, before, wasCut: false })).toMatchObject([
+      { kind: "remove", rowId: 9, cut: false },
+      { kind: "restore", removed: before, name: "Cultivate" },
+    ]);
+    // No answer (sent before the app was last opened): nothing to send.
+    expect(undoEdits(a, undefined)).toEqual([]);
+    expect(undoEdits(a, { ok: true })).toEqual([]);
+    // Other edits undo as before.
+    expect(undoEdits(patch(3, { locked: true }))).toMatchObject([{ kind: "patch", patch: { locked: false } }]);
   });
 
   it("folds repeated changes to a row into one, and drops a change that's been turned back", () => {
