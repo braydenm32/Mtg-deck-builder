@@ -1,0 +1,194 @@
+[
+ {
+  "tag": "original",
+  "id": "018a66fc-e7aa-42df-a622-50743cb20183",
+  "oracleId": "e4190320-5854-479e-be11-a5d5ef3db6a6",
+  "name": "Noyan Dar, Roil Shaper",
+  "set": "bfz",
+  "cn": "216"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "14e80ae2-f960-4ee0-a2eb-9eb7581159df",
+  "oracleId": "e4190320-5854-479e-be11-a5d5ef3db6a6",
+  "name": "Noyan Dar, Roil Shaper",
+  "set": "pbfz",
+  "cn": "216s"
+ },
+ {
+  "tag": "original",
+  "id": "0279fd3c-9252-4958-9d7a-5f33aa25907e",
+  "oracleId": "152b91c9-cc07-4ca8-944f-9bc2242a2283",
+  "name": "Whir of Invention",
+  "set": "aer",
+  "cn": "49"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "73622e2f-5f3a-4ab2-a87b-de45f179bc5b",
+  "oracleId": "152b91c9-cc07-4ca8-944f-9bc2242a2283",
+  "name": "Whir of Invention",
+  "set": "paer",
+  "cn": "49s"
+ },
+ {
+  "tag": "original",
+  "id": "f754b385-a28d-48de-a91f-2b4f33cc47f7",
+  "oracleId": "19ba0f2d-4de3-49a0-be7d-da0aa220cd8a",
+  "name": "Sorcerer Class",
+  "set": "afr",
+  "cn": "233"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "7f647096-f6b8-439a-948f-c49a851aa3b1",
+  "oracleId": "19ba0f2d-4de3-49a0-be7d-da0aa220cd8a",
+  "name": "Sorcerer Class",
+  "set": "pafr",
+  "cn": "233p"
+ },
+ {
+  "tag": "original",
+  "id": "8060b717-94c9-4962-9676-0b1ca6a357a8",
+  "oracleId": "d5b131c7-29d4-4745-95e3-70bdf9bf54b3",
+  "name": "Triskaidekaphobia",
+  "set": "soi",
+  "cn": "141"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "a11bf081-c870-4ebb-9b19-9aaffdef73bf",
+  "oracleId": "d5b131c7-29d4-4745-95e3-70bdf9bf54b3",
+  "name": "Triskaidekaphobia",
+  "set": "psoi",
+  "cn": "141s"
+ },
+ {
+  "tag": "original",
+  "id": "7eb9e83d-515d-4911-a06b-9982200277b2",
+  "oracleId": "93056597-b964-421f-be2f-e92abef1c2a4",
+  "name": "Emeritus of Woe // Demonic Tutor",
+  "set": "sos",
+  "cn": "80"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "bc27b7a7-e9ad-4305-a6e1-863f028030eb",
+  "oracleId": "93056597-b964-421f-be2f-e92abef1c2a4",
+  "name": "Emeritus of Woe // Demonic Tutor",
+  "set": "psos",
+  "cn": "80p"
+ },
+ {
+  "tag": "original",
+  "id": "bda2fa87-81c0-41ac-8831-556ce392c058",
+  "oracleId": "1766f1f4-0924-4436-8379-94030adcccc5",
+  "name": "Flare of Cultivation",
+  "set": "mh3",
+  "cn": "154"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "dd6bb827-481c-4878-80f1-7644347120aa",
+  "oracleId": "1766f1f4-0924-4436-8379-94030adcccc5",
+  "name": "Flare of Cultivation",
+  "set": "pmh3",
+  "cn": "154s"
+ },
+ {
+  "tag": "original",
+  "id": "2436aa14-9200-4295-8041-b682cf3c4216",
+  "oracleId": "da307ea2-4df7-4d6b-be0f-9dc6ac93db61",
+  "name": "Baldur's Gate",
+  "set": "clb",
+  "cn": "345"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "bcbed9d0-622d-4307-8c2b-39a7c7dfaa42",
+  "oracleId": "da307ea2-4df7-4d6b-be0f-9dc6ac93db61",
+  "name": "Baldur's Gate",
+  "set": "pclb",
+  "cn": "345s"
+ },
+ {
+  "tag": "original",
+  "id": "f0c5449a-d63b-4b22-9432-8f0365c3c4d9",
+  "oracleId": "d41987b0-2ea0-4cc7-8608-70c486db76eb",
+  "name": "Path of Peril",
+  "set": "vow",
+  "cn": "124"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "ce491d30-10b2-4613-81d2-e99555366a13",
+  "oracleId": "d41987b0-2ea0-4cc7-8608-70c486db76eb",
+  "name": "Path of Peril",
+  "set": "pvow",
+  "cn": "124s"
+ },
+ {
+  "tag": "original",
+  "id": "884f6948-3e03-48c6-8be2-6f2539386c9d",
+  "oracleId": "470ec98e-120c-446d-ade6-7d80aa836b55",
+  "name": "Aetherworks Marvel",
+  "set": "kld",
+  "cn": "193"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "3f92cfc3-7b87-4945-b7d6-b106c9d8bfed",
+  "oracleId": "470ec98e-120c-446d-ade6-7d80aa836b55",
+  "name": "Aetherworks Marvel",
+  "set": "pkld",
+  "cn": "193s"
+ },
+ {
+  "tag": "original",
+  "id": "71ff86e9-1ce6-43cc-8135-f2adb1b6c5a7",
+  "oracleId": "1612a08f-fc1f-45cf-ae03-5f021a46869d",
+  "name": "In the Trenches",
+  "set": "bro",
+  "cn": "8"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "1b0257be-7de8-4c30-86f2-ac1e0f915855",
+  "oracleId": "1612a08f-fc1f-45cf-ae03-5f021a46869d",
+  "name": "In the Trenches",
+  "set": "pbro",
+  "cn": "8s"
+ },
+ {
+  "tag": "original",
+  "id": "5b03132c-0bb7-48f9-babd-6e106d8f202c",
+  "oracleId": "2facb1b3-4522-4610-a0ab-29ac53ca7fcd",
+  "name": "Greenwarden of Murasa",
+  "set": "bfz",
+  "cn": "174"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "e0fd55f1-fe89-43b6-ad62-ccd487e84460",
+  "oracleId": "2facb1b3-4522-4610-a0ab-29ac53ca7fcd",
+  "name": "Greenwarden of Murasa",
+  "set": "pbfz",
+  "cn": "174s"
+ },
+ {
+  "tag": "original",
+  "id": "d27ff523-0ff3-480d-ae95-ff5e04483e40",
+  "oracleId": "e091718c-0c26-46d9-b694-f95effbac3e5",
+  "name": "Mina and Denn, Wildborn",
+  "set": "ogw",
+  "cn": "156"
+ },
+ {
+  "tag": "stamped promo",
+  "id": "2dd2e1df-8660-4377-826e-2501ce97108f",
+  "oracleId": "e091718c-0c26-46d9-b694-f95effbac3e5",
+  "name": "Mina and Denn, Wildborn",
+  "set": "pogw",
+  "cn": "156s"
+ }
+]

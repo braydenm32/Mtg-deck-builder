@@ -1,0 +1,322 @@
+[
+ {
+  "tag": "original, modern",
+  "id": "9a7800f7-95cd-4f5c-b054-4afad8924367",
+  "oracleId": "ffc95093-24a2-4616-a44a-24788e8df9c8",
+  "name": "Trinket Mage",
+  "set": "ddu",
+  "cn": "41"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "586a4c31-65c7-4c7f-b5f6-74b105b2a629",
+  "oracleId": "ffc95093-24a2-4616-a44a-24788e8df9c8",
+  "name": "Trinket Mage",
+  "set": "plst",
+  "cn": "ddu-41"
+ },
+ {
+  "tag": "original, modern",
+  "id": "0279fd3c-9252-4958-9d7a-5f33aa25907e",
+  "oracleId": "152b91c9-cc07-4ca8-944f-9bc2242a2283",
+  "name": "Whir of Invention",
+  "set": "aer",
+  "cn": "49"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "a679659c-7fed-4afa-9b99-fdeb8ccda964",
+  "oracleId": "152b91c9-cc07-4ca8-944f-9bc2242a2283",
+  "name": "Whir of Invention",
+  "set": "plst",
+  "cn": "aer-49"
+ },
+ {
+  "tag": "original, modern",
+  "id": "58c76a0c-f13c-483c-bb7b-9af21d7fc924",
+  "oracleId": "f29dc596-2121-4421-8463-15f6c2e8b9b3",
+  "name": "Rogue's Passage",
+  "set": "mic",
+  "cn": "179"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "79bf2933-b4c0-4335-9754-dae1a7c021cf",
+  "oracleId": "f29dc596-2121-4421-8463-15f6c2e8b9b3",
+  "name": "Rogue's Passage",
+  "set": "plst",
+  "cn": "mic-179"
+ },
+ {
+  "tag": "original, modern",
+  "id": "62add4fe-c19e-40bd-82f6-cb1307a331b1",
+  "oracleId": "d40ea3d9-8c48-4846-b1f4-99018d4fd789",
+  "name": "Esper Charm",
+  "set": "c18",
+  "cn": "179"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "6804aa61-c2f7-4cd9-a348-8313a4305b5e",
+  "oracleId": "d40ea3d9-8c48-4846-b1f4-99018d4fd789",
+  "name": "Esper Charm",
+  "set": "plst",
+  "cn": "c18-179"
+ },
+ {
+  "tag": "original, modern",
+  "id": "2436aa14-9200-4295-8041-b682cf3c4216",
+  "oracleId": "da307ea2-4df7-4d6b-be0f-9dc6ac93db61",
+  "name": "Baldur's Gate",
+  "set": "clb",
+  "cn": "345"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "096012fb-a92b-4842-aee3-56d6598e9419",
+  "oracleId": "da307ea2-4df7-4d6b-be0f-9dc6ac93db61",
+  "name": "Baldur's Gate",
+  "set": "plst",
+  "cn": "clb-345"
+ },
+ {
+  "tag": "original, modern",
+  "id": "cc36705f-9b1a-42fe-bebd-f23c7af8a368",
+  "oracleId": "aae76e5c-f5e0-4d18-b465-e6a829be908a",
+  "name": "Shiny Impetus",
+  "set": "tdc",
+  "cn": "231"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "bf3054a3-6473-4c2c-b277-26e23d10443a",
+  "oracleId": "aae76e5c-f5e0-4d18-b465-e6a829be908a",
+  "name": "Shiny Impetus",
+  "set": "plst",
+  "cn": "tdc-231"
+ },
+ {
+  "tag": "original, modern",
+  "id": "6fe64569-c1b6-4bd4-a742-6ee46ea5181c",
+  "oracleId": "86f2890d-3e5a-48db-bb22-a6cb8cbd39ce",
+  "name": "Encampment Keeper",
+  "set": "xln",
+  "cn": "11"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "5eb32517-6bd8-4918-b3f8-70c5cf512d7c",
+  "oracleId": "86f2890d-3e5a-48db-bb22-a6cb8cbd39ce",
+  "name": "Encampment Keeper",
+  "set": "plst",
+  "cn": "xln-11"
+ },
+ {
+  "tag": "original, modern",
+  "id": "4e080dc5-361e-4e0b-b0d6-9ca060edceed",
+  "oracleId": "c0ce54a1-14a1-45f3-91d0-c57b581afc63",
+  "name": "Skyline Despot",
+  "set": "cmm",
+  "cn": "254"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "0ffd1fc6-7a55-4ec1-b540-48d6597fe943",
+  "oracleId": "c0ce54a1-14a1-45f3-91d0-c57b581afc63",
+  "name": "Skyline Despot",
+  "set": "plst",
+  "cn": "cmm-254"
+ },
+ {
+  "tag": "original, modern",
+  "id": "f42f6b8a-d2cf-4cb2-b967-49d3862540f9",
+  "oracleId": "394c6de5-7957-4a0b-a6b9-ee0c707cd022",
+  "name": "Forgotten Cave",
+  "set": "m3c",
+  "cn": "343"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "bd75c360-931e-4bce-8e25-dd1d361efcc3",
+  "oracleId": "394c6de5-7957-4a0b-a6b9-ee0c707cd022",
+  "name": "Forgotten Cave",
+  "set": "plst",
+  "cn": "m3c-343"
+ },
+ {
+  "tag": "original, modern",
+  "id": "d27ff523-0ff3-480d-ae95-ff5e04483e40",
+  "oracleId": "e091718c-0c26-46d9-b694-f95effbac3e5",
+  "name": "Mina and Denn, Wildborn",
+  "set": "ogw",
+  "cn": "156"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "57d64a72-d7fa-460e-a215-5a0fe6ca3598",
+  "oracleId": "e091718c-0c26-46d9-b694-f95effbac3e5",
+  "name": "Mina and Denn, Wildborn",
+  "set": "plst",
+  "cn": "ogw-156"
+ },
+ {
+  "tag": "original, modern",
+  "id": "43435939-20cf-49c9-8e37-63681740399b",
+  "oracleId": "1a60dc0f-e387-4d28-8ff0-c3f1883d0c5d",
+  "name": "Hamlet Captain",
+  "set": "emn",
+  "cn": "161"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "fd8f9cd1-1c43-4778-b8e9-ce51b81984d3",
+  "oracleId": "1a60dc0f-e387-4d28-8ff0-c3f1883d0c5d",
+  "name": "Hamlet Captain",
+  "set": "plst",
+  "cn": "emn-161"
+ },
+ {
+  "tag": "original, modern",
+  "id": "ca600b3f-2c70-489b-b218-6e3245b90114",
+  "oracleId": "9a440122-a015-4af2-b270-37f019884458",
+  "name": "Diamond Mare",
+  "set": "m19",
+  "cn": "231"
+ },
+ {
+  "tag": "List copy, modern",
+  "id": "e2a4cdab-5dd7-4119-bfdc-21980db58058",
+  "oracleId": "9a440122-a015-4af2-b270-37f019884458",
+  "name": "Diamond Mare",
+  "set": "plst",
+  "cn": "m19-231"
+ },
+ {
+  "tag": "original, older",
+  "id": "8c7ebec7-7375-4362-9489-437ff9305f19",
+  "oracleId": "904b2caf-e083-4917-8841-95f48d90dc0c",
+  "name": "Weatherseed Faeries",
+  "set": "ulg",
+  "cn": "48"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "b04cf93a-91d3-4e43-bb35-9e13b4a8be78",
+  "oracleId": "904b2caf-e083-4917-8841-95f48d90dc0c",
+  "name": "Weatherseed Faeries",
+  "set": "plst",
+  "cn": "ulg-48"
+ },
+ {
+  "tag": "original, older",
+  "id": "9c2b9302-fca6-43ca-a01c-03aec51acd0d",
+  "oracleId": "51af8662-07e6-4771-8ff2-c54364987698",
+  "name": "Trokin High Guard",
+  "set": "p02",
+  "cn": "26"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "46c698eb-cff4-4288-a083-883daf174c63",
+  "oracleId": "51af8662-07e6-4771-8ff2-c54364987698",
+  "name": "Trokin High Guard",
+  "set": "plst",
+  "cn": "p02-26"
+ },
+ {
+  "tag": "original, older",
+  "id": "2f752339-003d-4ded-b2bf-e4200fc8d5d6",
+  "oracleId": "97db6c39-e690-49b6-93a6-e51b8dfad10b",
+  "name": "Spore Frog",
+  "set": "pcy",
+  "cn": "126"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "e6e31407-2038-45b0-ac15-79c55a3119c4",
+  "oracleId": "97db6c39-e690-49b6-93a6-e51b8dfad10b",
+  "name": "Spore Frog",
+  "set": "plst",
+  "cn": "pcy-126"
+ },
+ {
+  "tag": "original, older",
+  "id": "18325283-ace8-414b-bf48-2ed36b5a9c24",
+  "oracleId": "38dd86a2-652c-42b7-9b21-2fad059cc706",
+  "name": "Patron of the Akki",
+  "set": "bok",
+  "cn": "115"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "eadad040-8015-48d4-a9a3-8b288b69e48d",
+  "oracleId": "38dd86a2-652c-42b7-9b21-2fad059cc706",
+  "name": "Patron of the Akki",
+  "set": "plst",
+  "cn": "bok-115"
+ },
+ {
+  "tag": "original, older",
+  "id": "b344511d-631e-4f1d-9d7d-d7c89a473d1b",
+  "oracleId": "26fbfab5-f479-49f2-b36b-a3ebf964741f",
+  "name": "Force of Savagery",
+  "set": "fut",
+  "cn": "126"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "9761e4ff-974e-4eb4-9e8c-c604d94629c6",
+  "oracleId": "26fbfab5-f479-49f2-b36b-a3ebf964741f",
+  "name": "Force of Savagery",
+  "set": "plst",
+  "cn": "fut-126"
+ },
+ {
+  "tag": "original, older",
+  "id": "79324f73-25cd-477a-b4f0-fd3e1319e451",
+  "oracleId": "3e771f5b-2de3-4a1b-8281-ab1f7491e5a1",
+  "name": "Fungusaur",
+  "set": "8ed",
+  "cn": "250"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "4253137c-a8e1-4d8a-b12b-84beb4bb0f9e",
+  "oracleId": "3e771f5b-2de3-4a1b-8281-ab1f7491e5a1",
+  "name": "Fungusaur",
+  "set": "plst",
+  "cn": "8ed-250"
+ },
+ {
+  "tag": "original, older",
+  "id": "1203f98a-fb6e-4f16-88e3-553eba177450",
+  "oracleId": "db5380ed-ba28-4ea2-abc3-4998e2022903",
+  "name": "Ancestral Mask",
+  "set": "mmq",
+  "cn": "229"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "09f97283-3325-424a-9f31-65fe9a0bff97",
+  "oracleId": "db5380ed-ba28-4ea2-abc3-4998e2022903",
+  "name": "Ancestral Mask",
+  "set": "plst",
+  "cn": "mmq-229"
+ },
+ {
+  "tag": "original, older",
+  "id": "425b3c5b-de65-46b2-b26d-347cc31beb4c",
+  "oracleId": "b1c346a4-fc9b-474a-9d51-cac168e363fa",
+  "name": "Maelstrom Nexus",
+  "set": "arb",
+  "cn": "130"
+ },
+ {
+  "tag": "List copy, older",
+  "id": "89ad7892-07c6-4689-b45d-61f15f31fe85",
+  "oracleId": "b1c346a4-fc9b-474a-9d51-cac168e363fa",
+  "name": "Maelstrom Nexus",
+  "set": "plst",
+  "cn": "arb-130"
+ }
+]
