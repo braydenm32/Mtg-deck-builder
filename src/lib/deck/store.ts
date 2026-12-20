@@ -1123,6 +1123,11 @@ export async function getDeck(db: Db, deckId: number) {
   return v;
 }
 
+/** A few decks by id, in one go (the game-night pack list): never getDeck in a loop. */
+export async function getDecks(db: Db, deckIds: number[]) {
+  return deckIds.length ? deckViews(db, deckIds) : [];
+}
+
 /** How many claiming decks want each card (as commander, in the 99, or wanted). */
 async function wantCounts(db: Db, oracleIds: string[]) {
   if (!oracleIds.length) return new Map<string, number>();

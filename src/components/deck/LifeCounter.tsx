@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui";
@@ -151,6 +152,9 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         <button type="button" className="h-12 w-full rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg" onClick={() => setGame(newGame(count))}>
           Start the game
         </button>
+        <Link href={`/decks/game-night?d=${deckId}`} className="flex min-h-11 items-center justify-center text-sm text-muted hover:text-foreground">
+          Tokens and counters to bring
+        </Link>
       </section>
     );
   }
