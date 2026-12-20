@@ -99,7 +99,7 @@ export default async function ImportResult({ params }: { params: Promise<{ id: s
         </div>
         {!undoable && !undone && (
           <p className="text-xs text-muted">
-            {batch.snapshot
+            {batch.hasSnapshot
               ? `Only the latest import from ${label} can be undone, and a newer one came after this.`
               : "This import can’t be undone: it was made before Undo kept a copy of your cards."}
           </p>

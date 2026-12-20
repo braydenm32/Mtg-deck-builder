@@ -92,6 +92,8 @@ const FIELDS = {
   purchasePrice: ["purchase price", "purchase price (usd)", "my price", "price bought", "purchase_price", "acquired price"],
   tcgplayerId: ["tcgplayer id", "tcgplayer product id", "product id", "tcgplayer_id"],
   printingConfidence: ["printing confidence"],
+  /** Only read from this app's own export (Moxfield's "Tags" column is a place, for instance). */
+  tags: ["tags"],
 } as const;
 
 type Field = keyof typeof FIELDS;
@@ -126,6 +128,7 @@ export function mapColumns(headers: string[], source: CsvSource): ColumnMap {
     map.name = byKey.get("product name") ?? map.name;
     map.tcgplayerId = byKey.get("tcgplayer id") ?? map.tcgplayerId;
   }
+  if (source !== "deck-tutor") delete map.tags;
   if (source === "mythic-tools" && map.location && byKey.has("container type")) {
     // keep Container Name as the location ("bulk", "Trade binder")
   }
@@ -227,6 +230,7 @@ export function parseCollectionCsv(text: string, forceSource?: CsvSource): Parse
       purchasePrice: parsePrice(get("purchasePrice")),
       // Our own export keeps a guessed printing a guess, so a round trip doesn't make it look certain.
       ...(get("printingConfidence")?.toLowerCase() === "guessed" ? { printingConfidence: "guessed" as const } : {}),
+      ...(get("tags") ? { tags: get("tags")!.split(",").map((t) => t.trim()).filter(Boolean) } : {}),
     };
     const id = entry.identity;
     if (!id.scryfallId && !id.name && !(id.setCode && id.collectorNumber) && !id.tcgplayerId) {

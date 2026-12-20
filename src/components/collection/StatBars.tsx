@@ -36,7 +36,7 @@ export function CurveBars({ bars, average }: { bars: StatBar[]; average: number 
       <ul className="grid h-36 grid-cols-8 items-end gap-1.5">
         {bars.map((b) => (
           <li key={b.key} className="h-full">
-            <Link href={b.href} className="flex h-full flex-col items-center gap-1 rounded-lg pt-1 hover:bg-(--panel-2)" aria-label={`Mana value ${b.label}: ${fmt(b.count)} cards`}>
+            <Link href={b.href} className="flex h-full flex-col items-center gap-1 rounded-lg pt-1 hover:bg-(--panel-2)" aria-label={`Mana value ${b.label}: ${fmt(b.count)} ${b.count === 1 ? "card" : "cards"}`}>
               {/* The count rides on top of its column; the top 1rem is kept for the tallest one's count. */}
               <span className="relative w-full flex-1">
                 <span

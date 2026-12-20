@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Sheet } from "@/components/deck/Sheet";
 import type { Place } from "@/lib/collection/locations";
+import { PLACE_MAX_LENGTH } from "@/lib/collection/limits";
 
 /**
  * Pick where cards go: the boxes and binders you already have, most cards first, or a new one.
@@ -100,7 +101,7 @@ export function MoveSheet({
             id="move-new"
             value={fresh}
             onChange={(e) => setFresh(e.target.value)}
-            maxLength={120}
+            maxLength={PLACE_MAX_LENGTH}
             placeholder={placeholder ?? (options.length ? "Or a new box or binder" : "Name a box or binder")}
             className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-background px-3 text-[16px] placeholder:text-muted"
             enterKeyHint="done"

@@ -257,7 +257,7 @@ export default async function Today() {
           <Link
             href="/collection"
             className="flex min-h-11 items-center gap-1 text-sm text-muted tabular-nums hover:text-foreground"
-            aria-label={`Collection: ${fmt(collection.copies)} cards, ${fmt(collection.unique)} unique${value ? `, worth ${value}` : ""}`}
+            aria-label={`Collection: ${fmt(collection.copies)} ${plural(collection.copies, "card", "cards")}, ${fmt(collection.unique)} unique${value ? `, worth ${value}` : ""}`}
           >
             <span>
               {fmt(collection.copies)} {plural(collection.copies, "card", "cards")}

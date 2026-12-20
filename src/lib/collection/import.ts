@@ -4,6 +4,7 @@ import { collectionItems, importBatches, unmatchedRows } from "@/db/schema";
 import { parseCollectionCsv, SOURCE_LABELS, type CsvSource } from "@/lib/ingest/csv";
 import { looksLikeCsv, parseCardList } from "@/lib/ingest/text";
 import type { CardEntry } from "@/lib/cards/identity";
+import { holdersByStack, mustRelease, redeal, unlinkStatements, type Holder } from "./deck-claims";
 import { addCards, resolveEntries, syncSource, type SyncDiff } from "./service";
 
 export type ImportMode =
@@ -97,8 +98,13 @@ export type ImportPreview = {
   existingFromSource: number;
   /** What "update" would change (only computed when there's an earlier import of this source). */
   diff?: SyncDiff;
-  /** The mode the form should start on: "update" when this app was imported before. */
+  /**
+   * The mode the form should start on: "update" when this app was imported before, unless the file
+   * looks like only part of what you have from it (see looksPartial).
+   */
   suggestedMode: "add" | "update";
+  /** Updating from this file would take out a large share of the cards from this app (looksPartial). */
+  partial: boolean;
   /** Mythic Tools container types/names in the file, e.g. [{ type: "list", name: "bulk", copies: 115 }]. */
   containers: { type: string; name: string; copies: number }[];
 };
@@ -110,6 +116,8 @@ export async function previewImport(db: Db, input: Pick<ImportInput, "text" | "s
     .select({ n: sql<number>`COALESCE(SUM(${collectionItems.quantity}), 0)` })
     .from(collectionItems)
     .where(eq(collectionItems.source, p.source));
+  const diff = Number(existing?.n ?? 0) > 0 ? await dryRunUpdate(db, p) : undefined;
+  const partial = !!diff && looksPartial(diff);
   return {
     source: p.source,
     sourceLabel: p.sourceLabel,
@@ -127,10 +135,23 @@ export async function previewImport(db: Db, input: Pick<ImportInput, "text" | "s
       lang: r.entry.identity.lang,
     })),
     existingFromSource: Number(existing?.n ?? 0),
-    diff: Number(existing?.n ?? 0) > 0 ? await dryRunUpdate(db, p) : undefined,
-    suggestedMode: Number(existing?.n ?? 0) > 0 ? "update" : "add",
+    diff,
+    suggestedMode: diff && !partial ? "update" : "add",
+    partial,
     containers: containersOf(p),
   };
+}
+
+/**
+ * Does this file look like only part of what you have from the app (a "new purchases" export, one
+ * binder, a few rows), rather than all of it? Then "Update what you have" would remove the rest, so
+ * the form starts on "Add on top" and says so. The rule: updating would take out more than a quarter
+ * of the copies you have from the app, and either at least 10 copies or more copies than the file
+ * keeps. A full re-export that drops the few cards you sold or traded stays an update.
+ */
+export function looksPartial(diff: Pick<SyncDiff, "copiesBefore" | "copiesAfter" | "copiesRemoved">): boolean {
+  const gone = diff.copiesRemoved ?? Math.max(0, diff.copiesBefore - diff.copiesAfter);
+  return gone * 4 > diff.copiesBefore && (gone >= 10 || gone > diff.copiesAfter);
 }
 
 function containersOf(p: Parsed): ImportPreview["containers"] {
@@ -242,10 +263,30 @@ export async function importCollection(db: Db, input: ImportInput): Promise<Impo
   };
 }
 
+/**
+ * A batch's columns without its undo snapshot (a copy of every stack from that app, megabytes for a
+ * big collection), plus whether it has one. Only undoImport reads the snapshot itself.
+ */
+const batchColumns = {
+  id: importBatches.id,
+  source: importBatches.source,
+  filename: importBatches.filename,
+  createdAt: importBatches.createdAt,
+  rowCount: importBatches.rowCount,
+  matchedCount: importBatches.matchedCount,
+  unmatchedCount: importBatches.unmatchedCount,
+  mode: importBatches.mode,
+  undoneAt: importBatches.undoneAt,
+  hasSnapshot: sql<boolean>`${importBatches.snapshot} IS NOT NULL`.mapWith(Boolean),
+};
+
 /** Can this import still be undone? Only the latest import of its source, and only once. */
 export async function canUndo(db: Db, batchId: number): Promise<boolean> {
-  const [b] = await db.select().from(importBatches).where(eq(importBatches.id, batchId));
-  if (!b || b.undoneAt || !b.snapshot) return false;
+  const [b] = await db
+    .select({ id: importBatches.id, source: importBatches.source, undoneAt: importBatches.undoneAt, hasSnapshot: batchColumns.hasSnapshot })
+    .from(importBatches)
+    .where(eq(importBatches.id, batchId));
+  if (!b || b.undoneAt || !b.hasSnapshot) return false;
   const [latest] = await db
     .select({ id: importBatches.id })
     .from(importBatches)
@@ -261,22 +302,44 @@ export async function canUndo(db: Db, batchId: number): Promise<boolean> {
  */
 export async function undoImport(db: Db, batchId: number): Promise<boolean> {
   if (!(await canUndo(db, batchId))) return false;
-  const [b] = await db.select().from(importBatches).where(eq(importBatches.id, batchId));
+  const [b] = await db
+    .select({ source: importBatches.source, snapshot: importBatches.snapshot, result: importBatches.result })
+    .from(importBatches)
+    .where(eq(importBatches.id, batchId));
   const snapshot = (b.snapshot ?? []) as (typeof collectionItems.$inferSelect)[];
+  // Decks holding copies the undo takes away (stacks the import made or grew) let go of them, and
+  // decks the import took copies from are dealt again once the stacks are back.
+  const before = new Map(snapshot.map((r) => [r.id, r.quantity]));
+  const current = await db.select({ id: collectionItems.id }).from(collectionItems).where(eq(collectionItems.source, b.source));
+  const holders = current.length ? await holdersByStack(db) : new Map<number, Holder[]>();
+  const release = current.flatMap((c) => mustRelease(holders.get(c.id) ?? [], before.get(c.id) ?? 0));
   await db.transaction(async (tx) => {
+    for (const st of unlinkStatements(
+      tx,
+      release.map((h) => h.id),
+    ))
+      await st;
     await tx.delete(collectionItems).where(eq(collectionItems.source, b.source));
     for (let i = 0; i < snapshot.length; i += 200) await tx.insert(collectionItems).values(snapshot.slice(i, i + 200));
     await tx.update(importBatches).set({ undoneAt: new Date().toISOString() }).where(eq(importBatches.id, batchId));
   });
+  const result = b.result as ImportResult | null;
+  await redeal(db, [...release.map((h) => h.deckId), ...(result?.diff?.decks ?? [])]);
   return true;
 }
 
 /** A batch, what it did (`result`, null for imports made before results were kept) and its unmatched rows. */
 export async function getBatch(db: Db, id: number) {
-  const [batch] = await db.select().from(importBatches).where(eq(importBatches.id, id));
-  if (!batch) return undefined;
-  const misses = await db.select().from(unmatchedRows).where(eq(unmatchedRows.batchId, id)).orderBy(unmatchedRows.rowNumber);
-  return { batch, result: (batch.result as ImportResult | null) ?? null, misses, open: misses.filter((m) => !m.resolvedAt).length };
+  const [[row], misses] = await db.batch([
+    db
+      .select({ ...batchColumns, result: importBatches.result })
+      .from(importBatches)
+      .where(eq(importBatches.id, id)),
+    db.select().from(unmatchedRows).where(eq(unmatchedRows.batchId, id)).orderBy(unmatchedRows.rowNumber),
+  ]);
+  if (!row) return undefined;
+  const { result, ...batch } = row;
+  return { batch, result: (result as ImportResult | null) ?? null, misses, open: misses.filter((m) => !m.resolvedAt).length };
 }
 
 export type MissResolution = "added" | "not-owned";
@@ -302,8 +365,9 @@ export async function openMissCounts(db: Db, batchIds: number[]): Promise<Map<nu
   return new Map(rows.map((r) => [r.batchId, Number(r.n)]));
 }
 
+/** The latest imports, newest first, without their undo snapshots. */
 export async function recentBatches(db: Db, limit = 10) {
-  return db.select().from(importBatches).orderBy(desc(importBatches.id)).limit(limit);
+  return db.select(batchColumns).from(importBatches).orderBy(desc(importBatches.id)).limit(limit);
 }
 
 export function sourceLabel(source: string): string {
