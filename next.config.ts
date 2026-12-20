@@ -54,6 +54,9 @@ const nextConfig: NextConfig = {
       // On Vercel the database is always Turso over HTTPS (@libsql/client/web, src/db/client.ts):
       // the native SQLite engine (10 MB, in every function) is for a database file on disk.
       ...(lean ? ["./node_modules/@libsql/linux-*/**/*", "./node_modules/@libsql/darwin-*/**/*", "./node_modules/@libsql/win32-*/**/*"] : []),
+      // A database file on this machine (./data/mtg.db, well over 100 MB with card data) is never
+      // part of a Vercel function; without this the size check fails wherever the app has been run.
+      ...(lean ? ["./data/**/*"] : []),
     ],
   },
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),

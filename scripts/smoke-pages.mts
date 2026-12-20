@@ -118,6 +118,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/decks/shared": () => ["/api/decks/shared"],
   "/api/decks/themes": (s) => ["/api/decks/themes", `/api/decks/themes?commander=${s.oracleId}`],
   "/api/import/[id]": (s) => [`/api/import/${s.batch}`],
+  "/api/import/[id]/undo": (s) => [`/api/import/${s.batch}/undo`],
   "/api/push": () => ["/api/push"],
   "/api/push/notice": () => ["/api/push/notice"],
   "/api/search": () => ["/api/search?q=sol"],
@@ -126,6 +127,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/wants": () => ["/api/wants"],
 };
 const API_SKIPPED: Record<string, string> = {
+  "/api/cron/backup": "the nightly backup download (answers only the CRON_SECRET, which isn't set here; tests/backup.test.ts covers it)",
   "/api/cron/cards": "a scheduled job (needs CRON_SECRET; downloads card data)",
   "/api/cron/prices": "a scheduled job (needs CRON_SECRET; downloads prices)",
   "/api/precons": "asks MTGJSON for the precon list (outside network)",

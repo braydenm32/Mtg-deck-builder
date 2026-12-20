@@ -130,8 +130,9 @@ All in `src/db/schema.ts`. Downloaded data (can be fetched again):
 - **`art_tags`**: Scryfall's art tags (what a picture shows), for a deck's look.
 - **`edhrec_cache`**: EDHREC pages, cached for 7 days.
 - **`meta`**: key/value bookkeeping: download progress, caches, settings (see `AGENTS.md` for the keys).
+- **`request_keys`**: changes from your devices that are already saved, so one sent twice isn't done twice (kept 30 days).
 
-Yours (a backup, `src/lib/backup.ts`, should hold all of these):
+Yours (a backup, `src/lib/backup.ts`, holds all of these; `tests/backup.test.ts` checks no table is forgotten):
 
 - **`collection_items`**: what you own. Each row is a *stack*: a printing in one finish, condition, language and location, plus a quantity. Adding an identical stack bumps the quantity.
 - **`collection_events`**: the activity log (added, removed, moved, sold).

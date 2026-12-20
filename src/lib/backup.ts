@@ -46,8 +46,9 @@ type DeckCard = typeof deckCards.$inferSelect;
 type CustomCardRow = typeof cards.$inferSelect;
 type Batch = typeof importBatches.$inferSelect;
 
-const { snapshot: _snapshot, ...batchColumns } = getTableColumns(importBatches);
+const { snapshot: _snapshot, changes: _changes, ...batchColumns } = getTableColumns(importBatches);
 void _snapshot;
+void _changes;
 type Miss = typeof unmatchedRows.$inferSelect;
 type Want = typeof wants.$inferSelect;
 type Game = typeof games.$inferSelect;
@@ -87,6 +88,7 @@ export const NOT_IN_BACKUP: Record<string, string> = {
   meta: "Bookkeeping (download progress, caches, sign-in counters); the settings in it are in the backup as settings.",
   art_tags: "Scryfall's art tags, downloaded again.",
   edhrec_cache: "Copies of EDHREC pages, fetched again when needed.",
+  request_keys: "Which changes from your devices have already been saved, so one sent twice isn't done twice: kept 30 days, and meaningless in another database.",
 };
 
 export type Backup = {
@@ -152,7 +154,7 @@ export async function makeBackup(db: Db, now = new Date()): Promise<Backup> {
     db.select().from(collectionItems).orderBy(collectionItems.id),
     db.select().from(decks).orderBy(decks.id),
     db.select().from(deckCards).orderBy(deckCards.id),
-    // Every column but the undo snapshot (megabytes, and left out of the backup anyway).
+    // Every column but the undo records (megabytes, and left out of the backup anyway).
     db.select(batchColumns).from(importBatches).orderBy(importBatches.id),
     db.select().from(unmatchedRows).orderBy(unmatchedRows.id),
     db.select().from(wants).orderBy(wants.oracleId),
@@ -174,9 +176,10 @@ export async function makeBackup(db: Db, now = new Date()): Promise<Backup> {
     collection,
     decks: deckRows,
     deckCards: cardRows,
-    // An import's undo snapshot is a copy of the collection as it was: large, and meaningless once
-    // restored, so it's left out (a restored import can't be undone).
-    importBatches: batches.map((b) => ({ ...b, snapshot: null })),
+    // An import's undo records (the older snapshot of the collection as it was, the newer list of
+    // what the import changed) are large and meaningless once restored, so they're left out (a
+    // restored import can't be undone).
+    importBatches: batches.map((b) => ({ ...b, snapshot: null, changes: null })),
     unmatchedRows: misses,
     wants: wantRows,
     games: gameRows,
@@ -360,7 +363,7 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     else await tx.delete(deckSnapshots);
     if (backup.vibes) await tx.delete(vibes);
     if (backup.valueHistory) await tx.delete(valueHistory);
-    for (const rows of chunk(backup.importBatches)) await tx.insert(importBatches).values(rows.map((b) => ({ ...b, snapshot: null })));
+    for (const rows of chunk(backup.importBatches)) await tx.insert(importBatches).values(rows.map((b) => ({ ...b, snapshot: null, changes: null })));
     for (const rows of chunk(backup.unmatchedRows)) await tx.insert(unmatchedRows).values(rows);
     for (const rows of chunk(backup.collection)) await tx.insert(collectionItems).values(rows);
     for (const rows of chunk(backup.decks)) await tx.insert(decks).values(rows);
