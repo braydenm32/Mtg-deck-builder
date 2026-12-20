@@ -22,6 +22,7 @@ import {
 } from "@/db/schema";
 import { clearMatchCaches, matchIdentities } from "@/lib/cards/match";
 import { getSettings, saveSettings, type AppSettings } from "@/lib/settings";
+import { readMeta } from "@/lib/meta";
 
 /**
  * A backup is everything that's yours and can't be downloaded again: the collection, the decks and
@@ -204,9 +205,9 @@ export async function noteBackup(db: Db, how: "download" | "nightly", now = new 
 
 /** When the last backup was made, or null if there's never been one. One small read. */
 export async function lastBackup(db: Db): Promise<{ at: string; how: "download" | "nightly" } | null> {
-  const [row] = await db.select({ value: meta.value }).from(meta).where(eq(meta.key, LAST_KEY));
+  const value = await readMeta(db, LAST_KEY);
   try {
-    const v = row ? JSON.parse(row.value) : null;
+    const v = value !== undefined ? JSON.parse(value) : null;
     return v && typeof v.at === "string" && !Number.isNaN(Date.parse(v.at)) ? v : null;
   } catch {
     return null;
@@ -382,6 +383,6 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     for (const rows of chunk(backup.customCards ?? [])) await tx.insert(cards).values(rows.map((c) => ({ ...c, custom: true }))).onConflictDoNothing();
   });
   if (backup.settings) await saveSettings(db, backup.settings);
-  clearMatchCaches(db);
+  await clearMatchCaches(db);
   return { ok: true, counts: backupCounts(backup) };
 }

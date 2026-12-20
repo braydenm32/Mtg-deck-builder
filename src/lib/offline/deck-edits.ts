@@ -24,8 +24,14 @@ export const MAX_SERVER_TRIES = 5;
 export type DeckEdit =
   | (Base & { kind: "add"; oracleId: string; name: string; board: Board; acquire?: Acquire })
   | (Base & { kind: "patch"; rowId: number; card: RowSnapshot; patch: RowPatch })
-  | (Base & { kind: "remove"; rowId: number; card: RowSnapshot })
+  | (Base & { kind: "remove"; rowId: number; card: RowSnapshot; cut?: false; undoes?: string })
   | (Base & { kind: "restore"; removed: RemovedRow; name: string });
+
+/**
+ * The server's answer to an add (POST /api/decks/:id/cards): the row the card went to, that row as it
+ * was before (null when the add made a new one) and whether the card had been cut.
+ */
+export type AddAnswer = { rowId: number; before: RemovedRow | null; wasCut: boolean };
 
 /** Spread-safe "omit key/at": what a caller passes to queue an edit. */
 export type NewDeckEdit = DeckEdit extends infer E ? (E extends DeckEdit ? Omit<E, "key" | "at"> : never) : never;
@@ -39,7 +45,7 @@ export function editRequest(e: DeckEdit): { url: string; method: string; body?: 
     case "patch":
       return { url: `${base}/${e.rowId}`, method: "PATCH", body: e.patch };
     case "remove":
-      return { url: `${base}/${e.rowId}`, method: "DELETE" };
+      return { url: `${base}/${e.rowId}${e.cut === false ? "?cut=0" : ""}`, method: "DELETE" };
     case "restore":
       return { url: `${base}/restore`, method: "POST", body: { removed: e.removed } };
   }
@@ -108,9 +114,8 @@ export function describeEdit(e: DeckEdit): string {
 }
 
 /**
- * The edit that undoes one the server already has, or undefined when there's none: an added card
- * has no row id until the page is redrawn (remove it from its row instead), and a removal needs the
- * row the server sent back.
+ * The edit that undoes a change or removal the server already has, or undefined when there's none: a
+ * removal needs the row the server sent back. (An add can take two edits to undo: see undoEdits.)
  */
 export function inverseEdit(e: DeckEdit, answer?: unknown): NewDeckEdit | undefined {
   if (e.kind === "patch") {
@@ -129,6 +134,25 @@ export function inverseEdit(e: DeckEdit, answer?: unknown): NewDeckEdit | undefi
     return removed ? { kind: "restore", deckId: e.deckId, removed, name: e.card.name } : undefined;
   }
   return undefined;
+}
+
+/**
+ * The edits that undo one the server already has (empty when there's none). An add is undone from the
+ * server's answer: a new row is removed again (without cutting the card, unless it was cut before);
+ * a row the add changed (a suggestion taken, a basic land counted up, a maybeboard card moved in) is
+ * removed and put back as it was.
+ */
+export function undoEdits(e: DeckEdit, answer?: unknown): NewDeckEdit[] {
+  if (e.kind !== "add") {
+    const back = inverseEdit(e, answer);
+    return back ? [back] : [];
+  }
+  const a = answer as Partial<AddAnswer> | undefined;
+  if (typeof a?.rowId !== "number") return [];
+  const card: RowSnapshot = { oracleId: e.oracleId, name: e.name, board: e.board, locked: true, acquire: e.acquire ?? null };
+  const keepCut = !!a.wasCut && !a.before;
+  const remove: NewDeckEdit = { kind: "remove", deckId: e.deckId, rowId: a.rowId, card, ...(keepCut ? {} : { cut: false as const }), undoes: e.key };
+  return a.before ? [remove, { kind: "restore", deckId: e.deckId, removed: a.before, name: e.name }] : [remove];
 }
 
 /**

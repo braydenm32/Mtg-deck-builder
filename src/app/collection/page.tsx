@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { cardAvailability } from "@/lib/collection/availability";
-import { collectionSets, collectionTotals, parseFilters, queryCollection, STACK_PRICE, type CollectionCard } from "@/lib/collection/query";
+import { parseFilters, queryCollection, setName, STACK_PRICE, type CollectionCard } from "@/lib/collection/query";
 import { hasSyntax, parseSearch } from "@/lib/collection/search-syntax";
 import { CollectionList } from "@/components/CollectionList";
 import { CollectionSearch } from "@/components/CollectionSearch";
 import { BulkSelect } from "@/components/collection/BulkSelect";
 import { CollectionGrid } from "@/components/collection/CollectionGrid";
 import { knownLocations } from "@/lib/collection/locations";
+import { viewTotals } from "@/lib/collection/summary";
 import { money } from "@/components/ui";
 import { getPriceView } from "@/lib/settings";
 
@@ -40,11 +41,17 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const f = parseFilters(sp);
   const db = await getDb();
-  const [result, sets, pv] = await Promise.all([queryCollection(db, f), collectionSets(db), getPriceView()]);
-  const { cards, totals, page, pages } = result;
+  // The set list for the filters loads when they open (/api/collection/sets); here only the chosen set's name.
+  const [result, pv, places, set] = await Promise.all([
+    queryCollection(db, f, { totals: viewTotals }),
+    getPriceView(),
+    knownLocations(db),
+    f.set ? setName(db, f.set).then((name) => ({ code: f.set!, name: name ?? f.set!.toUpperCase() })) : undefined,
+  ]);
+  const { cards, totals, page, pages, summary: t } = result;
 
   // The top bar carries the title, so the page opens on the search.
-  const [t, availability, places] = await Promise.all([collectionTotals(db, f), cardAvailability(db, cards.map((c) => c.oracleId)), knownLocations(db)]);
+  const availability = await cardAvailability(db, cards.map((c) => c.oracleId));
   const narrowed = Boolean(f.ci || f.type || f.rarity || f.set || f.commander || f.loc || f.nohome);
   const filtered = Boolean(f.q) || narrowed;
   const value = money(t.value, pv);
@@ -77,12 +84,13 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       ? { counts: [], value: null, valueNote: null }
       : {
           counts: [plural(t.copies, "card", "cards"), t.proxies > 0 ? plural(t.proxies, "proxy", "proxies") : "", `${t.unique.toLocaleString("en-AU")} unique`].filter(Boolean),
-          value: value && (approx ? `≈ ${value}` : value),
+          // In AUD the money already says "≈" (a converted price), so it isn't said twice.
+          value: value && (approx && !value.startsWith("≈") ? `≈ ${value}` : value),
           valueNote: value && approx ? "#value-note" : null,
         };
 
   return (
-    <CollectionSearch f={f} params={params} sets={sets} places={places.map((p) => p.location)} hidePrices={pv.hide} summary={summary}>
+    <CollectionSearch f={f} params={params} set={set} places={places.map((p) => p.location)} hidePrices={pv.hide} summary={summary}>
       {unknown.length > 0 && (
         <p className="mb-3 text-[13px] text-muted">
           Left out of the search, as it isn&rsquo;t something it understands: {unknown.map((u) => `“${u}”`).join(", ")}. The filters button has search tips.

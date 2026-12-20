@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { estimateBracket } from "@/lib/deck/bracket";
-import { deckCombos, deckKey, findMyCombos } from "@/lib/spellbook/client";
+import { deckCombos, deckKey, findMyCombos, prefetchDeckCombos } from "@/lib/spellbook/client";
 import { parseFindMyCombos, renameToDeck, variantToCombo, type FindMyCombosPage } from "@/lib/spellbook/parse";
 import { deck } from "./deck-fixtures";
 import { tempDb } from "./helpers";
@@ -192,5 +192,60 @@ describe("client", () => {
   it("deck keys ignore order and duplicates", () => {
     expect(deckKey({ commanders: ["A"], main: ["B", "C", "B"] })).toBe(deckKey({ commanders: ["A"], main: ["C", "B"] }));
     expect(deckKey({ commanders: ["A"], main: ["B"] })).not.toBe(deckKey({ commanders: ["B"], main: ["A"] }));
+  });
+});
+
+describe("a new deck's combos, asked for after the build", () => {
+  let t: Awaited<ReturnType<typeof tempDb>>;
+  beforeEach(async () => (t = await tempDb()));
+  afterEach(() => t.cleanup());
+
+  it("stores the answer in the background, so the Overview reads it without asking Spellbook", async () => {
+    const f = fakeFetch();
+    let task: Promise<unknown> | undefined;
+    const queued = prefetchDeckCombos(t.db, 7, async () => niv(), { fetchImpl: f.impl, background: (p) => ((task = p), true) });
+    expect(queued).toBe(true);
+    await task;
+    expect(f.calls).toHaveLength(1);
+    // The Overview: the stored answer, no second request and no wait.
+    const later = fakeFetch();
+    const found = await deckCombos(t.db, niv(), { deckId: 7, fetchImpl: later.impl });
+    expect(later.calls).toHaveLength(0);
+    expect(found.source).toBe("spellbook");
+    expect(found.combos.length).toBeGreaterThan(0);
+  });
+
+  it("lets the Overview join a request still under way instead of sending another", async () => {
+    let answer!: () => void;
+    const slow = fakeFetch();
+    const gated = async (url: string, init: RequestInit) => {
+      await new Promise<void>((r) => (answer = r));
+      return slow.impl(url, init);
+    };
+    let task: Promise<unknown> | undefined;
+    prefetchDeckCombos(t.db, 8, async () => niv(), { fetchImpl: gated, background: (p) => ((task = p), true) });
+    await new Promise((r) => setTimeout(r, 20));
+    const second = fakeFetch();
+    const overview = deckCombos(t.db, niv(), { deckId: 8, fetchImpl: second.impl, firstWaitMs: 5000 });
+    await new Promise((r) => setTimeout(r, 20));
+    answer();
+    const found = await overview;
+    await task;
+    expect(second.calls).toHaveLength(0);
+    expect(slow.calls).toHaveLength(1);
+    expect(found.source).toBe("spellbook");
+  });
+
+  it("does nothing outside a request or with Spellbook switched off", async () => {
+    const f = fakeFetch();
+    expect(prefetchDeckCombos(t.db, 9, async () => niv(), { fetchImpl: f.impl, background: () => false })).toBe(false);
+    process.env.SPELLBOOK_ENABLED = "false";
+    try {
+      expect(prefetchDeckCombos(t.db, 9, async () => niv(), { fetchImpl: f.impl, background: () => true })).toBe(false);
+    } finally {
+      delete process.env.SPELLBOOK_ENABLED;
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(f.calls).toHaveLength(0);
   });
 });

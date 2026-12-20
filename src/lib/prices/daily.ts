@@ -18,6 +18,7 @@ import { cardDataState } from "@/lib/cards/refresh";
 import { collectionTotals } from "@/lib/collection/query";
 import { fetchCollection, type ScryfallCard } from "@/lib/scryfall/client";
 import { fireAlerts } from "./alerts";
+import { readMeta } from "@/lib/meta";
 
 const DONE = "prices:done";
 const CURSOR = "prices:cursor";
@@ -71,20 +72,15 @@ export type Movers = {
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
-async function metaValue(db: Db, key: string): Promise<string | undefined> {
-  const [row] = await db.select().from(meta).where(eq(meta.key, key));
-  return row?.value;
-}
+const metaValue = readMeta;
 
 const setMeta = (db: Db, key: string, value: string) =>
   db.insert(meta).values({ key, value }).onConflictDoUpdate({ target: meta.key, set: { value } });
 
 export async function priceState(db: Db): Promise<PriceState> {
-  const rows = await db.select().from(meta).where(inArray(meta.key, [DONE, CURSOR, LOCK]));
-  const get = (k: string) => rows.find((r) => r.key === k)?.value;
-  const running = get(LOCK);
+  const [done, cursor, running] = await Promise.all([readMeta(db, DONE), readMeta(db, CURSOR), readMeta(db, LOCK)]);
   const live = running && Date.now() - Date.parse(running) < LOCK_STALE_MS ? running : undefined;
-  return { done: get(DONE), runningSince: live, partway: get(CURSOR) != null };
+  return { done, runningSince: live, partway: cursor != null };
 }
 
 /** Time for a price check: none today, or the last one stopped partway. */

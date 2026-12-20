@@ -6,6 +6,7 @@ import { MoveSheet } from "@/components/MoveSheet";
 import { DeckToast, showDeckToast } from "@/components/deck/DeckRowActions";
 import { Sheet } from "@/components/deck/Sheet";
 import type { Place } from "@/lib/collection/locations";
+import { tickRange } from "./bulk-range";
 
 type Action = { kind: "update"; patch: { location?: string; condition?: string; proxy?: boolean } } | { kind: "remove" };
 type Result = { stacks: number; copies: number; merged: number; inDecks: number };
@@ -30,7 +31,9 @@ const undoBulk = () => fetch("/api/collection/bulk/undo", { method: "POST" });
  * or binder filter on, only the copies in that place change. Each change comes with Undo.
  *
  * The list itself is the server-rendered CollectionList (children): each row is an <li data-oracle>,
- * and in select mode a tap on a row ticks it instead of opening the card.
+ * and in select mode a tap on a row ticks it instead of opening the card. To tick a run of cards,
+ * shift-click the last one on a laptop, or turn on "Tick to here" and tap it on a phone: every card
+ * from the one tapped before to this one is ticked.
  */
 export function BulkSelect({
   query,
@@ -56,6 +59,10 @@ export function BulkSelect({
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<Result>();
+  /** "Tick to here" is on: the next tap ticks every card from the last one tapped. */
+  const [toHere, setToHere] = useState(false);
+  /** The card tapped last, where a range starts. */
+  const anchor = useRef<string | null>(null);
 
   // Mark ticked rows (the rows are server-rendered, so their state is set on the DOM).
   useEffect(() => {
@@ -71,7 +78,11 @@ export function BulkSelect({
   useEffect(() => {
     setPicked(new Set());
     setAll(false);
+    setToHere(false);
+    anchor.current = null;
   }, [query]);
+
+  const rowIds = () => [...(box.current?.querySelectorAll<HTMLElement>("li[data-oracle]") ?? [])].map((x) => x.dataset.oracle!);
 
   function onClickCapture(e: React.MouseEvent) {
     if (!selecting) return;
@@ -80,11 +91,17 @@ export function BulkSelect({
     e.preventDefault();
     e.stopPropagation();
     const id = li.dataset.oracle!;
+    const from = anchor.current;
+    anchor.current = id;
     if (all) {
       // Untick one from "all": switch to the rows on this page minus that one.
-      const rows = [...(box.current?.querySelectorAll<HTMLElement>("li[data-oracle]") ?? [])].map((x) => x.dataset.oracle!);
       setAll(false);
-      setPicked(new Set(rows.filter((r) => r !== id)));
+      setPicked(new Set(rowIds().filter((r) => r !== id)));
+      return;
+    }
+    if ((e.shiftKey || toHere) && from) {
+      setToHere(false);
+      setPicked((cur) => tickRange(cur, rowIds(), from, id));
       return;
     }
     setPicked((cur) => {
@@ -113,6 +130,8 @@ export function BulkSelect({
     setSelecting(false);
     setPicked(new Set());
     setAll(false);
+    setToHere(false);
+    anchor.current = null;
     showDeckToast(r.stacks ? { message: done(r), undo: undoBulk } : { message: "Nothing needed changing." });
     router.refresh();
   }
@@ -146,6 +165,8 @@ export function BulkSelect({
                   setSelecting(false);
                   setPicked(new Set());
                   setAll(false);
+                  setToHere(false);
+                  anchor.current = null;
                 }}
               >
                 Done
@@ -162,7 +183,27 @@ export function BulkSelect({
         )}
       </div>
 
-      <div ref={box} onClickCapture={onClickCapture} data-selecting={selecting ? "" : undefined} className="bulk-select">
+      {selecting && !all && count > 0 && (
+        <div className="flex min-h-11 items-center gap-3">
+          <button
+            type="button"
+            aria-pressed={toHere}
+            title="On a laptop, shift-click does the same"
+            onClick={() => setToHere((on) => !on)}
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-sm ${toHere ? "border-accent bg-panel font-medium" : "border-line hover:bg-panel"}`}
+          >
+            Tick to here
+          </button>
+          {toHere && <span className="text-[13px] text-muted">Tap the last card of the run.</span>}
+        </div>
+      )}
+
+      <div
+        ref={box}
+        onClickCapture={onClickCapture}
+        // Shift-click ticks a run of cards; don't let it select the text in between.
+        onMouseDownCapture={(e) => selecting && e.shiftKey && e.preventDefault()}
+        data-selecting={selecting ? "" : undefined} className="bulk-select">
         {children}
       </div>
 

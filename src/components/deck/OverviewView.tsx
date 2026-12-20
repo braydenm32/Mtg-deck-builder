@@ -24,6 +24,8 @@ import { DeckTokens } from "./DeckTokens";
 import { SynergyPanel } from "./SynergyView";
 import type { SynergyReport } from "@/lib/deck/synergy";
 import { DeckToast } from "./DeckRowActions";
+import { pullRows } from "./pull-list";
+import { PullListLine } from "./PullSheet";
 import { adviceAction, artCrop, deckIdentity, nextStep, OPEN_ORDER, OPEN_SHORT, slotCounts, type NextStep } from "./slots";
 
 /*
@@ -91,9 +93,12 @@ function Summary({ v, pv, step, settings }: { v: LoadedDeck; pv: PriceView; step
             <ColorPips identity={deckIdentity(v.deck.colorIdentity, v.commanders)} />
           </p>
           <p className="flex flex-wrap gap-1.5">
-            <Badge tone={STATUS_TONE[v.deck.status]} className="bg-panel/80">
-              {STATUS_LABEL[v.deck.status]}
-            </Badge>
+            {/* The status opens its setting, further down (as Upgrades links to the deck's settings). */}
+            <a href="#deck-status" className="-my-3 inline-flex min-h-11 items-center" aria-label={`Status: ${STATUS_LABEL[v.deck.status]}. Change it`}>
+              <Badge tone={STATUS_TONE[v.deck.status]} className="bg-panel/80">
+                {STATUS_LABEL[v.deck.status]}
+              </Badge>
+            </a>
             {v.deck.theme && (
               <Badge tone="muted" className="bg-panel/80">
                 {themeLabel(v.deck.theme)}
@@ -416,7 +421,7 @@ function PullList({ v }: { v: LoadedDeck }) {
         </Link>
       </div>
       {byLocation.size ? (
-        <ul className="text-sm">
+        <ul className="mb-1 text-sm">
           {[...byLocation.entries()]
             .sort(([x], [y]) => x.localeCompare(y))
             .map(([loc, n]) => (
@@ -429,8 +434,12 @@ function PullList({ v }: { v: LoadedDeck }) {
             ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">{v.claiming ? "No owned cards placed yet." : "Set the deck to Building to place your copies."}</p>
+        <p className="mb-1 text-sm text-muted">
+          {v.claiming ? "No owned cards placed yet." : v.deck.status === "retired" ? "Retired: its copies are free for your other decks." : "Set the deck to Building to place your copies."}
+        </p>
       )}
+      {/* Tick cards off as you pull them (or, once retired, put them back), kept on this device. */}
+      <PullListLine deckId={v.deck.id} rows={v.claiming ? pullRows(v) : []} retired={v.deck.status === "retired"} />
     </section>
   );
 }
@@ -513,6 +522,7 @@ export function OverviewView({
         pinned={v.deck.pinned}
         folders={folders}
         cut={cutOf(settings).length}
+        pull={v.claiming ? pullRows(v) : []}
         look={
           hasAesthetic(settings.aesthetic)
             ? { label: aestheticLabel(settings.aesthetic), strength: STRENGTHS.find((s) => s.id === strengthOf(settings.aesthetic))!.label }

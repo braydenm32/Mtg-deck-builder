@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BRACKETS, type Bracket } from "@/lib/deck/bracket";
+import { CLAIMING } from "@/lib/deck/status";
 import { currencySymbol, DEFAULT_PRICE_VIEW, convert, toUsd, type PriceView } from "@/lib/money";
 import { showDeckToast } from "./deck/DeckRowActions";
+import { dropPutBack, readTicks, savePutBack, writeTicks, type PullRow } from "./deck/pull-list";
+import { pullChanged, PullSheet } from "./deck/PullSheet";
 import { Sheet } from "./deck/Sheet";
 import { QrCode } from "./share/QrCode";
 import { Button } from "./ui";
@@ -32,6 +35,7 @@ export function DeckActions({
   folders = [],
   look = null,
   cut = 0,
+  pull = [],
 }: {
   deckId: number;
   name: string;
@@ -51,6 +55,8 @@ export function DeckActions({
   look?: { label: string; strength: string } | null;
   /** How many cards you cut from the deck, which rebuilds leave out. */
   cut?: number;
+  /** The copies the deck holds, by where they live: the put-back list offered before retiring. */
+  pull?: PullRow[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string>();
@@ -63,6 +69,8 @@ export function DeckActions({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [token, setToken] = useState(shareToken);
   const [qr, setQr] = useState(false);
+  /** Retiring a deck that holds copies: first offer the put-back list. */
+  const [retiring, setRetiring] = useState<"ask" | "list">();
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const link = token ? `${origin}/s/${token}` : "";
@@ -96,6 +104,42 @@ export function DeckActions({
       if (saved) showDeckToast({ message: saved });
       router.refresh();
     }
+  }
+
+  function pickStatus(next: Status) {
+    if (next === "retired" && CLAIMING.includes(status) && pull.some((r) => !r.basic)) return setRetiring("ask");
+    void changeStatus(next);
+  }
+
+  /**
+   * Save a new status, with Undo. Retiring (or setting back to an idea) lets go of the deck's copies;
+   * undoing deals them out again, so say they may not be the same ones.
+   */
+  async function changeStatus(next: Status) {
+    setRetiring(undefined);
+    const old = status;
+    const store = window.localStorage;
+    const pulled = readTicks(store, deckId, "pull");
+    // Keep what the put-back list needs on this device before the copies are let go.
+    if (next === "retired" && pull.length) savePutBack(store, deckId, pull);
+    if (!(await call("patch", `/api/decks/${deckId}`, { method: "PATCH", body: JSON.stringify({ status: next }) }))) return;
+    if (next !== "retired") dropPutBack(store, deckId);
+    pullChanged();
+    const label = STATUSES.find((x) => x.value === next)!.label;
+    const releases = CLAIMING.includes(old) && !CLAIMING.includes(next) && pull.some((r) => !r.basic);
+    showDeckToast({
+      message: releases ? `Saved: ${label}. Undo takes copies back, maybe not the same ones.` : `Saved: ${label}`,
+      undo: async () => {
+        const res = await fetch(`/api/decks/${deckId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: old }) });
+        if (res.ok && old !== "retired") {
+          dropPutBack(store, deckId);
+          if (pulled.length) writeTicks(store, deckId, "pull", pulled);
+          pullChanged();
+        }
+        return res;
+      },
+    });
+    router.refresh();
   }
 
   async function copy() {
@@ -202,12 +246,12 @@ export function DeckActions({
         </Link>
       </section>
 
-      <section className="space-y-2">
+      <section id="deck-status" className="scroll-mt-28 space-y-2">
         <h2 className="font-semibold">Status</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           {STATUSES.map((s) => (
             <label key={s.value} className={`flex min-h-11 cursor-pointer gap-3 rounded-md border p-3 text-sm ${s.value === status ? "border-accent" : "border-line"}`}>
-              <input type="radio" name="status" className="mt-0.5 h-5 w-5 shrink-0" checked={s.value === status} onChange={() => patch({ status: s.value }, `Saved: ${s.label}`)} disabled={!!busy} />
+              <input type="radio" name="status" className="mt-0.5 h-5 w-5 shrink-0" checked={s.value === status} onChange={() => pickStatus(s.value)} disabled={!!busy} />
               <span>
                 <span className="font-medium">{s.label}</span>
                 <span className="block text-muted">{s.help}</span>
@@ -215,6 +259,29 @@ export function DeckActions({
             </label>
           ))}
         </div>
+        {retiring === "ask" && (
+          <Sheet title={`Retire ${name}?`} sub="Its copies go back to your collection, free for your other decks. The list stays." onClose={() => setRetiring(undefined)}>
+            <button type="button" className="sheet-link text-left" onClick={() => setRetiring("list")}>
+              See the put-back list first
+            </button>
+            <button type="button" className="sheet-link text-left" onClick={() => void changeStatus("retired")}>
+              Retire it now
+            </button>
+          </Sheet>
+        )}
+        {retiring === "list" && (
+          <PullSheet
+            deckId={deckId}
+            rows={pull}
+            mode="back"
+            onClose={() => setRetiring(undefined)}
+            footer={
+              <button type="button" className="sheet-link justify-center font-semibold text-accent" onClick={() => void changeStatus("retired")}>
+                Retire it now
+              </button>
+            }
+          />
+        )}
       </section>
 
       <section className="space-y-2">

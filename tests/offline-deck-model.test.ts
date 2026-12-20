@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { cards, collectionItems } from "@/db/schema";
+import { cards, collectionItems, deckCards } from "@/db/schema";
 import { DETAIL_FIELDS, detailRow } from "@/lib/cards/details";
 import { storeScryfallCards } from "@/lib/cards/store";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { inputsFor } from "@/lib/deck/analysis";
 import { addDeckCard, createDeck, cutOf, getDeck, ownedSummary, removeDeckCard, restoreDeckCard, setDeckStatus, updateDeckCard } from "@/lib/deck/store";
 import { deckVersion } from "@/lib/deck/version";
-import type { DeckEdit, NewDeckEdit } from "@/lib/offline/deck-edits";
+import { undoEdits, type DeckEdit, type NewDeckEdit } from "@/lib/offline/deck-edits";
 import { applyDeckEdits, pendingRowId, tabCounts, type CardDetail, type OwnedIndex } from "@/lib/offline/deck-model";
 import { tempDb } from "./helpers";
 
@@ -182,6 +182,29 @@ describe("a deck as edits leave it, on the device", () => {
       ["Mystery Card", "no-data"],
     ]);
     expect(out.progress.total).toBe(base.progress.total + 1);
+  });
+
+  it("agrees with the server after adds are undone once sent: a new card, a suggestion taken and a basic land counted up", async () => {
+    const d = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), status: "building" });
+    await addDeckCard(db, d.id, id("Swamp"));
+    await db.insert(deckCards).values({ deckId: d.id, oracleId: id("Blood Pact"), board: "upgrade", role: "draw", locked: false, addedBy: "builder", reason: "Upgrade" });
+    const base = (await getDeck(db, d.id))!;
+    const adds = ["Grim Altar", "Blood Pact", "Swamp"].map((name) => edit({ kind: "add", deckId: d.id, oracleId: id(name), name, board: "main" }));
+    // On the server: the adds, then the edits that undo them, from each add's answer.
+    const undo: DeckEdit[] = [];
+    for (const a of adds) {
+      if (a.kind !== "add") continue;
+      const answer = await addDeckCard(db, d.id, a.oracleId);
+      undo.push(...undoEdits(a, answer).map(edit));
+    }
+    for (const u of undo) {
+      if (u.kind === "remove") await removeDeckCard(db, d.id, u.rowId, { cut: u.cut });
+      else if (u.kind === "restore") await restoreDeckCard(db, u.removed as never);
+    }
+    const server = (await getDeck(db, d.id))!;
+    expect(shown(server)).toEqual(shown(base));
+    // On the device, from the copy fetched before the adds (the new card's row is still the device's own).
+    expect(shown(applyDeckEdits(base, [...adds, ...undo], await deviceData()))).toEqual(shown(server));
   });
 
   it("changes the deck's version when its cards change, and only then", async () => {

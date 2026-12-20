@@ -186,6 +186,9 @@ export const collectionItems = sqliteTable(
   },
   (t) => [
     index("collection_oracle_idx").on(t.oracleId),
+    // Cards that need a home (location '' and not a proxy, Today and the Collection's filter) and
+    // the list of your places, without reading every stack.
+    index("collection_location_idx").on(t.location, t.proxy),
     uniqueIndex("collection_stack_uq").on(
       t.printingId,
       t.finish,

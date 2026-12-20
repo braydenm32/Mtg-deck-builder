@@ -185,6 +185,7 @@ export function Scanner({
   prices,
   decks = [],
   initialInto,
+  places = [],
 }: {
   /** Price display (currency, hidden); none hides prices. */
   prices?: PriceView;
@@ -192,6 +193,8 @@ export function Scanner({
   decks?: ScanDeck[];
   /** "deck:<id>" or "wants" from the address (a deck's "Scan cards into it"), which overrides the saved choice. */
   initialInto?: string;
+  /** Boxes and binders you already have, offered as you type where scanned cards live. */
+  places?: string[];
 }) {
   const { videoRef, state: camera, start, stop, torchSupported, torchOn, setTorch } = useCamera();
   const torchOnRef = useRef(torchOn);
@@ -1416,8 +1419,17 @@ export function Scanner({
               className="h-12 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-base text-foreground placeholder:text-muted"
               value={settings.location}
               placeholder="Binder, box…"
+              list={places.length ? `${ids}-places` : undefined}
+              autoComplete="off"
               onChange={(e) => setSettings((s) => ({ ...s, location: e.target.value }))}
             />
+            {places.length > 0 && (
+              <datalist id={`${ids}-places`}>
+                {places.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+            )}
           </label>
           <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3">
             <input

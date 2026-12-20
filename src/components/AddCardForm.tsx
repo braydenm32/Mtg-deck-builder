@@ -3,9 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { PLACE_MAX_LENGTH } from "@/lib/collection/limits";
 import { Icon } from "./shell/icons";
+import { CONDITIONS, DEFAULTS, DEFAULTS_KEY, exactResult, fixFrom, fixParams, pickPrinting, readDefaults, type Defaults } from "./add/form";
 import { Sheet } from "./add/Sheet";
 import { Toast, useToast } from "./add/Toast";
 import { plural, shorterQuery } from "./add/text";
@@ -25,16 +26,32 @@ type Printing = {
   releasedAt: string | null;
 };
 type Saved = { key: number; oracleId: string; text: string };
-type Defaults = { condition: string; location: string };
-/** A row an import couldn't match, opened from its review page (?fix=batch-row). Saving the card marks it done. */
-type Fix = { batchId: number; rowId: number; done: boolean };
+/** The import's next row to fix, as PATCH /api/import/:id/misses/:rowId answers it. */
+type NextMiss = { id: number; name: string | null; setCode: string | null; collectorNumber: string | null; quantity: number };
 
-function fixFrom(v: string | null): Fix | undefined {
-  const m = v?.match(/^(\d+)-(\d+)$/);
-  return m ? { batchId: Number(m[1]), rowId: Number(m[2]), done: false } : undefined;
+/**
+ * Condition and place, kept on this device between visits (like the scanner's settings), so a
+ * stack of cards for one box needs the box typed once. `place` (an import's "Put these in") wins
+ * over the saved one. Both stay visible in the form before anything is saved.
+ */
+function useDefaults(place?: string): [Defaults, (d: Defaults) => void] {
+  const [defaults, setDefaults] = useState<Defaults>(DEFAULTS);
+  useEffect(() => {
+    let saved = DEFAULTS;
+    try {
+      saved = readDefaults(window.localStorage.getItem(DEFAULTS_KEY));
+    } catch {}
+    setDefaults(place ? { ...saved, location: place } : saved);
+  }, [place]);
+  const set = (d: Defaults) => {
+    setDefaults(d);
+    try {
+      window.localStorage.setItem(DEFAULTS_KEY, JSON.stringify(d));
+    } catch {}
+  };
+  return [defaults, set];
 }
 
-const CONDITIONS = ["NM", "LP", "MP", "HP", "DMG"];
 const FINISH_LABEL: Record<string, string> = { nonfoil: "Non-foil", foil: "Foil", etched: "Etched" };
 const finishLabel = (f: string) => FINISH_LABEL[f] ?? f;
 
@@ -45,16 +62,16 @@ const finishLabel = (f: string) => FINISH_LABEL[f] ?? f;
  *   the first save marks that row done (PATCH /api/import/:id/misses/:rowId).
  * - With `lockedName` (a card's own page): just the printing form for that card.
  */
-export function AddCardForm({ initialQuery = "", lockedName }: { initialQuery?: string; lockedName?: string }) {
-  if (lockedName) return <LockedAdd name={lockedName} />;
-  return <CardSearchAdd initialQuery={initialQuery} />;
+export function AddCardForm({ initialQuery = "", lockedName, places = [] }: { initialQuery?: string; lockedName?: string; places?: string[] }) {
+  if (lockedName) return <LockedAdd name={lockedName} places={places} />;
+  return <CardSearchAdd initialQuery={initialQuery} places={places} />;
 }
 
 /* ------------------------------------------------ card page ------------------------------------------------ */
 
-function LockedAdd({ name }: { name: string }) {
+function LockedAdd({ name, places }: { name: string; places: string[] }) {
   const router = useRouter();
-  const [defaults, setDefaults] = useState<Defaults>({ condition: "NM", location: "" });
+  const [defaults, setDefaults] = useDefaults();
   const [saved, setSaved] = useState<Saved[]>([]);
   return (
     <Panel className="space-y-3">
@@ -62,6 +79,7 @@ function LockedAdd({ name }: { name: string }) {
         name={name}
         defaults={defaults}
         onDefaults={setDefaults}
+        places={places}
         layout="inline"
         onSaved={(s) => {
           setSaved((l) => [s, ...l]);
@@ -83,7 +101,7 @@ function LockedAdd({ name }: { name: string }) {
 
 /* ---------------------------------------------- Type a name ---------------------------------------------- */
 
-function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
+function CardSearchAdd({ initialQuery, places }: { initialQuery: string; places: string[] }) {
   const params = useSearchParams();
   // Read the address on mount too, so Back (which can reuse an older render) lands on the same search.
   const [query, setQuery] = useState(() => params.get("q") ?? initialQuery);
@@ -91,10 +109,19 @@ function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [retry, setRetry] = useState(0);
   const [picked, setPicked] = useState<Suggestion | null>(null);
-  const [defaults, setDefaults] = useState<Defaults>({ condition: "NM", location: "" });
   const [saved, setSaved] = useState<Saved[]>([]);
-  const [fix, setFix] = useState(() => fixFrom(params.get("fix")));
-  const [fixQty] = useState(() => Math.max(1, Math.min(1000, Number.parseInt(params.get("qty") ?? "", 10) || 1)));
+  const [fix, setFix] = useState(() => fixFrom(params));
+  const [defaults, setDefaults] = useDefaults(fix?.place);
+  /** After a fix is saved: the import's next row still to fix, and how many are left. */
+  const [next, setNext] = useState<{ next: NextMiss | null; left: number }>();
+  // An import row whose name is found exactly opens its sheet once, by itself.
+  const opened = useRef<number>(undefined);
+  // Bumped to put the cursor back in the search. It's an effect, so it runs after the sheet has
+  // closed and handed focus back to whatever opened it (a result row, about to go).
+  const [refocus, setRefocus] = useState(0);
+  useEffect(() => {
+    if (refocus) document.getElementById("card-search")?.focus();
+  }, [refocus]);
   const { toast, show } = useToast();
   const listId = useId();
   const q = query.trim();
@@ -108,6 +135,8 @@ function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
     }).catch(() => undefined);
     if (res?.ok) {
       setFix({ ...fix, done: true });
+      const body = await res.json().catch(() => null);
+      setNext(body && typeof body.left === "number" ? { next: body.next ?? null, left: body.left } : undefined);
       show(`Saved ${text}. The import row is done.`);
     } else {
       show(`Saved ${text}, but couldn't mark the import row done. Mark it on the import.`, "danger");
@@ -139,6 +168,16 @@ function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
     };
   }, [q, retry]);
 
+  // Fixing an import row: when a result is exactly the row's name, open it at once (only once per row).
+  useEffect(() => {
+    if (!fix || fix.done || status !== "done" || opened.current === fix.rowId) return;
+    const hit = exactResult(results, q);
+    if (hit) {
+      opened.current = fix.rowId;
+      setPicked(hit);
+    }
+  }, [fix, status, results, q]);
+
   // Keep the search in the address (?q=), so Back and reload land on the same results. An import
   // row still to fix stays in it too.
   useEffect(() => {
@@ -146,16 +185,21 @@ function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
       const { pathname, search } = window.location;
       const p = new URLSearchParams();
       if (q) p.set("q", q);
-      if (fix && !fix.done) {
-        p.set("fix", `${fix.batchId}-${fix.rowId}`);
-        if (fixQty > 1) p.set("qty", String(fixQty));
-      }
+      if (fix && !fix.done) fixParams(fix, p);
       const query = p.toString();
       const next = query ? `${pathname}?${query}` : pathname;
       if (next !== pathname + search) window.history.replaceState(null, "", next);
     }, 300);
     return () => clearTimeout(t);
-  }, [q, fix, fixQty]);
+  }, [q, fix]);
+
+  function fixNext(m: NextMiss) {
+    if (!fix) return;
+    setFix({ batchId: fix.batchId, rowId: m.id, done: false, qty: m.quantity, set: m.setCode ?? undefined, number: m.collectorNumber ?? undefined, place: fix.place });
+    setNext(undefined);
+    setQuery(m.name ?? "");
+    setRefocus((n) => n + 1);
+  }
 
   const shorter = status === "done" && results.length === 0 ? shorterQuery(q) : undefined;
 
@@ -206,18 +250,25 @@ function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
 
         {fix && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-panel py-1 pr-1 pl-3 text-sm" role="note">
-            <span className="min-w-0 flex-1 py-2">
+            {/* With a next row to offer, the two links share the line below the text. */}
+            <span className={`min-w-0 flex-1 py-2 ${fix.done && next?.next ? "basis-full" : ""}`}>
               {fix.done ? (
                 <>
                   <span aria-hidden="true" className="text-ok">
                     ✓{" "}
                   </span>
                   The import row is marked done.
+                  {next && (next.left === 0 ? " Every row is dealt with." : ` ${next.left === 1 ? "1 row" : `${next.left} rows`} still to fix.`)}
                 </>
               ) : (
                 <>From your import: add the printing you have, and the row is marked done.</>
               )}
             </span>
+            {fix.done && next?.next && (
+              <button type="button" onClick={() => fixNext(next.next!)} className="inline-flex min-h-11 min-w-0 shrink items-center px-3 font-medium text-accent">
+                <span className="truncate">Next: {next.next.name ?? `row ${next.next.id}`}</span>
+              </button>
+            )}
             <Link href={`/import/${fix.batchId}`} className="inline-flex min-h-11 shrink-0 items-center px-3 font-medium text-accent">
               Back to the import
             </Link>
@@ -335,11 +386,16 @@ function CardSearchAdd({ initialQuery }: { initialQuery: string }) {
             name={picked.name}
             defaults={defaults}
             onDefaults={setDefaults}
+            places={places}
             layout="sheet"
-            initialQuantity={fix && !fix.done ? fixQty : 1}
+            initialQuantity={fix && !fix.done ? fix.qty : 1}
+            want={fix && !fix.done ? { set: fix.set, number: fix.number } : undefined}
             onSaved={(s) => {
               setSaved((l) => [s, ...l]);
               setPicked(null);
+              // Ready for the next card: an empty search, with the cursor in it.
+              setQuery("");
+              setRefocus((n) => n + 1);
               markFixed(s.text);
             }}
           />
@@ -375,6 +431,8 @@ function PrintingForm({
   onDefaults,
   onSaved,
   layout,
+  places,
+  want,
   initialQuantity = 1,
 }: {
   name: string;
@@ -385,6 +443,10 @@ function PrintingForm({
   layout: "sheet" | "inline";
   /** Copies to start with, e.g. the count on an import row being fixed. */
   initialQuantity?: number;
+  /** Boxes and binders you already have, offered as you type a place. */
+  places: string[];
+  /** The printing to start on (an import row's set and number); otherwise the newest. */
+  want?: { set?: string; number?: string };
 }) {
   const [load, setLoad] = useState<"loading" | "ready" | "empty" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -395,6 +457,9 @@ function PrintingForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const ids = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const wantSet = want?.set;
+  const wantNumber = want?.number;
 
   // Load the printings of the chosen card.
   useEffect(() => {
@@ -406,9 +471,10 @@ function PrintingForm({
         if (!res.ok) throw new Error(String(res.status));
         const list: Printing[] = (await res.json()).printings ?? [];
         if (!live) return;
+        const first = pickPrinting(list, { set: wantSet, number: wantNumber });
         setPrintings(list);
-        setPrintingId(list[0]?.id);
-        setFinish(list[0]?.finishes[0] ?? "nonfoil");
+        setPrintingId(first?.id);
+        setFinish(first?.finishes[0] ?? "nonfoil");
         setLoad(list.length ? "ready" : "empty");
       } catch {
         if (live) setLoad("error");
@@ -417,7 +483,13 @@ function PrintingForm({
     return () => {
       live = false;
     };
-  }, [name, attempt]);
+  }, [name, attempt, wantSet, wantNumber]);
+
+  // In the sheet, Add takes focus once the printings are in, so on a laptop Enter adds the card.
+  // (The sheet focuses itself while it's still loading.)
+  useEffect(() => {
+    if (load === "ready" && layout === "sheet") form.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, [load, layout]);
 
   const printing = printings.find((p) => p.id === printingId);
 
@@ -488,6 +560,7 @@ function PrintingForm({
 
   return (
     <form
+      ref={form}
       className={`space-y-4 ${layout === "inline" ? "max-w-xl" : ""}`}
       onSubmit={(e) => {
         e.preventDefault();
@@ -586,9 +659,18 @@ function PrintingForm({
             className={field}
             placeholder="Binder, box…"
             maxLength={PLACE_MAX_LENGTH}
+            list={places.length ? `${ids}-places` : undefined}
+            autoComplete="off"
             value={defaults.location}
             onChange={(e) => onDefaults({ ...defaults, location: e.target.value })}
           />
+          {places.length > 0 && (
+            <datalist id={`${ids}-places`}>
+              {places.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
         </label>
       </div>
 
@@ -598,8 +680,9 @@ function PrintingForm({
         </p>
       )}
 
-      <Button type="submit" className={`min-h-12 text-base ${layout === "sheet" ? "w-full" : ""}`} disabled={busy || !printing} data-autofocus>
-        {busy ? "Adding…" : `Add ${copies}`}
+      {/* The place is on the button too, so Enter, Enter on a laptop never puts a card somewhere unseen. */}
+      <Button type="submit" className={`min-h-12 max-w-full text-base ${layout === "sheet" ? "w-full" : ""}`} disabled={busy || !printing} data-autofocus>
+        <span className="truncate">{busy ? "Adding…" : `Add ${copies}${defaults.location.trim() ? ` to ${defaults.location.trim()}` : ""}`}</span>
       </Button>
     </form>
   );

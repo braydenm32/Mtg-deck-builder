@@ -88,7 +88,7 @@ export async function findMyCombos(db: Db, deck: SpellbookDeck, opts: FindOption
   if (exact && Date.now() - Date.parse(cached!.fetchedAt) < TTL_MS) return exact;
   if (!spellbookEnabled()) return exact;
 
-  const fetching = fetchAndStore(db, deck, key, opts);
+  const fetching = shared(key, () => fetchAndStore(db, deck, key, opts));
   const background = opts.background ?? inBackground;
   const standIn = exact ?? (opts.deckId ? await lastAnswer(db, rows.find((r) => r.key === latestKey(opts.deckId!))?.json) : undefined);
   if (standIn && background(fetching)) return { ...standIn, stale: true };
@@ -100,6 +100,42 @@ export async function findMyCombos(db: Db, deck: SpellbookDeck, opts: FindOption
     if (background(fetching)) return undefined;
   }
   return (await fetching) ?? standIn;
+}
+
+/** Requests to Spellbook under way on this server, by deck key: a second ask for the same list joins the first. */
+const inFlight = new Map<string, Promise<Found | undefined>>();
+
+function shared(key: string, start: () => Promise<Found | undefined>): Promise<Found | undefined> {
+  const running = inFlight.get(key);
+  if (running) return running;
+  const p = start().finally(() => inFlight.delete(key));
+  inFlight.set(key, p);
+  return p;
+}
+
+/**
+ * Ask Spellbook about a deck straight after it's built, in the background, so its first Overview
+ * finds the answer stored (or joins the request already under way) instead of waiting up to 5 s.
+ * `entries` loads the deck as the Overview will see it. Nothing happens outside a request (scripts,
+ * tests) or with Spellbook switched off. True when the request is in hand.
+ */
+export function prefetchDeckCombos(
+  db: Db,
+  deckId: number,
+  entries: () => Promise<readonly DeckEntry[] | undefined>,
+  opts: Pick<FindOptions, "fetchImpl" | "retryDelayMs" | "background"> = {},
+): boolean {
+  if (!spellbookEnabled()) return false;
+  let go!: () => void;
+  const ready = new Promise<void>((r) => (go = r));
+  const work = ready.then(async () => {
+    const list = await entries();
+    // Already in the background: wait for Spellbook here rather than hand the request on again.
+    if (list?.length) await deckCombos(db, list, { ...opts, deckId, background: () => false });
+  });
+  if (!(opts.background ?? inBackground)(work)) return false;
+  go();
+  return true;
 }
 
 /** The deck's last answer (by the key it points at), with both lists merged for any list of cards. */

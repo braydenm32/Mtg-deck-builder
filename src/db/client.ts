@@ -87,8 +87,28 @@ export async function openDb(url = databaseUrl()): Promise<Db> {
     await client.execute("PRAGMA busy_timeout = 5000");
   }
   const db = drizzle(client, { schema }) as Db;
-  await migrate(db, { migrationsFolder: MIGRATIONS });
+  if (!(await upToDate(client))) await migrate(db, { migrationsFolder: MIGRATIONS });
   return db;
+}
+
+/** The newest migration's time, from drizzle's journal (what the migrator compares). */
+function newestMigration(): number {
+  const journal = JSON.parse(fs.readFileSync(path.join(MIGRATIONS, "meta", "_journal.json"), "utf8")) as { entries: { when: number }[] };
+  return Math.max(...journal.entries.map((e) => e.when));
+}
+
+/**
+ * Has the database had every migration? One read, where the migrator takes three round trips (its
+ * table, its last row, an empty batch) on every cold start. Any doubt (no table yet, an older
+ * database) and the migrator runs as before.
+ */
+async function upToDate(client: Client): Promise<boolean> {
+  try {
+    const { rows } = await client.execute(`SELECT created_at FROM "__drizzle_migrations" ORDER BY created_at DESC LIMIT 1`);
+    return rows.length > 0 && Number(rows[0].created_at) >= newestMigration();
+  } catch {
+    return false;
+  }
 }
 
 // One shared connection per server process (survives Next.js dev hot reloads).

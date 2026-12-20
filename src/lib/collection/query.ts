@@ -183,11 +183,14 @@ export type CollectionCard = {
   group?: string;
 };
 
-export async function queryCollection(db: Db, f: CollectionFilters) {
+export async function queryCollection(db: Db, f: CollectionFilters, opts: { totals?: (db: Db, f: CollectionFilters) => Promise<CollectionTotals> } = {}) {
   const pageSize = f.pageSize ?? 48;
   const page = f.page ?? 1;
   const w = where(f);
-  const rows = await db.all<Record<string, unknown>>(sql`
+  // The page of cards and the totals for the whole view, together: one whole-collection pass for
+  // the totals (the page's line and its page count), asked alongside the rows.
+  const [rows, summary] = await Promise.all([
+    db.all<Record<string, unknown>>(sql`
     SELECT c.oracle_id, c.name, c.type_line, c.mana_cost, c.cmc, c.color_identity, c.edhrec_rank,
            c.can_be_commander, c.legal_commander,
            SUM(ci.quantity) AS quantity,
@@ -206,14 +209,9 @@ export async function queryCollection(db: Db, f: CollectionFilters) {
     WHERE ${w}
     GROUP BY c.oracle_id
     ORDER BY ${f.group ? sql.raw(f.group === "set" ? "group_key DESC, " : "group_key, ") : sql``}${orderBy(f)}
-    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`);
-  const [totals] = await db.all<{ unique_cards: number; copies: number; value: number | null }>(sql`
-    SELECT COUNT(DISTINCT c.oracle_id) AS unique_cards, COALESCE(SUM(ci.quantity), 0) AS copies,
-           SUM(CASE WHEN ci.proxy THEN 0 ELSE ci.quantity * (${STACK_PRICE}) END) AS value
-    FROM collection_items ci
-    JOIN cards c ON c.oracle_id = ci.oracle_id
-    JOIN printings p ON p.id = ci.printing_id
-    WHERE ${w}`);
+    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`),
+    (opts.totals ?? collectionTotals)(db, f),
+  ]);
   const cards: CollectionCard[] = rows.map((r) => ({
     oracleId: String(r.oracle_id),
     name: String(r.name),
@@ -235,13 +233,16 @@ export async function queryCollection(db: Db, f: CollectionFilters) {
     addedAt: String(r.added_at),
     ...(f.group && r.group_key != null ? { group: groupLabel(f.group, String(r.group_key)) } : {}),
   }));
-  const unique = Number(totals?.unique_cards ?? 0);
+  const unique = summary.cards;
   return {
     cards,
     page,
     pageSize,
     pages: Math.max(1, Math.ceil(unique / pageSize)),
-    totals: { unique, copies: Number(totals?.copies ?? 0), value: totals?.value == null ? null : Number(totals.value) },
+    /** Every card the view matches (basic lands included: it counts the pages), its copies and value. */
+    totals: { unique, copies: summary.copies, value: summary.value },
+    /** The collection line for the view (collectionTotals). */
+    summary,
   };
 }
 
@@ -265,6 +266,8 @@ export type CollectionTotals = {
   proxies: number;
   /** R2: distinct cards, without basic lands. */
   unique: number;
+  /** Distinct cards, basic lands included (how many rows the Collection list has). */
+  cards: number;
   /** R3: STACK_PRICE over real copies (proxies are never valued), in US dollars. */
   value: number | null;
   /** Real copies whose price came from a similar printing or another finish, so the value is "≈". */
@@ -283,6 +286,7 @@ export async function collectionTotals(db: Db, f: CollectionFilters = {}): Promi
     SELECT COALESCE(SUM(ci.quantity), 0) AS copies,
            COALESCE(SUM(CASE WHEN ci.proxy THEN ci.quantity ELSE 0 END), 0) AS proxies,
            COUNT(DISTINCT CASE WHEN ${BASIC_LAND} THEN NULL ELSE c.oracle_id END) AS unique_cards,
+           COUNT(DISTINCT c.oracle_id) AS all_cards,
            SUM(CASE WHEN ci.proxy THEN 0 ELSE ci.quantity * (${STACK_PRICE}) END) AS value,
            COALESCE(SUM(CASE WHEN NOT ci.proxy AND (${STACK_PRICE}) IS NOT NULL AND ${ESTIMATED_PRICE} THEN ci.quantity ELSE 0 END), 0) AS estimated,
            COALESCE(SUM(CASE WHEN NOT ci.proxy AND (${STACK_PRICE}) IS NULL THEN ci.quantity ELSE 0 END), 0) AS unpriced
@@ -294,6 +298,7 @@ export async function collectionTotals(db: Db, f: CollectionFilters = {}): Promi
     copies: Number(r?.copies ?? 0),
     proxies: Number(r?.proxies ?? 0),
     unique: Number(r?.unique_cards ?? 0),
+    cards: Number(r?.all_cards ?? 0),
     value: r?.value == null ? null : Number(r.value),
     estimated: Number(r?.estimated ?? 0),
     unpriced: Number(r?.unpriced ?? 0),
@@ -310,6 +315,12 @@ export async function collectionSets(db: Db) {
     SELECT p.set_code AS code, p.set_name AS name, SUM(ci.quantity) AS copies
     FROM collection_items ci CROSS JOIN printings p ON p.id = ci.printing_id
     GROUP BY p.set_code ORDER BY p.set_name`);
+}
+
+/** A set's name, for the Collection page's set filter chip (the full list loads when the filters open). */
+export async function setName(db: Db, code: string): Promise<string | undefined> {
+  const [row] = await db.all<{ name: string }>(sql`SELECT set_name AS name FROM printings WHERE set_code = ${code} LIMIT 1`);
+  return row?.name;
 }
 
 /** Everything owned of one card: the card, and each stack with its printing. */

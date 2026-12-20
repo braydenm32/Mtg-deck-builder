@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatDateTime } from "@/lib/format";
 import { getDb } from "@/db/client";
 import { openMissCounts, recentBatches, sourceLabel } from "@/lib/collection/import";
+import { knownLocations } from "@/lib/collection/locations";
 import { ImportForm } from "@/components/ImportForm";
 import { Badge } from "@/components/ui";
 
@@ -13,13 +14,15 @@ export const dynamic = "force-dynamic";
  */
 export default async function ImportPage() {
   const db = await getDb();
-  const batches = await recentBatches(db);
+  // The boxes and binders you have are offered for "Put these in".
+  const [batches, places] = await Promise.all([recentBatches(db), knownLocations(db)]);
   // Rows marked done on the review page don't need you any more.
   const open = await openMissCounts(db, batches.map((b) => b.id));
   return (
     <div className="space-y-4">
       {/* The top bar already says "Add cards", with this page as the "Import a file" tab. */}
       <ImportForm
+        places={places.map((p) => p.location)}
         aside={
           <aside aria-labelledby="recent-imports" className="min-w-0 space-y-2">
             <h2 id="recent-imports" className="text-sm font-semibold text-muted">

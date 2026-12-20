@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { editRequest, enqueue, inverseEdit, MAX_SERVER_TRIES, outcomeOf, type DeckEdit, type NewDeckEdit } from "./deck-edits";
+import { editRequest, enqueue, MAX_SERVER_TRIES, outcomeOf, undoEdits, type DeckEdit, type NewDeckEdit } from "./deck-edits";
 
 /**
  * Deck edits kept on this device until the server has them. An edit shows on the page at once
@@ -42,6 +42,9 @@ let sent: Sent[] | undefined;
 let gen = 0;
 let settledGen = 0;
 let snapshot: Snapshot | undefined;
+/** The edit on its way to the server right now, and edits to undo as soon as their answer is back. */
+let inFlight: string | undefined;
+const undoWhenSent = new Set<string>();
 
 function read(): DeckEdit[] {
   try {
@@ -130,29 +133,42 @@ export function useDeckEdits(deckId: number): DeckEdit[] {
 }
 
 let counter = 0;
+const newKey = () => `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 /** Keep an edit and send it as soon as the app can be reached. Returns its key, for Undo. */
 export function queueDeckEdit(edit: NewDeckEdit): string {
-  const key = `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const key = newKey();
   write(enqueue(read(), { ...edit, key, at: Date.now() } as DeckEdit));
   void flushOutbox();
   return key;
 }
 
 /**
- * Undo an edit: an unsent one is simply dropped; one the server has gets the edit that reverses it.
- * False when it can't be undone from here (an added card that's already sent: remove it instead).
+ * Undo an edit: an unsent one is simply dropped; one the server has gets the edits that reverse it
+ * (an add is removed again from the row the server named); one on its way is reversed as soon as its
+ * answer is back. False when it can't be undone from here (sent before the app was last opened).
  */
 export function undoDeckEdit(key: string): boolean {
+  if (inFlight === key) {
+    undoWhenSent.add(key);
+    return true;
+  }
   const queue = read();
   if (queue.some((e) => e.key === key)) {
     write(queue.filter((e) => e.key !== key));
     return true;
   }
   const done = sentList().find((s) => s.edit.key === key && s.gen > 0);
-  const back = done && inverseEdit(done.edit, done.answer);
-  if (!back) return false;
-  queueDeckEdit(back);
+  return done ? queueUndo(done.edit, done.answer) : false;
+}
+
+function queueUndo(edit: DeckEdit, answer: unknown): boolean {
+  const back = undoEdits(edit, answer);
+  if (!back.length) return false;
+  let queue = read();
+  for (const b of back) queue = enqueue(queue, { ...b, key: newKey(), at: Date.now() } as DeckEdit);
+  write(queue);
+  void flushOutbox();
   return true;
 }
 
@@ -210,6 +226,7 @@ async function sendAll(): Promise<number> {
     let status: number | "network" = "network";
     let redirected = false;
     let answer: unknown;
+    inFlight = next.key;
     try {
       const res = await fetch(req.url, {
         method: req.method,
@@ -222,7 +239,14 @@ async function sendAll(): Promise<number> {
     } catch {
       // Offline, or the server didn't answer.
     }
+    inFlight = undefined;
+    const undo = undoWhenSent.delete(next.key);
     let outcome = outcomeOf(next, status, redirected);
+    if (undo && outcome !== "done") {
+      // Undone while it was on its way, and it didn't go through: drop it instead of trying again.
+      write(read().filter((e) => e.key !== next.key));
+      continue;
+    }
     if (outcome === "error") {
       // The server failed on it. Try again later, but an edit it keeps failing on (a bug, say)
       // mustn't hold up every edit behind it: after a few tries it's listed as not saved.
@@ -249,6 +273,8 @@ async function sendAll(): Promise<number> {
       count++;
     }
     write(read().filter((e) => e.key !== next.key));
+    // Undone while it was on its way: reverse it now the server has it.
+    if (undo && outcome === "done") queueUndo(next, answer);
   }
   if (count) window.dispatchEvent(new CustomEvent<OutboxSent>("tutor-outbox-sent", { detail: { gen, decks: [...decks] } }));
   return count;

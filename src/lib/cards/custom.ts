@@ -3,7 +3,7 @@ import { and, asc, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { cards, deckCards, decks } from "@/db/schema";
-import { clearCardNameRows } from "./name-cache";
+import { noteCardsChanged } from "./name-cache";
 import { colorString, normName } from "./normalize";
 
 /**
@@ -106,7 +106,7 @@ export async function createCustomCard(db: Db, input: CustomCardInput): Promise<
   if (await nameTaken(db, input.name)) return { error: "A card already has that name. Pick another." };
   const oracleId = randomUUID();
   await db.insert(cards).values(customCardRow(input, oracleId));
-  clearCardNameRows();
+  await noteCardsChanged(db);
   return { oracleId };
 }
 
@@ -118,7 +118,7 @@ export async function updateCustomCard(db: Db, oracleId: string, input: CustomCa
   const row: Partial<ReturnType<typeof customCardRow>> = customCardRow(input, oracleId);
   delete row.oracleId;
   await db.update(cards).set(row).where(and(eq(cards.oracleId, oracleId), eq(cards.custom, true)));
-  clearCardNameRows();
+  await noteCardsChanged(db);
   return { ok: true };
 }
 
@@ -130,6 +130,6 @@ export async function deleteCustomCard(db: Db, oracleId: string): Promise<{ remo
   if (leads) return { error: `It's the commander of ${leads.name}. Give that deck another commander, or delete the deck, first.` };
   const removed = await db.delete(deckCards).where(eq(deckCards.oracleId, oracleId)).returning({ id: deckCards.id });
   await db.delete(cards).where(and(eq(cards.oracleId, oracleId), eq(cards.custom, true)));
-  clearCardNameRows();
+  await noteCardsChanged(db);
   return { removedFromDecks: removed.length };
 }

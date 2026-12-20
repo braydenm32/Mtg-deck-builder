@@ -4,7 +4,7 @@ import type { Db } from "@/db/client";
 import { cards, printings } from "@/db/schema";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { toCardRow, toPrintingRow, type CardRow, type PrintingRow } from "./rows";
-import { clearCardNameRows } from "./name-cache";
+import { noteCardsChanged } from "./name-cache";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Writer = Db | Tx;
@@ -63,8 +63,8 @@ export async function storeScryfallCards(db: Writer, list: ScryfallCard[]) {
     list.map((c) => toPrintingRow(c, now)).filter((r): r is PrintingRow => !!r),
   );
   const cardRows = list.map((c) => toCardRow(c, now)).filter((r): r is CardRow => !!r);
-  if (cardRows.length) clearCardNameRows();
   for (let i = 0; i < cardRows.length; i += CHUNK) {
     await db.insert(cards).values(cardRows.slice(i, i + CHUNK)).onConflictDoNothing();
   }
+  if (cardRows.length) await noteCardsChanged(db);
 }

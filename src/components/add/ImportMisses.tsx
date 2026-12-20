@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { fixParams } from "./form";
 import { Sheet } from "./Sheet";
 import { plural } from "./text";
 import { Toast, useToast } from "./Toast";
@@ -29,7 +30,7 @@ const DONE_LABEL: Record<string, string> = { added: "Added", "not-owned": "Not y
  * away under "Done", where each can be opened again. Saves go through
  * PATCH /api/import/:id/misses/:rowId.
  */
-export function ImportMisses({ batchId, misses, undone }: { batchId: number; misses: Miss[]; undone: boolean }) {
+export function ImportMisses({ batchId, misses, undone, place }: { batchId: number; misses: Miss[]; undone: boolean; place?: string }) {
   const router = useRouter();
   const { toast, show } = useToast();
   const [marking, setMarking] = useState<Miss>();
@@ -61,11 +62,12 @@ export function ImportMisses({ batchId, misses, undone }: { batchId: number; mis
       .filter(Boolean)
       .join(" · ");
 
+  // The add page starts on the row's own printing (set and number from the file), and on the place
+  // the import put cards without one ("Put these in").
   const addHref = (m: Miss) => {
     const q = new URLSearchParams();
     if (m.name) q.set("q", m.name);
-    q.set("fix", `${batchId}-${m.id}`);
-    if (m.quantity > 1) q.set("qty", String(m.quantity));
+    fixParams({ batchId, rowId: m.id, done: false, qty: m.quantity, set: m.setCode ?? undefined, number: m.collectorNumber ?? undefined, place }, q);
     return `/collection/add?${q}`;
   };
 

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db/client";
 import { decks } from "@/db/schema";
 import { storeScryfallCards } from "@/lib/cards/store";
-import { addDeckCard, createDeck, deleteDeck, getDeck } from "@/lib/deck/store";
-import { editRequest, outcomeOf, type DeckEdit, type NewDeckEdit, type RemovedRow } from "@/lib/offline/deck-edits";
+import { addDeckCard, createDeck, cutOf, deleteDeck, getDeck } from "@/lib/deck/store";
+import { editRequest, outcomeOf, undoEdits, type DeckEdit, type NewDeckEdit, type RemovedRow } from "@/lib/offline/deck-edits";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { POST as addCard } from "@/app/api/decks/[id]/cards/route";
 import { DELETE as removeCard, PATCH as patchCard } from "@/app/api/decks/[id]/cards/[cardId]/route";
@@ -78,7 +78,7 @@ afterEach(() => {
 async function send(e: NewDeckEdit) {
   const edit = { ...e, key: `k${n++}`, at: 0 } as DeckEdit;
   const req = editRequest(edit);
-  const m = req.url.match(/^\/api\/decks\/(\d+)\/cards(?:\/(\w+))?$/);
+  const m = req.url.match(/^\/api\/decks\/(\d+)\/cards(?:\/(\w+))?(?:\?.*)?$/);
   if (!m) throw new Error(`No route for ${req.url}`);
   const [, id, rest] = m;
   const request = new Request(`http://localhost${req.url}`, {
@@ -113,6 +113,28 @@ describe("deck edits from the device, through the real routes", () => {
     const back = await send({ kind: "restore", deckId, removed: (removed.body as { removed: RemovedRow }).removed, name: A.name });
     expect(back).toMatchObject({ status: 200, outcome: "done" });
     expect((await rowOf(A.name)).id).toBe(a.id);
+  });
+
+  it("undoes an add once it's sent, from the add's answer, leaving the deck as it was", async () => {
+    const before = await getDeck(db, deckId);
+    const look = (v: typeof before) => ({ rows: v!.cards.map((c) => [c.id, c.name, c.board, c.quantity, c.locked]).sort(), cut: cutOf(v!.deck.settings) });
+    // A new card.
+    const e = { kind: "add" as const, deckId, oracleId: B.oracle_id!, name: B.name, board: "main" as const };
+    const added = await send(e);
+    expect(added.body).toMatchObject({ ok: true, rowId: expect.any(Number), before: null, wasCut: false });
+    for (const u of undoEdits({ ...e, key: "a1", at: 0 }, added.body)) expect((await send(u)).outcome).toBe("done");
+    expect(look(await getDeck(db, deckId))).toEqual(look(before));
+
+    // A maybeboard card moved into the deck goes back to the maybeboard, unlocked as it was.
+    const maybe = await addDeckCard(db, deckId, C.oracle_id!, { board: "maybe" });
+    await send({ kind: "patch", deckId, rowId: maybe.rowId, card: snap(await rowOf(C.name)), patch: { locked: false } });
+    const was = await getDeck(db, deckId);
+    const e2 = { kind: "add" as const, deckId, oracleId: C.oracle_id!, name: C.name, board: "main" as const };
+    const moved = await send(e2);
+    expect(moved.body).toMatchObject({ rowId: maybe.rowId, before: { id: maybe.rowId, board: "maybe", locked: false } });
+    expect((await rowOf(C.name)).board).toBe("main");
+    for (const u of undoEdits({ ...e2, key: "a2", at: 0 }, moved.body)) expect((await send(u)).outcome).toBe("done");
+    expect(look(await getDeck(db, deckId))).toEqual(look(was));
   });
 
   it("answers 404 only when the deck or card isn't there, and 400 for a request that can't work", async () => {

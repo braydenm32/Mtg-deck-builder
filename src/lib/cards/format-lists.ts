@@ -2,7 +2,7 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cards, meta } from "@/db/schema";
 import { fetchCollection, scryfallFetch, API_BASE, type ScryfallCard } from "@/lib/scryfall/client";
-import { clearCardNameRows } from "./name-cache";
+import { noteCardsChanged } from "./name-cache";
 import { oracleIdOf } from "./rows";
 
 /*
@@ -107,7 +107,7 @@ export async function checkFormatLists(db: Db, opts: FormatListDeps & { force?: 
       ...(row.legalCommander !== legalCommander ? { legalCommander } : {}),
     });
   }
-  if (changed.length) clearCardNameRows();
+  if (changed.length) await noteCardsChanged(db);
 
   // What the lists hold now, by the cards' own data; a card Scryfall didn't return keeps what the database says.
   const keep = ids.filter((id) => held.has(id) && !held.get(id)!.custom);

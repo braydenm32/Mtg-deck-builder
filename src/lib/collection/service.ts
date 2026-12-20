@@ -5,7 +5,7 @@ import { collectionItems, deckCards } from "@/db/schema";
 import { matchIdentities, type MatchOptions, type MatchResult } from "@/lib/cards/match";
 import { normCondition, normLang, type CardEntry, type Finish } from "@/lib/cards/identity";
 import type { Claim } from "@/lib/idempotency";
-import { logEvents } from "./activity";
+import { eventsStatement, logEvents, type NewEvent } from "./activity";
 import { PLACE_MAX_LENGTH, TAG_MAX_LENGTH, TAGS_PER_STACK } from "./limits";
 import { holdersByStack, holdersOfStack, mustRelease, redeal, runBatch, unlinkStatements, type Holder } from "./deck-claims";
 
@@ -80,9 +80,20 @@ async function upsertStack(
     AddPrintingInput & { oracleId: string; printingConfidence?: "exact" | "guessed"; matchNote?: string },
   ctx: AddContext,
 ): Promise<{ itemId: number; quantity: number }> {
+  const [row] = await upsertStackStatement(db, input, ctx);
+  return row;
+}
+
+/** upsertStack's statement, to send in a batch: it answers [{ itemId, quantity }]. */
+function upsertStackStatement(
+  db: Db | Tx,
+  input: Required<Pick<AddPrintingInput, "scryfallId">> &
+    AddPrintingInput & { oracleId: string; printingConfidence?: "exact" | "guessed"; matchNote?: string },
+  ctx: AddContext,
+) {
   const quantity = Math.max(1, Math.floor(input.quantity ?? 1));
   const updatedAt = ctx.changes?.at ?? new Date().toISOString();
-  const [row] = await db
+  return db
     .insert(collectionItems)
     .values({
       printingId: input.scryfallId,
@@ -129,8 +140,10 @@ async function upsertStack(
       },
     })
     .returning({ itemId: collectionItems.id, quantity: collectionItems.quantity });
-  return row;
 }
+
+/** Up to this many stacks are added in one batch (one round trip); more (an import) go in a transaction. */
+const BATCH_STACKS = 100;
 
 /**
  * Add cards that need matching first (CSV rows, typed names, scanner guesses).
@@ -200,27 +213,42 @@ export async function addCards(db: Db, entries: CardEntry[], ctx: AddContext, op
   // An import notes how the stacks it adds to were before (the ones it makes are new).
   const had = ctx.changes ? await sourceStacks(db, ctx.source, [...new Set(resolved.map((r) => r.stack.scryfallId))]) : new Map<number, CollectionItem>();
   const noted = new Set<number>();
-  await db.transaction(async (tx) => {
-    for (const st of claim?.(tx) ?? []) await st;
-    for (const r of resolved) {
-      const row = await upsertStack(tx, r.stack, ctx);
-      result.added.push({ index: r.index, itemId: row.itemId, printingId: r.stack.scryfallId, quantity: row.quantity, confidence: r.stack.printingConfidence });
-      if (ctx.changes && !noted.has(row.itemId)) {
-        noted.add(row.itemId);
-        const before = had.get(row.itemId);
-        if (before) ctx.changes.changed.push(stackBefore(before));
-        else ctx.changes.made.push(row.itemId);
-      }
+  const note = (r: (typeof resolved)[number], row: { itemId: number; quantity: number }) => {
+    result.added.push({ index: r.index, itemId: row.itemId, printingId: r.stack.scryfallId, quantity: row.quantity, confidence: r.stack.printingConfidence });
+    if (ctx.changes && !noted.has(row.itemId)) {
+      noted.add(row.itemId);
+      const before = had.get(row.itemId);
+      if (before) ctx.changes.changed.push(stackBefore(before));
+      else ctx.changes.made.push(row.itemId);
     }
-  });
+  };
   // The activity log: a line per card added by hand or scan, one line for a whole import.
   const copies = resolved.reduce((n, r) => n + Math.max(1, Math.floor(r.stack.quantity ?? 1)), 0);
-  if (ctx.batchId !== undefined) await logEvents(db, copies ? [{ kind: "import", quantity: copies, detail: sourceLabel(ctx.source) }] : []);
-  else
-    await logEvents(
-      db,
-      resolved.map((r) => ({ kind: "add" as const, oracleId: r.stack.oracleId, printingId: r.stack.scryfallId, quantity: Math.max(1, Math.floor(r.stack.quantity ?? 1)), detail: sourceLabel(ctx.source) })),
-    );
+  const events: NewEvent[] =
+    ctx.batchId !== undefined
+      ? copies
+        ? [{ kind: "import", quantity: copies, detail: sourceLabel(ctx.source) }]
+        : []
+      : resolved.map((r) => ({ kind: "add" as const, oracleId: r.stack.oracleId, printingId: r.stack.scryfallId, quantity: Math.max(1, Math.floor(r.stack.quantity ?? 1)), detail: sourceLabel(ctx.source) }));
+
+  if (resolved.length <= BATCH_STACKS) {
+    // A scan or a typed add: the request key's claim, the stacks and the activity line in one batch
+    // (all or nothing, one round trip) instead of a transaction of one trip per statement.
+    const claims = claim?.(db) ?? [];
+    const logged = eventsStatement(db, events);
+    const statements: BatchItem<"sqlite">[] = [...claims, ...resolved.map((r) => upsertStackStatement(db, r.stack, ctx)), ...(logged ? [logged] : [])];
+    const [first, ...rest] = statements;
+    if (first) {
+      const out = await db.batch([first, ...rest]);
+      resolved.forEach((r, i) => note(r, (out[claims.length + i] as { itemId: number; quantity: number }[])[0]));
+    }
+    return result;
+  }
+  await db.transaction(async (tx) => {
+    for (const st of claim?.(tx) ?? []) await st;
+    for (const r of resolved) note(r, await upsertStack(tx, r.stack, ctx));
+  });
+  await logEvents(db, events);
   return result;
 }
 

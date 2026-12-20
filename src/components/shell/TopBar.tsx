@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { backHref, LAST_URL_KEY, topBar } from "@/lib/nav";
+import { backLink, LAST_URL_KEY, topBar } from "@/lib/nav";
+import { originOf, settleOrigin } from "./came-from";
 import { Icon } from "./icons";
 import { useShell } from "./ShellContext";
 
@@ -27,6 +28,7 @@ export function TopBar({
   inPage?: boolean;
 }) {
   const path = usePathname();
+  const router = useRouter();
   const m = topBar(path);
   const { openSearch } = useShell();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -35,24 +37,37 @@ export function TopBar({
   // Close the More sheet when the page changes.
   useEffect(() => setMoreOpen(false), [path]);
 
-  // Back returns to the parent as you left it, search and filters included.
+  // Back returns to the parent as you left it, search and filters included; or, on a page you
+  // reached from elsewhere (a card from a deck's list), to that page (backLink in src/lib/nav.ts).
   const [remembered, setRemembered] = useState<string | null>(null);
   const backRoute = m.back?.route;
   useEffect(() => {
+    settleOrigin(path);
     try {
       setRemembered(backRoute ? sessionStorage.getItem(LAST_URL_KEY(backRoute)) : null);
     } catch {
       setRemembered(null);
     }
   }, [path, backRoute]);
+  // Known only after a tap in this tab, never on the server's first drawing, so it can be read here.
+  const back = backLink(path, m.back, remembered, originOf(path));
 
   return (
     <header className={`topbar ${inPage ? "topbar-page" : "topbar-default"}`}>
       <div className="topbar-row">
-        {m.back && (
-          <Link href={backHref(m.back, remembered)} className="topbar-back">
+        {back && (
+          <Link
+            href={back.href}
+            className="topbar-back"
+            onClick={(e) => {
+              // Going back in history puts the page back as it was left: its grouping, filters and scroll.
+              if (!back.returns || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              router.back();
+            }}
+          >
             <Icon name="back" />
-            <span>{m.back.label}</span>
+            <span>{back.label}</span>
           </Link>
         )}
         <h1 className="topbar-title">{title ?? m.title}</h1>
