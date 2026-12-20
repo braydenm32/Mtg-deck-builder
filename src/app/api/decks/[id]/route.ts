@@ -28,10 +28,13 @@ export async function PATCH(req: Request, { params }: Params) {
   return NextResponse.json({ ok: true });
 }
 
-/** Deleting is permanent; the UI offers "Retire" first, which keeps the list. */
+/**
+ * Deletes the deck. The UI offers "Retire" first, which keeps the list; a deleted deck can still be
+ * brought back for a day with POST /api/decks/:id/undelete (the toast's Undo).
+ */
 export async function DELETE(_req: Request, { params }: Params) {
   const id = await deckId(params);
   if (!id) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
-  await deleteDeck(await getDb(), id);
+  await deleteDeck(await getDb(), id, { keepForUndo: true });
   return new NextResponse(null, { status: 204 });
 }
