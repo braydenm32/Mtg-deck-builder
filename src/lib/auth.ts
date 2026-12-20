@@ -76,10 +76,23 @@ export async function validSession(value: string | undefined, now = Date.now()):
   return safeEqual(value.slice(dot + 1), await sign(`v1.${exp}`));
 }
 
-/** Only same-site paths after unlocking ("/decks?x=1"), never another site ("//evil.example"). */
+/**
+ * Only same-site paths after unlocking ("/decks?x=1"), never another site ("//evil.example"). Browsers
+ * drop tabs and line breaks inside an address and read "\\" as "/", so "/<tab>/evil.example" is another
+ * site too: anything with a control character or a backslash is refused, and what's left must still
+ * be a path on this site once read the way a browser reads it.
+ */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  return next;
+  if (!next || !next.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(next)) return "/";
+  try {
+    const base = "http://same.invalid";
+    const u = new URL(next, base);
+    if (u.origin !== base) return "/";
+    const path = u.pathname + u.search + u.hash;
+    return path.startsWith("//") ? "/" : path;
+  } catch {
+    return "/";
+  }
 }
 
 /**

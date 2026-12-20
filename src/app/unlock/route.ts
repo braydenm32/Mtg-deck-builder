@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { checkPassword, newSession, passwordConfigured, publicUrl, safeNext, SESSION_COOKIE, SESSION_DAYS } from "@/lib/auth";
+import { getDb } from "@/db/client";
 import { totpSecret, totpStep } from "@/lib/totp";
+import { clientAddress, lockedOut, recordFailure, recordFailureHere } from "@/lib/unlock-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,16 +71,10 @@ function page(opts: { next: string; error?: string; code?: boolean }) {
 const html = (body: string, status = 200) =>
   new NextResponse(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 
-// Slow down guessing: at most MAX_FAILS wrong passwords per window on each server.
-const MAX_FAILS = 10;
-const WINDOW_MS = 15 * 60 * 1000;
-const g = globalThis as unknown as { __unlockFails?: number[]; __unlockStep?: number };
+// Each code works once (on this server).
+const g = globalThis as unknown as { __unlockStep?: number };
 
-function recentFails(): number[] {
-  const now = Date.now();
-  g.__unlockFails = (g.__unlockFails ?? []).filter((t) => now - t < WINDOW_MS);
-  return g.__unlockFails;
-}
+const TOO_MANY = "Too many wrong tries. Wait 15 minutes, then try again.";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -94,16 +90,24 @@ export async function POST(req: Request) {
   if (!passwordConfigured()) return NextResponse.redirect(publicUrl(req, "/"), 303);
 
   const secret = totpSecret();
-  if (recentFails().length >= MAX_FAILS) {
-    return html(page({ next, error: "Too many wrong tries. Wait 15 minutes, then try again.", code: secret != null }), 429);
-  }
+  // Guessing is slowed per address (src/lib/unlock-limit.ts); a right password costs no database read.
+  const address = clientAddress(req);
+  if (lockedOut(address)) return html(page({ next, error: TOO_MANY, code: secret != null }), 429);
   const passwordOk = checkPassword(form?.get("password")?.toString() ?? "");
   // With two-step sign-in on, the code must be right too, and each code works once (on this server).
   const step = secret ? await totpStep(secret, form?.get("code")?.toString() ?? "") : 0;
   const codeOk = !secret || (step != null && step > (g.__unlockStep ?? -1));
   if (!passwordOk || !codeOk) {
-    recentFails().push(Date.now());
-    await new Promise((r) => setTimeout(r, 800));
+    const [locked] = await Promise.all([
+      getDb()
+        .then((db) => recordFailure(db, address))
+        .catch((e) => {
+          console.error("[unlock] couldn't count a wrong try in the database:", e);
+          return recordFailureHere(address);
+        }),
+      new Promise((r) => setTimeout(r, 800)),
+    ]);
+    if (locked) return html(page({ next, error: TOO_MANY, code: secret != null }), 429);
     const back = publicUrl(req, "/unlock");
     back.searchParams.set("e", "1");
     if (next !== "/") back.searchParams.set("next", next);
