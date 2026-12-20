@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { errorResponse } from "@/lib/errors";
 import { once } from "@/lib/idempotency";
+import { changeCopies } from "@/lib/collection/correct";
 import { getItem, moveItem, removeItem, setItemTags, setPurchasePrice, setQuantity } from "@/lib/collection/service";
 import { updateItemSchema } from "@/lib/collection/schemas";
 
@@ -20,7 +21,10 @@ async function itemId(params: Params["params"]) {
  * - { "location": "Binder 2", "moveQuantity"?: 1 } moves copies (all by default); returns the stack
  *   they're in now, with `from`: the stack they left (null when it's gone, or the same stack)
  * - { "tags": [...] } and { "purchasePrice": 4.5 } set those; each returns the stack
- * A count, tags or price may carry `seen`, the stack's updatedAt as the device last saw it: when the
+ * - { "change": { printingId?, finish?, condition?, lang?, proxy? }, "count"?: 1 } corrects what the
+ *   copies are (all by default), merging them into an identical stack; returns the stack they're in,
+ *   with `from` (as a move), `changed` (copies) and `before` (what they were, for Undo)
+ * A count, tags, price or correction may carry `seen`, the stack's updatedAt as the device last saw it: when the
  * stack has changed since (on another device), the change is turned down with 409 and the stack as
  * it is now (even when it happens to match: "one more" on an old count isn't what the other device
  * did). A lost answer is no problem: sent again with the same Idempotency-Key
@@ -44,6 +48,12 @@ export async function PATCH(req: Request, { params }: Params) {
       }
       if (change.seen !== undefined && (item.updatedAt ?? "") !== change.seen) {
         return NextResponse.json({ error: "It was changed on another device.", item }, { status: 409 });
+      }
+      if ("change" in change) {
+        // `before`: what the copies were, so Undo can send the change back to the stack they're in now.
+        const r = await changeCopies(db, id, change.change, change.count, claim);
+        const [dest, from] = await Promise.all([getItem(db, r.to), r.from ? getItem(db, r.from) : undefined]);
+        return NextResponse.json({ ...dest, from: from ?? null, changed: r.changed, decks: r.decks, before: r.before });
       }
       if ("tags" in change) {
         await setItemTags(db, id, change.tags, claim);

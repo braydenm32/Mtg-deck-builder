@@ -216,8 +216,8 @@ export const collectionEvents = sqliteTable(
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     at: text("at").notNull(),
-    /** add, import, remove, count, move, sold */
-    kind: text("kind").$type<"add" | "import" | "remove" | "count" | "move" | "sold">().notNull(),
+    /** add, import, remove, count, move, sold, change (printing, finish, condition, language or proxy corrected), trade */
+    kind: text("kind").$type<"add" | "import" | "remove" | "count" | "move" | "sold" | "change" | "trade">().notNull(),
     /** Null for an import (it covers many cards). */
     oracleId: text("oracle_id"),
     printingId: text("printing_id"),

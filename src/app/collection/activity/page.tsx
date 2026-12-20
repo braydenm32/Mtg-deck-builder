@@ -17,6 +17,8 @@ const KINDS: { kind?: EventKind; label: string }[] = [
   { kind: "count", label: "Counts" },
   { kind: "move", label: "Moves" },
   { kind: "sold", label: "Sold" },
+  { kind: "change", label: "Corrected" },
+  { kind: "trade", label: "Trades" },
 ];
 
 const isKind = (k: string | undefined): k is EventKind => KINDS.some((x) => x.kind === k);
@@ -37,6 +39,10 @@ function what(r: ActivityRow, pv: PriceView): string {
       return `${r.quantity > 0 ? "+" : "−"}${n(r.quantity)} ${Math.abs(r.quantity) === 1 ? "copy" : "copies"}${r.detail ? ` · ${r.detail}` : ""}`;
     case "move":
       return `Moved ${n(r.quantity)} · ${r.detail}`;
+    case "change":
+      return `Corrected ${copies(r.quantity)}${r.detail ? ` · ${r.detail}` : ""}`;
+    case "trade":
+      return `${r.quantity < 0 ? "Traded away" : "Got in a trade"} ${n(r.quantity)}${r.detail ? ` · ${r.detail}` : ""}`;
     case "sold": {
       const each = r.priceUsd == null ? null : money(r.priceUsd, pv);
       return `Sold ${n(r.quantity)}${each ? ` at ${each} each` : ""}${r.detail ? ` · ${r.detail}` : ""}`;
