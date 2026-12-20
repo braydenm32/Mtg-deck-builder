@@ -2,8 +2,8 @@ name: Vibe artwork index
 
 # Once a week, add the artwork of newly released cards to vibe-data/art-vibes.bin, so vibes
 # (Decks › More › Vibes) can score new sets too. Only new artworks are downloaded and embedded,
-# so a normal week takes a few minutes. Commits to main only when something changed; that
-# commit deploys like any other. Run it by hand from the Actions tab after a big release.
+# so a normal week takes a few minutes. Commits to main only when something changed and the tests
+# pass; that commit deploys like any other. Run it by hand from the Actions tab after a big release.
 
 on:
   schedule:
@@ -57,6 +57,17 @@ jobs:
 
       - name: Add new artwork
         run: python -I scripts/vibes/build-index.py --model ~/clip-model/open_clip_model.safetensors --cache ~/vibe-cache
+
+      # This job's own push to main doesn't start CI (GitHub doesn't run workflows for pushes made
+      # with GITHUB_TOKEN), so the test suite runs here instead, with the new index in place
+      # (tests/vibe-index.test.ts reads it). Nothing is committed unless it passes.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Test with the new index
+        run: npm test
 
       - name: Commit the index
         if: github.event_name != 'pull_request'

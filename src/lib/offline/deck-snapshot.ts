@@ -1,6 +1,6 @@
 "use client";
 
-import type { LoadedDeck } from "@/app/decks/[id]/data";
+import type { LoadedDeck } from "@/lib/deck/loaded";
 import type { AnalysisInputs } from "@/lib/deck/analysis";
 import type { PriceView } from "@/lib/money";
 import { readKept, refreshKept, type Kept } from "./kept";

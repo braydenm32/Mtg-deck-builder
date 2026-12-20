@@ -1,4 +1,4 @@
-import type { DeckRow, LoadedDeck } from "@/app/decks/[id]/data";
+import type { DeckRow, LoadedDeck } from "@/lib/deck/loaded";
 import { isBasicLand } from "@/lib/deck/build";
 import { cardRoles } from "@/lib/deck/roles";
 import { withCut, withoutCut } from "@/lib/deck/status";

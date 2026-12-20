@@ -18,4 +18,29 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+
+      # A migration this pull request adds must be newer than the newest one on the branch it merges
+      # into, or the hosted database skips it (scripts/check-migrations.ts). Passes when none is added.
+      - name: Migrations are newer than the base branch's
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          npm run check:migrations -- --base "origin/${BASE_REF}"
+
+      # Built the way Vercel builds it (big data files left out of the server functions), so the size
+      # check below sees what Vercel ships. The app runs the same; it reads those files from disk here.
+      - name: Build
+        run: npm run build
+        env:
+          LEAN_FUNCTIONS: "1"
+
+      # Vercel's free plan keeps every function of every deployment in 10 GB (docs/hosting.md).
+      # In December 2026: about 3.4 MB per page (4.3 MB for the scan page) and 46 MB for the scanner.
+      - name: Server functions stay small
+        run: npm run size:functions -- --max-page-mb 8 --max-scan-mb 60
+
+      # Opens every page and GET route against a seeded database, with no outside network.
+      - name: Every page opens
+        run: npm run smoke

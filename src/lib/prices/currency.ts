@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { meta } from "@/db/schema";
 import { refreshInBackground } from "@/lib/background";
+import { FALLBACK_AUD_PER_USD, type Currency } from "@/lib/money";
 import { USER_AGENT } from "@/lib/scryfall/client";
 
 /**
@@ -11,13 +12,12 @@ import { USER_AGENT } from "@/lib/scryfall/client";
  * should say "converted from USD" somewhere near them.
  *
  * AUD_PER_USD in the environment pins the rate (handy offline). With no rate fetched yet and no
- * network, a fallback rate is used and reported as such.
+ * network, a fallback rate is used and reported as such. Prices are shown with formatMoney in
+ * src/lib/money.ts.
  */
-export type Currency = "USD" | "AUD";
+// One definition of each, in src/lib/money.ts (also where prices are formatted for display).
+export { FALLBACK_AUD_PER_USD, type Currency };
 export const CURRENCIES: readonly Currency[] = ["USD", "AUD"];
-
-/** Used only before any rate has been fetched. Roughly the 2025-26 range; the UI shows `source`. */
-export const FALLBACK_AUD_PER_USD = 1.55;
 
 const URL = "https://api.frankfurter.dev/v1/latest?base=USD&symbols=AUD";
 const KEY = "fx:USD:AUD";
@@ -73,20 +73,4 @@ async function fetchRate(db: Db, opts: { fetchImpl?: typeof fetch }): Promise<Us
     failedAt = Date.now();
     return undefined;
   }
-}
-
-/** A USD amount in the chosen currency. */
-export function fromUsd(usd: number, currency: Currency, audPerUsd: number): number {
-  return currency === "AUD" ? usd * audPerUsd : usd;
-}
-
-/** "$12.34" for USD, "A$18.90" for AUD (so the two are never mistaken for each other). */
-export function formatMoney(amount: number | null | undefined, currency: Currency = "USD"): string {
-  if (amount == null || !Number.isFinite(amount)) return "—";
-  return amount.toLocaleString("en-US", { style: "currency", currency });
-}
-
-/** Convert and format in one go: `formatUsd(12.34, "AUD", 1.53)` → "A$18.88". */
-export function formatUsd(usd: number | null | undefined, currency: Currency = "USD", audPerUsd = FALLBACK_AUD_PER_USD): string {
-  return usd == null ? "—" : formatMoney(fromUsd(usd, currency, audPerUsd), currency);
 }

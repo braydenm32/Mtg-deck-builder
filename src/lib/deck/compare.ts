@@ -1,4 +1,4 @@
-import type { LoadedDeck } from "@/app/decks/[id]/data";
+import type { LoadedDeck } from "@/lib/deck/loaded";
 import { deckEntries } from "./entries";
 import { ROLE_LABELS, type Role } from "./roles";
 import { deckStats } from "./stats";
