@@ -1,0 +1,1 @@
+CREATE INDEX `deck_cards_item_idx` ON `deck_cards` (`collection_item_id`);

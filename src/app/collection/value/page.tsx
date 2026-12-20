@@ -11,11 +11,15 @@ import { collectionTotals } from "@/lib/collection/query";
 import { formatDateTime } from "@/lib/format";
 import { type Mover, priceState, readMovers, valueSeries } from "@/lib/prices/daily";
 import { getPriceView } from "@/lib/settings";
-import type { PriceView } from "@/lib/money";
+import { currencySymbol, toUsd, type PriceView } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
 const FINISH: Record<string, string> = { foil: "Foil", etched: "Etched" };
+
+/** "Worth this much or more" for the unused-cards line, in your currency. */
+const UNUSED_OVER = 10;
+const unusedQuery = (pv: PriceView) => `is:free usd>=${Math.round(toUsd(UNUSED_OVER, pv) * 100) / 100}`;
 
 /** "+A$12.40" or "−A$3.10". */
 function signed(usd: number, pv: PriceView) {
@@ -29,15 +33,18 @@ function signed(usd: number, pv: PriceView) {
  */
 export default async function ValuePage() {
   const db = await getDb();
-  const [totals, series, movers, state, pv, stats, gains, cond] = await Promise.all([
+  const prices = getPriceView();
+  const [totals, series, movers, state, pv, stats, gains, cond, unused] = await Promise.all([
     collectionTotals(db),
     valueSeries(db),
     readMovers(db),
     priceState(db),
-    getPriceView(),
+    prices,
     collectionStats(db),
     collectionGains(db),
     conditionValue(db),
+    // Cards worth something with copies no deck is using: to trade or sell, or to put in a deck.
+    prices.then((v) => (v.hide ? undefined : collectionTotals(db, { q: unusedQuery(v) }))),
   ]);
 
   if (totals.copies === 0) {
@@ -81,6 +88,15 @@ export default async function ValuePage() {
             <p className="text-sm text-muted">
               Allowing for condition, about <span className="font-semibold text-foreground tabular-nums">{money(cond.adjusted, pv)}</span>: your{" "}
               {cond.played.toLocaleString("en-AU")} played {cond.played === 1 ? "copy counts" : "copies count"} at less than the near-mint price.
+            </p>
+          )}
+          {unused && unused.cards > 0 && (
+            <p className="text-sm text-muted">
+              <Link href={`/collection?q=${encodeURIComponent(unusedQuery(pv))}&sort=price`} className="font-medium text-accent">
+                {unused.cards.toLocaleString("en-AU")} {unused.cards === 1 ? "card" : "cards"} worth {currencySymbol(pv)}
+                {UNUSED_OVER} or more
+              </Link>{" "}
+              {unused.cards === 1 ? "has a copy" : "have copies"} no deck is using.
             </p>
           )}
           {moved && (

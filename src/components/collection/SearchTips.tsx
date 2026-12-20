@@ -10,6 +10,8 @@ const TIPS: [string, string][] = [
   ["usd>10", "Worth over US$10 a copy"],
   ["loc:binder", "In a box or binder whose name has “binder”"],
   ["is:foil", "Also is:commander, is:proxy, is:gamechanger, is:nohome"],
+  ["is:free", "Has a copy no deck is using (is:indeck: a deck has one)"],
+  ["deck:krenko", "Copies a deck is using, by part of its name"],
   ["-t:land", "A minus sign leaves matches out"],
 ];
 
