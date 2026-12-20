@@ -6,7 +6,7 @@ import { MAX_SERVER_TRIES } from "./deck-edits";
 /**
  * Collection changes kept on this device until the server has them, the way deck edits are
  * (src/lib/offline/outbox.ts): a copy count, a move to another box, what you paid, or a card the
- * scanner (or "Add cards") added. Each is tried straight away; when the app can't be reached it waits
+ * scanner added (a card typed on Add cards is sent straight away, not kept). Each is tried straight away; when the app can't be reached it waits
  * here (in localStorage, so it survives a reload) and is sent, in order, when the app is back.
  * OutboxRunner sends it alongside the deck edits and redraws the page after.
  *
