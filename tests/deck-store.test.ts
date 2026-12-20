@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { collectionItems, deckCards } from "@/db/schema";
@@ -474,6 +474,26 @@ describe("deck store", () => {
     // The original keeps its copy.
     expect((await getDeck(db, deck.id))!.cards.find((c) => c.name === "Grim Altar")!.state).toBe("placed");
     expect(await copyDeck(db, 9999)).toBeUndefined();
+  });
+
+  it("copies a long list whole, and a copy cut off part way leaves nothing behind", async () => {
+    const deck = await createDeck(db, { commanderOracleId: id("Bloodthirsty Lord"), status: "building" });
+    // 150 rows: more than one insert's worth.
+    await db.insert(deckCards).values(Array.from({ length: 150 }, (_, i) => ({ deckId: deck.id, oracleId: id(i % 2 ? "Grim Altar" : "Blood Pact"), board: i % 3 ? "main" : "maybe" })));
+    const copy = (await copyDeck(db, deck.id))!;
+    const copied = await db.select().from(deckCards).where(and(eq(deckCards.deckId, copy.id)));
+    expect(copied.filter((r) => r.board !== "commander")).toHaveLength(150);
+
+    // The second deck's card rows fail to write: no copy is left half made.
+    const insert = db.insert.bind(db);
+    const spy = vi.spyOn(db, "insert").mockImplementation(((table: Parameters<typeof db.insert>[0]) => {
+      const q = insert(table);
+      if (table !== deckCards) return q;
+      return { values: (rows: (typeof deckCards.$inferInsert)[]) => q.values(rows.map((r) => ({ ...r, oracleId: null as unknown as string }))) };
+    }) as unknown as typeof db.insert);
+    await expect(copyDeck(db, deck.id)).rejects.toThrow();
+    spy.mockRestore();
+    expect((await listDecks(db)).map((d) => d.id).sort()).toEqual([deck.id, copy.id].sort());
   });
 
   it("lists the tokens a deck makes, and counts cards not yet checked", async () => {

@@ -573,27 +573,33 @@ export async function copyDeck(db: Db, deckId: number, name?: string): Promise<D
     .select()
     .from(deckCards)
     .where(and(eq(deckCards.deckId, deckId), inArray(deckCards.board, ["main", "maybe", "commander"])));
-  const [copy] = await db
-    .insert(decks)
-    .values({
-      name: name?.trim() || `${deck.name} (copy)`,
-      commanderOracleId: deck.commanderOracleId,
-      partnerOracleId: deck.partnerOracleId,
-      theme: deck.theme,
-      colorIdentity: deck.colorIdentity,
-      notes: deck.notes,
-      status: "idea",
-      settings: deck.settings,
-      createdAt: now(),
-      updatedAt: now(),
-    })
-    .returning();
   const values = rows.map((r) => {
     const row: Partial<typeof r> = { ...r };
     delete row.id;
-    return { ...(row as Omit<typeof r, "id">), deckId: copy.id, collectionItemId: null };
+    return { ...(row as Omit<typeof r, "id">), collectionItemId: null };
   });
-  for (let i = 0; i < values.length; i += 100) await db.insert(deckCards).values(values.slice(i, i + 100));
+  // The new deck and its cards in one batch (all or nothing), so a run cut off can't leave half a copy.
+  // The cards take the new deck's id inside the batch: a batch runs as one write transaction, and
+  // a new deck gets the highest id, so it's the deck row just written.
+  const newId = sql`(SELECT max(${decks.id}) FROM ${decks})`;
+  const [[copy]] = await db.batch([
+    db
+      .insert(decks)
+      .values({
+        name: name?.trim() || `${deck.name} (copy)`,
+        commanderOracleId: deck.commanderOracleId,
+        partnerOracleId: deck.partnerOracleId,
+        theme: deck.theme,
+        colorIdentity: deck.colorIdentity,
+        notes: deck.notes,
+        status: "idea",
+        settings: deck.settings,
+        createdAt: now(),
+        updatedAt: now(),
+      })
+      .returning(),
+    ...chunks(values, 100).map((part) => db.insert(deckCards).values(part.map((v) => ({ ...v, deckId: newId })))),
+  ]);
   await syncCommanderRows(db, copy);
   return copy;
 }
