@@ -6,7 +6,7 @@ import { matchingStackIds, parseFilters } from "@/lib/collection/query";
 
 export const runtime = "nodejs";
 
-/** POST /api/collection/bulk: move, set condition, mark proxy or remove the stacks a view shows. See bulk-schema.ts. */
+/** POST /api/collection/bulk: move, set condition, mark proxy, tag or remove the stacks a view shows. See bulk-schema.ts. */
 export async function POST(req: Request) {
   const parsed = bulkRequestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PLACE_MAX_LENGTH } from "./limits";
+import { PLACE_MAX_LENGTH, TAG_MAX_LENGTH } from "./limits";
 
 /**
  * POST /api/collection/bulk. `query` is the Collection page's query string, so the stacks are exactly
@@ -16,6 +16,8 @@ export const bulkRequestSchema = z.object({
         .refine((p) => Object.keys(p).length > 0, "Nothing to change"),
     }),
     z.object({ kind: z.literal("remove") }),
+    /** Put a tag on every stack (`on`), or take it off. */
+    z.object({ kind: z.literal("tag"), tag: z.string().trim().min(1).max(TAG_MAX_LENGTH), on: z.boolean() }),
   ]),
   /** Only count what would change. */
   preview: z.boolean().optional(),
