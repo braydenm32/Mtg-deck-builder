@@ -860,8 +860,9 @@ async function editionCheck(
     if (differentArt(b, t.printing, art)) continue;
     if (best.collectorScore - t.collectorScore >= 0.45) continue;
     if (modernLine && !hasCollectorLine(t.printing)) continue;
-    // (Older cards only: some later reprints keep the first printing's year, Mystery Booster playtest cards for one.)
-    if (year && !hasCollectorLine(b) && nearYear(b, year) && !nearYear(t.printing, year)) continue;
+    // (Older cards only: some later reprints keep the first printing's year, Mystery Booster playtest cards for one.
+    // One misread digit names another year, so not when the picture clearly matched the other printing better.)
+    if (year && !hasCollectorLine(b) && nearYear(b, year) && !nearYear(t.printing, year) && !pictureLeans(t.printing, b, art)) continue;
     open.push(t);
   }
   if (!open.length) return { settled: true };
@@ -873,6 +874,13 @@ async function editionCheck(
   const apart = theirs.every((h) => !!h && lookDistance(mine, h) >= LOOK_APART && lookDistance(h, photo) - mineToPhoto >= LOOK_LEAD);
   return apart ? { settled: true } : { settled: false, ask: 'edition' };
 }
+
+/** The picture matched `a`'s artwork clearly better than `b`'s (Legends' black border against Anthologies' white, say). */
+const pictureLeans = (a: Printing, b: Printing, art: ArtEvidence | undefined) => {
+  const sa = art?.sims.get(a.scryfallId);
+  const sb = art?.sims.get(b.scryfallId);
+  return sa !== undefined && sb !== undefined && sa - sb >= ART_MARGIN;
+};
 
 export interface QuickOutcome {
   /** Settled: the picture named the card and its collector line named one of that card's printings. */

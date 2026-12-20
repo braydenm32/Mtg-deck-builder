@@ -53,10 +53,13 @@ const prints = [
   // A prerelease promo: the same art and line, a date stamped on the art.
   p("g1", "Glint-Sleeve Siphoner", "aer", "62", { illustrationId: "G", releasedAt: "2017-01-20" }),
   p("g2", "Glint-Sleeve Siphoner", "paer", "62s", { illustrationId: "G", releasedAt: "2017-01-20", finishes: ["foil"], promo: true, variantRank: 14 }),
+  // Legends (black border) and its Anthologies reprint (white border): the same art.
+  p("o1", "Lady Orca", "leg", "241", { illustrationId: "O", releasedAt: "1994-06-01", rarity: "uncommon" }),
+  p("o2", "Lady Orca", "ath", "65", { illustrationId: "O", releasedAt: "1998-11-16", rarity: "common" }),
 ];
 
 /** What Scryfall's picture of each printing looks like: twins in the same frame look the same. */
-const looks: Record<string, number> = { j1: 1, j2: 1, j3: 9, l1: 2, l2: 3, ic: 4, ii: 5, b4: 6, b5: 6, g1: 7, g2: 7 };
+const looks: Record<string, number> = { j1: 1, j2: 1, j3: 9, l1: 2, l2: 3, ic: 4, ii: 5, b4: 6, b5: 6, g1: 7, g2: 7, o1: 10, o2: 11 };
 
 const lookup: CardLookup = {
   async printingsByName(name) {
@@ -143,6 +146,12 @@ describe("twins: printings the camera can't tell apart", () => {
     const res = await identifyCard(fakeCard(6, 630, 880), deps({ title: "Bird Maiden", copyright: "Illus. © 1995 Kaja Foglio", sims: { b4: 0.8, b5: 0.81 } }));
     expect(res.best?.printing.scryfallId).toBe("b4");
     expect(res.status).toBe("matched");
+  });
+
+  it("doesn't trust a copyright year the picture argues with", async () => {
+    // A Legends card whose "1994" read as "1998", Anthologies' year; its picture matched Legends' clearly better.
+    const res = await identifyCard(fakeCard(10, 630, 880), deps({ title: "Lady Orca", copyright: "Illus. © 1998 Sandra Everingham", sims: { o1: 0.72, o2: 0.48 } }));
+    expect(res.status === "matched" ? res.best?.printing.scryfallId : "asked").not.toBe("o2");
   });
 
   it("doesn't let one misread digit swap a clearly read card for its neighbour in the set", async () => {
