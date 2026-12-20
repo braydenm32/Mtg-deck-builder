@@ -51,7 +51,7 @@ function queryOf(form: HTMLFormElement): string {
 export function CollectionSearch({
   f,
   params,
-  sets,
+  set,
   places = [],
   hidePrices,
   summary,
@@ -60,7 +60,8 @@ export function CollectionSearch({
   f: F;
   /** The page's search params as strings, for the "remove this filter" links. */
   params: Record<string, string>;
-  sets: { code: string; name: string }[];
+  /** The set the view is filtered to, if any (the full list of your sets loads when the filters open). */
+  set?: { code: string; name: string };
   /** Your boxes and binders, for the place filter. */
   places?: string[];
   hidePrices: boolean;
@@ -75,6 +76,24 @@ export function CollectionSearch({
   const [open, setOpen] = useState(false);
   const [ci, setCi] = useState(f.ci ?? "");
   const [pending, startTransition] = useTransition();
+  // The sets you own cards from, for the set filter: asked for the first time the filters open
+  // (about 50 KB that every Collection page carried before), then kept while the page is open.
+  const [sets, setSets] = useState<{ code: string; name: string }[] | "loading" | "failed">();
+  const setsAsked = useRef(false);
+  useEffect(() => {
+    // Each opening asks again until the list has come (offline, it says so instead).
+    if (!open || setsAsked.current) return;
+    setsAsked.current = true;
+    setSets("loading");
+    fetch("/api/collection/sets")
+      .then((r) => (r.ok ? (r.json() as Promise<{ sets: { code: string; name: string }[] }>) : Promise.reject(new Error(String(r.status)))))
+      .then((d) => setSets(d.sets))
+      .catch(() => {
+        setsAsked.current = false;
+        setSets("failed");
+      });
+  }, [open]);
+  const setOptions = Array.isArray(sets) ? sets : [];
 
   // A new view (Back, a chip, a page link) brings new filters: the colour toggles follow them.
   useEffect(() => setCi(f.ci ?? ""), [f.ci]);
@@ -134,7 +153,7 @@ export function CollectionSearch({
   if (f.ci) chips.push({ label: f.ci === "C" ? "Colourless" : `${MODE_LABEL[f.ciMode ?? "within"]} ${f.ci}`, href: without("ci", "ciMode") });
   if (f.type) chips.push({ label: cap(f.type), href: without("type") });
   if (f.rarity) chips.push({ label: cap(f.rarity), href: without("rarity") });
-  if (f.set) chips.push({ label: sets.find((s) => s.code === f.set)?.name ?? f.set.toUpperCase(), href: without("set") });
+  if (f.set) chips.push({ label: set?.name ?? f.set.toUpperCase(), href: without("set") });
   if (f.commander) chips.push({ label: "Commanders", href: without("commander") });
   if (f.loc) chips.push({ label: `In ${f.loc}`, href: without("loc") });
   if (f.nohome) chips.push({ label: "Needs a home", href: without("nohome") });
@@ -330,11 +349,26 @@ export function CollectionSearch({
                 <span>Set</span>
                 <select name="set" defaultValue={f.set ?? ""} key={f.set ?? ""} className={field}>
                   <option value="">Any set</option>
-                  {sets.map((s) => (
+                  {set && !setOptions.some((s) => s.code === set.code) && (
+                    <option key={set.code} value={set.code}>
+                      {set.name}
+                    </option>
+                  )}
+                  {setOptions.map((s) => (
                     <option key={s.code} value={s.code}>
                       {s.name}
                     </option>
                   ))}
+                  {sets === "loading" && (
+                    <option value="" disabled>
+                      Loading your sets…
+                    </option>
+                  )}
+                  {sets === "failed" && (
+                    <option value="" disabled>
+                      Your sets need a connection
+                    </option>
+                  )}
                 </select>
               </label>
               <label className="block space-y-1 text-sm text-muted">
