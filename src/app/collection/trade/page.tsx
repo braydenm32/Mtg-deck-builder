@@ -4,7 +4,9 @@ import { getDb } from "@/db/client";
 import { CopyText } from "@/components/share/CopyText";
 import { TradeCalc } from "@/components/collection/TradeCalc";
 import { money } from "@/components/ui";
+import { DeckToast } from "@/components/shell/Toast";
 import { forTradeList } from "@/lib/collection/for-trade";
+import { knownLocations } from "@/lib/collection/locations";
 import { getPriceView } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +16,11 @@ const FINISH: Record<string, string> = { foil: "Foil", etched: "Etched" };
 /**
  * Trades: the cards you've put on your for-trade list (from a card's copies, "Put on the for-trade
  * list"), with what they're worth and a copy-as-text for sharing, and a calculator for a trade at
- * the table.
+ * the table, which can then make the trade in your collection.
  */
 export default async function TradePage() {
-  const [list, pv] = await Promise.all([forTradeList(await getDb()), getPriceView()]);
+  const db = await getDb();
+  const [list, pv, places] = await Promise.all([forTradeList(db), getPriceView(), knownLocations(db)]);
   const copies = list.reduce((n, l) => n + l.quantity, 0);
   const worth = list.reduce((n, l) => n + (l.priceUsd ?? 0) * l.quantity, 0);
   const text = list.map((l) => `${l.quantity} ${l.name} (${l.setCode.toUpperCase()}) ${l.collectorNumber}${l.finish === "nonfoil" ? "" : ` *${l.finish === "foil" ? "F" : "E"}*`}`).join("\n");
@@ -78,7 +81,8 @@ export default async function TradePage() {
         )}
       </section>
 
-      <TradeCalc pv={pv} offers={list.map((l) => ({ oracleId: l.oracleId, name: l.name, priceUsd: l.priceUsd }))} />
+      <TradeCalc pv={pv} offers={list.map((l) => ({ oracleId: l.oracleId, name: l.name, priceUsd: l.priceUsd }))} places={places.map((p) => p.location)} />
+      <DeckToast />
     </div>
   );
 }

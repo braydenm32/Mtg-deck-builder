@@ -107,6 +107,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/collection/export": () => ["/api/collection/export"],
   "/api/collection/owned": () => ["/api/collection/owned"],
   "/api/collection/sets": () => ["/api/collection/sets"],
+  "/api/collection/trade": (s) => [`/api/collection/trade?cards=${s.oracleId}`],
   "/api/commanders/suggest": () => ["/api/commanders/suggest?theme=tokens"],
   "/api/decks": () => ["/api/decks", "/api/decks?names=1"],
   "/api/decks/[id]": (s) => s.decks.map((d) => `/api/decks/${d.id}`),

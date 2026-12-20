@@ -10,6 +10,7 @@ import { giveAllAHome } from "@/lib/collection/locations";
 import { collectionTotals } from "@/lib/collection/query";
 import { addCards, moveItem, removeItem, sellItem, setItemTags, setPurchasePrice, setQuantity } from "@/lib/collection/service";
 import { narrows, wholeCollectionTotals } from "@/lib/collection/summary";
+import { completeTrade, undoTrade } from "@/lib/collection/trade-apply";
 import { pagesVersion } from "@/lib/versions";
 import { seededDb } from "./helpers";
 
@@ -53,6 +54,12 @@ describe("the kept collection summary", () => {
       ["tags", async () => { const s = pick(await stacks()); if (s) await setItemTags(db, s.id, ["trade"]); }],
       ["paid", async () => { const s = pick(await stacks()); if (s) await setPurchasePrice(db, s.id, 3); }],
       ["correct copies", async () => { const s = pick(await stacks()); if (s) await changeCopies(db, s.id, pick([{ finish: "foil" as const }, { proxy: r() < 0.5 }, { printingId: pick(ids) }, { condition: "LP", lang: "ja" }]), 1 + Math.floor(r() * 2)).catch(() => undefined); }],
+      ["make a trade", async () => {
+        const s = pick(await stacks());
+        const [card] = await db.select({ oracleId: cards.oracleId }).from(cards).limit(1).offset(Math.floor(r() * 20));
+        await completeTrade(db, { give: s ? [{ itemId: s.id, quantity: 1 }] : [], get: card ? [{ oracleId: card.oracleId, quantity: 1 + Math.floor(r() * 2) }] : [], location: pick(["Box T", ""]) }).catch(() => undefined);
+      }],
+      ["undo a trade", () => undoTrade(db)],
       ["bulk proxy", async () => { const s = await stacks(); await applyBulk(db, s.slice(0, 3).map((x) => x.id), { kind: "update", patch: { proxy: r() < 0.5 } }); }],
       ["bulk move", async () => { const s = await stacks(); await applyBulk(db, s.slice(-3).map((x) => x.id), { kind: "update", patch: { location: "Box B" } }); }],
       ["undo bulk", () => undoBulk(db)],

@@ -153,7 +153,7 @@ async function upsertStack(
 }
 
 /** upsertStack's statement, to send in a batch: it answers [{ itemId, quantity }]. */
-function upsertStackStatement(
+export function upsertStackStatement(
   db: Db | Tx,
   input: Required<Pick<AddPrintingInput, "scryfallId">> &
     AddPrintingInput & { oracleId: string; printingConfidence?: "exact" | "guessed"; matchNote?: string },

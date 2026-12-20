@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { convert, currencySymbol, formatMoney, toUsd, type PriceView } from "@/lib/money";
 import { addLine, tradeTotals, tradeVerdict, type TradeLine } from "@/lib/collection/trade";
+import { MakeTrade } from "./MakeTrade";
 
 /**
  * The trade calculator: the cards you give on one side, the cards you get on the other, each at
@@ -19,8 +20,9 @@ export type TradeOffer = { oracleId: string; name: string; priceUsd: number | nu
 
 const SMALL = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line px-2 text-sm font-medium hover:bg-background";
 
-export function TradeCalc({ pv, offers }: { pv: PriceView; offers: TradeOffer[] }) {
+export function TradeCalc({ pv, offers, places = [] }: { pv: PriceView; offers: TradeOffer[]; /** Your boxes and binders, for where the cards you get go. */ places?: string[] }) {
   const [trade, setTrade] = useState<Saved>({ give: [], get: [] });
+  const [making, setMaking] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -95,6 +97,12 @@ export function TradeCalc({ pv, offers }: { pv: PriceView; offers: TradeOffer[] 
         </div>
       )}
       {pv.hide && <p className="px-1 text-sm text-muted">Prices are turned off in Settings, so the calculator can&rsquo;t add up the trade.</p>}
+      {(trade.give.length > 0 || trade.get.length > 0) && (
+        <button type="button" className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-medium hover:bg-panel" onClick={() => setMaking(true)}>
+          Make this trade
+        </button>
+      )}
+      {making && <MakeTrade give={trade.give} get={trade.get} places={places} onDone={() => (setMaking(false), setTrade({ give: [], get: [] }))} onClose={() => setMaking(false)} />}
     </section>
   );
 }
