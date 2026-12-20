@@ -34,10 +34,10 @@ const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 export function analyzeDeck(
   entries: readonly DeckEntry[],
-  opts: { targetBracket?: Bracket | null; prices?: boolean; combos?: readonly Combo[] } = {},
+  opts: { targetBracket?: Bracket | null; prices?: boolean; combos?: readonly Combo[]; typicalLands?: number } = {},
 ): DeckAnalysis {
   const validation = validateDeck(entries);
-  const stats = deckStats(entries, { prices: opts.prices });
+  const stats = deckStats(entries, { prices: opts.prices, typicalLands: opts.typicalLands });
   const bracket = estimateBracket(entries, { combos: opts.combos });
   const advice: Advice[] = [];
 

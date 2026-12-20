@@ -48,6 +48,8 @@ export type LandAdvice = {
   /** lands + mdfcLands / 2 */
   effectiveLands: number;
   recommended: number;
+  /** EDHREC's typical land count for the commander, when known (the builder keeps it with the deck); it pulls `recommended` halfway towards it. */
+  typical?: number;
   /** Positive: add this many lands. Negative: room to cut. Within ±1 counts as fine. */
   delta: number;
   cheapRampAndDraw: number;
@@ -175,7 +177,7 @@ export function recommendedLands(averageManaValue: number, cheapRampAndDraw: num
   return Math.min(42, Math.max(31, Math.round(raw)));
 }
 
-export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolean; multiplayer?: boolean } = {}): DeckStats {
+export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolean; multiplayer?: boolean; typicalLands?: number } = {}): DeckStats {
   const commanders = entries.filter((e) => e.board === "commander");
   const main = entries.filter((e) => (e.board ?? "main") === "main");
   const deck = [...commanders, ...main];
@@ -258,15 +260,20 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
 
   // Land advice.
   const effectiveLands = lands + mdfcLands / 2;
-  const recommended = recommendedLands(averageManaValue, cheapRampAndDraw);
+  // With EDHREC's typical count for the commander, halfway between it and the formula, as the builder does
+  // (lands.ts planLands): Karsten's formula alone runs high for decks with a lot of ramp.
+  const curveLands = recommendedLands(averageManaValue, cheapRampAndDraw);
+  const typical = opts.typicalLands && opts.typicalLands >= 20 && opts.typicalLands <= 50 ? opts.typicalLands : undefined;
+  const recommended = typical ? Math.round((curveLands + typical) / 2) : curveLands;
   const delta = round(recommended - effectiveLands, 1);
   const mdfcNote = mdfcLands ? ` (plus ${mdfcLands} spell${mdfcLands === 1 ? "" : "s"} with a land back)` : "";
+  const typicalNote = typical ? ` Typical decks for this commander on EDHREC run ${typical}.` : "";
   const summary =
-    Math.abs(delta) <= 1
+    (Math.abs(delta) <= 1
       ? `${lands} lands${mdfcNote} looks right for this curve.`
       : delta > 0
         ? `${lands} lands${mdfcNote} is light for an average mana value of ${round(averageManaValue, 2)}. About ${recommended} is typical; consider adding ${Math.round(delta)}.`
-        : `${lands} lands${mdfcNote} is more than this curve needs. About ${recommended} is typical; you could cut ${Math.round(-delta)}.`;
+        : `${lands} lands${mdfcNote} is more than this curve needs. About ${recommended} is typical; you could cut ${Math.round(-delta)}.`) + typicalNote;
 
   let price: DeckStats["price"];
   if (opts.prices) {
@@ -294,7 +301,7 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
     types,
     colors,
     colorlessSources: landSources.C,
-    landAdvice: { lands, mdfcLands, effectiveLands, recommended, delta, cheapRampAndDraw, averageManaValue: round(averageManaValue), summary },
+    landAdvice: { lands, mdfcLands, effectiveLands, recommended, ...(typical ? { typical } : {}), delta, cheapRampAndDraw, averageManaValue: round(averageManaValue), summary },
     roles,
     checklist,
     gameChangers: [...new Set(deck.filter((e) => e.card.gameChanger).map((e) => e.card.name))],

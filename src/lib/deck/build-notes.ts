@@ -63,6 +63,7 @@ export function buildNote(result: Pick<BuildResult, "warnings" | "filler" | "cou
     warnings: result.warnings,
     filler: result.filler,
     ...(opts.plan ? { lands: landPlanText({ ...opts.plan, lands: result.counts.lands }, opts.commander, result.counts.roles.ramp ?? 0) } : {}),
+    ...(opts.plan?.typical ? { typicalLands: opts.plan.typical } : {}),
     ramp: result.counts.roles.ramp ?? 0,
     ...(opts.edhrec?.bracketPage ? { edhrec: opts.edhrec.bracketPage } : {}),
   };

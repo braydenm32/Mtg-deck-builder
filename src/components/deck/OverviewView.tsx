@@ -16,6 +16,7 @@ import { themeLabel } from "@/lib/deck/themes";
 import { aestheticLabel, hasAesthetic, STRENGTHS, strengthOf } from "@/lib/aesthetic/settings";
 import { formatDate } from "@/lib/format";
 import type { PriceView } from "@/lib/money";
+import { BuildNote } from "./BuildNote";
 import { DeckNextButton } from "./DeckNextButton";
 import { DeckNotes } from "./DeckNotes";
 import { ManaBaseHelper } from "./ManaBaseHelper";
@@ -150,6 +151,7 @@ function Summary({ v, pv, step, settings }: { v: LoadedDeck; pv: PriceView; step
           </div>
           <StepAction step={step} v={v} settings={settings} />
         </div>
+        <BuildNote note={settings.lastBuild} commander={v.commanders[0]?.name ?? ""} />
         <p className="text-xs text-muted">Updated {formatDate(v.deck.updatedAt)}</p>
       </div>
     </section>

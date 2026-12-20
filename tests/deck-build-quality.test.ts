@@ -10,6 +10,8 @@ import { buildDeck, edhrecFit, isFiller, offColour, scoreCandidate, type Candida
 import { buildNote, checkCombosAfterBuild, comboPairs } from "@/lib/deck/build-notes";
 import { landPlanText, landProfile, landScore, NONBASIC_OVER_BASIC, planLands, splitBasicsBySources } from "@/lib/deck/lands";
 import { themeScore } from "@/lib/deck/themes";
+import { deckStats } from "@/lib/deck/stats";
+import { finishAnalysis } from "@/lib/deck/analysis";
 import { createDeck, getDeck, rebuildDeck } from "@/lib/deck/store";
 import type { BuildSettings } from "@/lib/deck/status";
 import { cachedDeckCombos, deckKey } from "@/lib/spellbook/client";
@@ -150,6 +152,27 @@ describe("land and ramp counts", () => {
     ];
     const r = buildDeck({ commander: { name: "Test", colorIdentity: "BG" }, pool, suggestUnowned: false });
     expect(r.counts.roles.ramp).toBe(12);
+  });
+
+  it("the Overview's land advice meets EDHREC's typical count halfway too, so it agrees with the build", () => {
+    const d = deck(["Atraxa, Praetors' Voice"], ["Sol Ring", "Arcane Signet", "Cultivate", "Counterspell", "Wrath of God", "Command Tower"], {
+      basics: ["Plains", "Island", "Swamp", "Forest"],
+      size: 100,
+    });
+    const plain = deckStats(d).landAdvice;
+    const withTypical = deckStats(d, { typicalLands: 31 }).landAdvice;
+    expect(plain.typical).toBeUndefined();
+    expect(withTypical.typical).toBe(31);
+    expect(withTypical.recommended).toBe(Math.round((plain.recommended + 31) / 2));
+    expect(withTypical.summary).toMatch(/Typical decks for this commander on EDHREC run 31\.$/);
+    // A number that can't be a land count is ignored.
+    expect(deckStats(d, { typicalLands: 3 }).landAdvice).toEqual(plain);
+    // The build keeps the typical count with its notes.
+    const note = buildNote(
+      { warnings: [], filler: 0, counts: { total: 99, owned: 99, toAcquire: 0, lands: 36, roles: {} } },
+      { at: "t", commander: "Atraxa", plan: planLands(39, { typical: 33 }) },
+    );
+    expect(note.typicalLands).toBe(33);
   });
 });
 
@@ -395,6 +418,10 @@ describe("rebuildDeck", () => {
     expect(note.filler).toBeGreaterThan(0);
     expect(note.lands).toMatch(/^\d+ lands and \d+ ramp cards?: your curve suggests \d+\.$/);
     expect(note.at).toBe(v.deck.updatedAt);
+    // The Overview reads EDHREC's typical land count from the note.
+    const withTypical = { ...v, deck: { ...v.deck, settings: { ...v.deck.settings, lastBuild: { ...note, typicalLands: 33 } } } };
+    expect(finishAnalysis(withTypical, { source: "builtin", combos: [], near: [] }).stats.landAdvice.typical).toBe(33);
+    expect(finishAnalysis(v, { source: "builtin", combos: [], near: [] }).stats.landAdvice.typical).toBeUndefined();
   });
 
   it("leaves out a combo Commander Spellbook found for the deck before, from the cache only", async () => {

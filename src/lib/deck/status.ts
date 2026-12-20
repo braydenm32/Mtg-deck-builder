@@ -37,6 +37,8 @@ export type BuildNote = {
   filler: number;
   /** How the land count was chosen, in a sentence. */
   lands?: string;
+  /** EDHREC's typical land count for the commander, which the Overview's land advice leans on too. */
+  typicalLands?: number;
   /** Ramp cards in the build. */
   ramp?: number;
   /** The EDHREC page the build used, when it was a bracket's own ("upgraded" for Bracket 3). */
