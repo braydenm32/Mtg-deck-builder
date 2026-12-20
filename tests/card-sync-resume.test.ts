@@ -131,7 +131,9 @@ describe("refreshing card data in the app", () => {
     expect(await count(cards)).toBe(ROWS);
     expect(await count(printings)).toBe(ROWS);
     expect(await count(artTags)).toBe(1200);
-    expect(needsRefresh(state)).toBe(false);
+    // Judged a day after the data's own date, not against today's: the fixed date above would
+    // otherwise count as "over a week old" once the calendar passes it.
+    expect(needsRefresh(state, Date.parse(bulk.updatedAt) + 86_400_000)).toBe(false);
   });
 
   it("runs one download at a time, and frees the lock of a run that stopped beating", async () => {

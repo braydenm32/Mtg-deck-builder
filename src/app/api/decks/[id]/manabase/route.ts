@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { manaBase, swapBasicFor, undoBasicSwap, type BasicSwap } from "@/lib/deck/manabase";
+import { errorResponse } from "@/lib/errors";
 
 export const runtime = "nodejs";
 
@@ -35,6 +36,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!swap) return NextResponse.json({ error: "That basic isn’t in the deck" }, { status: 404 });
     return NextResponse.json({ swap });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 404 });
+    return errorResponse(e);
   }
 }

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { cards, deckCards, decks } from "@/db/schema";
 import { isBasicLand } from "./build";
-import { CLAIMING, ownership, placeCopies, rebuildDeck } from "./store";
+import { CLAIMING, forgetCuts, ownership, placeCopies, rebuildDeck } from "./store";
 
 /** Below this price (USD, cheapest printing) we suggest getting another copy instead of choosing. */
 export const CHEAP_COPY_USD = 2;
@@ -172,6 +172,7 @@ export async function moveCardToDeck(db: Db, oracleId: string, targetDeckId: num
     await tx.update(deckCards).set({ collectionItemId: null }).where(eq(deckCards.id, target?.dc.id ?? -1));
   });
 
+  await forgetCuts(db, targetDeckId, [oracleId]);
   for (const id of touched) if (id !== targetDeckId) await placeCopies(db, id);
   await placeCopies(db, targetDeckId);
   const statuses = await db.select({ id: decks.id, status: decks.status }).from(decks).where(inArray(decks.id, [...touched]));

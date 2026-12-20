@@ -247,7 +247,7 @@ export default async function CardPage({ params }: { params: Promise<{ oracleId:
                 button (a deck to give the card to, or a deck to build), the form's Add is secondary. */}
             <div
               className={`mt-3 max-md:[&_input]:text-base max-md:[&_select]:text-base ${
-                mainAction ? "[&_.bg-accent]:border [&_.bg-accent]:border-line [&_.bg-accent]:bg-none! [&_.bg-accent]:bg-(--panel-2)!" : ""
+                mainAction ? "[&_.bg-accent]:border [&_.bg-accent]:border-line [&_.bg-accent]:bg-none! [&_.bg-accent]:bg-(--panel-2)! [&_.bg-accent]:text-foreground!" : ""
               }`}
             >
               <AddCardForm lockedName={name} />

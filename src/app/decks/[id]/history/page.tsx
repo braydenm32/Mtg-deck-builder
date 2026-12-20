@@ -57,7 +57,8 @@ export default async function DeckHistory({ params }: { params: Promise<{ id: st
               )}
               {i === versions.length - 1 && <p className="text-[13px] text-muted">The first version kept.</p>}
             </div>
-            {!x.current && <RestoreVersion deckId={v.deck.id} versionId={x.id} label={formatDateTime(x.at)} />}
+            {/* An empty version (older decks kept one before their first build) would only empty the deck. */}
+            {!x.current && x.cards > 0 && <RestoreVersion deckId={v.deck.id} versionId={x.id} label={formatDateTime(x.at)} />}
           </li>
         ))}
       </ol>

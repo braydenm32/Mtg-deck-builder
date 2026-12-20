@@ -1,11 +1,15 @@
 import { z } from "zod";
+import { PLACE_MAX_LENGTH, TAG_MAX_LENGTH, TAGS_PER_STACK } from "./limits";
 
 const finish = z.enum(["nonfoil", "foil", "etched"]);
+
+const tags = z.array(z.string().max(TAG_MAX_LENGTH)).max(TAGS_PER_STACK);
 
 const stackFields = {
   quantity: z.number().int().min(1).max(1000).default(1),
   finish: finish.default("nonfoil"),
   condition: z.string().max(40).optional(),
+  /** Kept to PLACE_MAX_LENGTH when stored (resolveEntries); longer text from older clients is cut, not refused. */
   location: z.string().max(200).optional(),
   altered: z.boolean().optional(),
   signed: z.boolean().optional(),
@@ -14,6 +18,10 @@ const stackFields = {
   purchasePrice: z.number().min(0).optional(),
   /** Pass "guessed" to keep a stack flagged (e.g. undoing a removal). */
   printingConfidence: z.enum(["exact", "guessed"]).optional(),
+  /** The stack's match note, kept as it was (undoing a removal). */
+  matchNote: z.string().max(300).optional(),
+  /** Your own labels; "trade" puts the stack on the for-trade list. */
+  tags: tags.optional(),
 };
 
 /** A card the caller already identified by Scryfall ID (scanner, manual add). */
@@ -43,16 +51,18 @@ export const addEntrySchema = z.object({
 export const addRequestSchema = z.object({
   source: z.string().max(40).default("manual"),
   cards: z.array(z.union([addPrintingSchema, addEntrySchema])).min(1).max(5000),
+  /** Undoing a removal: the decks that lost a copy (from the removal's answer) take one again. */
+  reclaim: z.array(z.number().int().positive()).max(50).optional(),
 });
 
 /** { quantity } sets the stack's size (0 removes it); { location, moveQuantity? } moves copies to another box or binder. */
 export const updateItemSchema = z.union([
   z.object({ quantity: z.number().int().min(0).max(1000) }),
-  z.object({ location: z.string().max(120), moveQuantity: z.number().int().min(1).max(1000).optional() }),
+  z.object({ location: z.string().max(PLACE_MAX_LENGTH), moveQuantity: z.number().int().min(1).max(1000).optional() }),
   /** What you paid for each copy, in US dollars; null forgets it. */
   z.object({ purchasePrice: z.number().min(0).max(1_000_000).nullable() }),
   /** Your own labels for the stack; "trade" puts it on the for-trade list. */
-  z.object({ tags: z.array(z.string().max(40)).max(12) }),
+  z.object({ tags }),
 ]);
 
 /** Sell copies of a stack: how many, what each fetched (US dollars), and a note (who bought them). */

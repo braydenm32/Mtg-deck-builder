@@ -1,6 +1,7 @@
 import type { DeckRow, LoadedDeck } from "@/app/decks/[id]/data";
 import { isBasicLand } from "@/lib/deck/build";
 import { cardRoles } from "@/lib/deck/roles";
+import { withCut, withoutCut } from "@/lib/deck/status";
 import type { OwnedRow } from "@/lib/deck/store";
 import type { DeckCardInput } from "@/lib/deck/types";
 import type { DeckEdit } from "./deck-edits";
@@ -135,12 +136,15 @@ export function applyDeckEdits(
   ctx: { details?: ReadonlyMap<string, CardDetail>; owned?: OwnedIndex } = {},
 ): DeviceDeck {
   let rows: DeviceRow[] = [...base.cards];
+  // The cards you cut, which rebuilds leave out (the deck's settings, as the server keeps them).
+  let settings = base.deck.settings;
   const gone = new Map<number, DeviceRow>();
   for (const e of edits) {
     if (e.deckId !== base.deck.id) continue;
     if (e.kind === "remove") {
       const row = rows.find((r) => r.id === e.rowId);
       if (row) gone.set(row.id, row);
+      if (row && (row.board === "main" || row.board === "maybe") && !row.basic) settings = withCut(settings, row.oracleId) ?? settings;
       rows = rows.filter((r) => r.id !== e.rowId);
     } else if (e.kind === "patch") {
       rows = rows.map((r) => {
@@ -154,6 +158,7 @@ export function applyDeckEdits(
       });
     } else if (e.kind === "restore") {
       const id = e.removed.id;
+      settings = withoutCut(settings, [e.removed.oracleId]) ?? settings;
       if (rows.some((r) => r.id === id)) continue;
       const r = e.removed as { quantity?: number; board: string; role?: string; acquire?: string | null; locked?: boolean; addedBy?: string; score?: number | null; synergy?: number | null; reason?: string };
       const before = gone.get(id);
@@ -171,6 +176,7 @@ export function applyDeckEdits(
           }),
       );
     } else if (e.kind === "add") {
+      settings = withoutCut(settings, [e.oracleId]) ?? settings;
       const at = rows.findIndex((r) => r.oracleId === e.oracleId && ["main", "maybe", "wanted", "upgrade"].includes(r.board));
       const existing = at >= 0 ? rows[at] : undefined;
       if (existing) {
@@ -187,7 +193,7 @@ export function applyDeckEdits(
       }
     }
   }
-  return { ...base, cards: rows, ...totals(base, rows) };
+  return { ...base, deck: settings === base.deck.settings ? base.deck : { ...base.deck, settings }, cards: rows, ...totals(base, rows) };
 }
 
 /** Progress and cost to finish, as deckView() adds them up. */

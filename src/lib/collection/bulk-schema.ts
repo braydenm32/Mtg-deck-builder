@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLACE_MAX_LENGTH } from "./limits";
 
 /**
  * POST /api/collection/bulk. `query` is the Collection page's query string, so the stacks are exactly
@@ -11,7 +12,7 @@ export const bulkRequestSchema = z.object({
     z.object({
       kind: z.literal("update"),
       patch: z
-        .object({ location: z.string().max(120).optional(), condition: z.string().max(40).optional(), proxy: z.boolean().optional() })
+        .object({ location: z.string().max(PLACE_MAX_LENGTH).optional(), condition: z.string().max(40).optional(), proxy: z.boolean().optional() })
         .refine((p) => Object.keys(p).length > 0, "Nothing to change"),
     }),
     z.object({ kind: z.literal("remove") }),
@@ -20,4 +21,4 @@ export const bulkRequestSchema = z.object({
   preview: z.boolean().optional(),
 });
 
-export const renamePlaceSchema = z.object({ from: z.string().min(1).max(120), to: z.string().trim().min(1).max(120) });
+export const renamePlaceSchema = z.object({ from: z.string().min(1).max(PLACE_MAX_LENGTH), to: z.string().trim().min(1).max(PLACE_MAX_LENGTH) });

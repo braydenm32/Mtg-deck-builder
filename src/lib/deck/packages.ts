@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { cards, deckCards, decks, packageCards, packages } from "@/db/schema";
-import { placeCopies, primaryRoleOf } from "./store";
+import { forgetCuts, placeCopies, primaryRoleOf } from "./store";
 
 /**
  * Card packages: a named group of cards (a removal suite, a combo, a land pack) you can drop into any
@@ -170,6 +170,7 @@ export async function addPackageToDeck(db: Db, packageId: number, deckId: number
   if (inserts.length) out.undo.inserted = (await db.insert(deckCards).values(inserts).returning({ id: deckCards.id })).map((r) => r.id);
   if (out.added.length) {
     await db.update(decks).set({ updatedAt: now() }).where(eq(decks.id, deckId));
+    await forgetCuts(db, deckId, pkg.cards.filter((c) => out.added.includes(c.name)).map((c) => c.oracleId));
     await placeCopies(db, deckId);
   }
   return out;

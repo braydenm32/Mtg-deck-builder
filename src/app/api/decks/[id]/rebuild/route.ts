@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
 import { buildSettingsSchema } from "@/lib/deck/schemas";
 import { rebuildDeck } from "@/lib/deck/store";
+import { errorResponse } from "@/lib/errors";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const r = await rebuildDeck(await getDb(), id, parsed.data);
     return NextResponse.json({ warnings: r.warnings, counts: r.counts });
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 404 });
+    return errorResponse(err);
   }
 }

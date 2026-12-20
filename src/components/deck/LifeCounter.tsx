@@ -155,16 +155,16 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
                 {p.life}
               </p>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" className={STEP} onClick={() => setGame(changeLife(game, i, -1))} aria-label={`${p.name} loses 1 life`}>
+                <button type="button" className={STEP} onClick={() => setGame(changeLife(game, i, -1))} aria-label={`Lose 1 life (${p.name})`}>
                   −
                 </button>
-                <button type="button" className={STEP} onClick={() => setGame(changeLife(game, i, 1))} aria-label={`${p.name} gains 1 life`}>
+                <button type="button" className={STEP} onClick={() => setGame(changeLife(game, i, 1))} aria-label={`Gain 1 life (${p.name})`}>
                   +
                 </button>
-                <button type="button" className={SMALL} onClick={() => setGame(changeLife(game, i, -5))} aria-label={`${p.name} loses 5 life`}>
+                <button type="button" className={SMALL} onClick={() => setGame(changeLife(game, i, -5))} aria-label={`Lose 5 life (${p.name})`}>
                   −5
                 </button>
-                <button type="button" className={SMALL} onClick={() => setGame(changeLife(game, i, 5))} aria-label={`${p.name} gains 5 life`}>
+                <button type="button" className={SMALL} onClick={() => setGame(changeLife(game, i, 5))} aria-label={`Gain 5 life (${p.name})`}>
                   +5
                 </button>
               </div>

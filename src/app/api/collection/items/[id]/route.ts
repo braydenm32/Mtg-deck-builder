@@ -14,7 +14,7 @@ async function itemId(params: Params["params"]) {
 
 /**
  * PATCH /api/collection/items/:id
- * - { "quantity": 3 } sets the stack's size (0 removes it)
+ * - { "quantity": 3 } sets the stack's size (0 removes it: -> { id, removed, decks }, the decks that lost a copy)
  * - { "location": "Binder 2", "moveQuantity"?: 1 } moves copies (all by default); returns the stack they're in now
  */
 export async function PATCH(req: Request, { params }: Params) {
@@ -35,8 +35,9 @@ export async function PATCH(req: Request, { params }: Params) {
     await setPurchasePrice(db, id, parsed.data.purchasePrice);
     return NextResponse.json(await getItem(db, id));
   }
-  await setQuantity(db, id, parsed.data.quantity);
-  return NextResponse.json((await getItem(db, id)) ?? { id, removed: true });
+  // `decks`: the decks that lost a copy and were dealt again (Undo gives them the copy back).
+  const decks = await setQuantity(db, id, parsed.data.quantity);
+  return NextResponse.json((await getItem(db, id)) ?? { id, removed: true, decks });
 }
 
 export async function DELETE(_req: Request, { params }: Params) {

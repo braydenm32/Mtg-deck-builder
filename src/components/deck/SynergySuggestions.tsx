@@ -156,7 +156,7 @@ function Row({ s, deckId, pv, onAdded }: { s: SynergySuggestion; deckId: number;
         </span>
         <span className="mt-0.5 line-clamp-2 text-xs text-muted">{s.reason}</span>
         {s.replaces && (
-          <span className="mt-0.5 block truncate text-xs text-muted">
+          <span className="mt-0.5 line-clamp-2 text-xs text-muted">
             Could replace <span className="text-foreground">{s.replaces.name}</span> ({s.replaces.score})
           </span>
         )}

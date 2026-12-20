@@ -30,6 +30,10 @@ export type CardEntry = {
   purchasePrice?: number;
   /** Force the stack to be flagged as a guessed printing. */
   printingConfidence?: "exact" | "guessed";
+  /** The stack's note about how it was matched, kept as it was (undoing a removal). */
+  matchNote?: string;
+  /** Your own labels for the stack ("trade" puts it on the for-trade list). */
+  tags?: string[];
 };
 
 export const FINISHES: readonly Finish[] = ["nonfoil", "foil", "etched"];

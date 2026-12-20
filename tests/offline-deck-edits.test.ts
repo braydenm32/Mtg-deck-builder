@@ -19,7 +19,8 @@ describe("deck edits kept on the device", () => {
 
   it("waits when offline, the server is down or the app is locked, and drops what can never succeed", () => {
     expect(outcomeOf(remove(1), "network")).toBe("wait");
-    expect(outcomeOf(remove(1), 503)).toBe("wait");
+    expect(outcomeOf(remove(1), 503)).toBe("error");
+    expect(outcomeOf(remove(1), 429)).toBe("wait");
     expect(outcomeOf(remove(1), 401)).toBe("locked");
     expect(outcomeOf(remove(1), 200, true)).toBe("locked");
     expect(outcomeOf(add("x"), 201)).toBe("done");

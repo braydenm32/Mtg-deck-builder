@@ -91,6 +91,18 @@ describe("deck history", () => {
     expect(v.commanders.map((c) => c.name)).toEqual(["Test Leader"]);
   });
 
+  it("keeps no version of a deck with nothing in its main deck (a new deck's first build)", async () => {
+    const empty = (await createDeck(db, { commanderOracleId: LEADER.oracle_id!, name: "New deck" })).id;
+    expect(await recordVersion(db, empty, "before-rebuild", { now: t(0) })).toBeUndefined();
+    expect(await recordVersion(db, empty, "changes", { now: t(1) })).toBeUndefined();
+    await addDeckCard(db, empty, A.oracle_id!, { board: "maybe" });
+    expect(await recordVersion(db, empty, "changes", { now: t(2) })).toBeUndefined();
+    expect(await listVersions(db, empty)).toEqual([]);
+    await addDeckCard(db, empty, B.oracle_id!);
+    expect(await recordVersion(db, empty, "changes", { now: t(3) })).toBeDefined();
+    expect(await listVersions(db, empty)).toHaveLength(1);
+  });
+
   it("diffs the main deck by count", () => {
     const row = (oracleId: string, quantity: number, board = "main") => ({ oracleId, name: oracleId, quantity, board, role: "other", acquire: null, locked: false, addedBy: "user", reason: "", roles: null, tags: null });
     expect(diffRows([row("x", 1), row("y", 2)], [row("y", 1), row("z", 1), row("w", 1, "maybe")])).toEqual({

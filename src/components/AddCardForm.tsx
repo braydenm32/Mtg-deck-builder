@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
+import { PLACE_MAX_LENGTH } from "@/lib/collection/limits";
 import { Icon } from "./shell/icons";
 import { Sheet } from "./add/Sheet";
 import { Toast, useToast } from "./add/Toast";
@@ -584,6 +585,7 @@ function PrintingForm({
           <input
             className={field}
             placeholder="Binder, box…"
+            maxLength={PLACE_MAX_LENGTH}
             value={defaults.location}
             onChange={(e) => onDefaults({ ...defaults, location: e.target.value })}
           />

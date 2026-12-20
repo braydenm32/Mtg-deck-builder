@@ -16,7 +16,11 @@ export type RowPatch = { locked?: boolean; board?: Board; acquire?: Acquire; rol
 /** A removed deck_cards row as the server returned it, for putting it back. */
 export type RemovedRow = { id: number; deckId: number; oracleId: string; board: string } & Record<string, unknown>;
 
-type Base = { key: string; at: number; deckId: number };
+/** `tries`: how many times the server failed (5xx) on this edit; after MAX_SERVER_TRIES it's given up as not saved. */
+type Base = { key: string; at: number; deckId: number; tries?: number };
+
+/** Server errors on one edit before it stops holding up the edits behind it and is listed as not saved. */
+export const MAX_SERVER_TRIES = 5;
 export type DeckEdit =
   | (Base & { kind: "add"; oracleId: string; name: string; board: Board; acquire?: Acquire })
   | (Base & { kind: "patch"; rowId: number; card: RowSnapshot; patch: RowPatch })
@@ -43,11 +47,13 @@ export function editRequest(e: DeckEdit): { url: string; method: string; body?: 
 
 /**
  * What to do with an answer: done (drop it from the queue), wait (keep it and stop sending until
- * later: offline, the server is down, or the app is locked), or failed (it can never succeed).
+ * later: offline, or the server is busy), error (the server failed: wait too, but only so many
+ * times, MAX_SERVER_TRIES), locked (the app is locked), or failed (it can never succeed).
  */
-export type Outcome = "done" | "wait" | "locked" | "failed";
+export type Outcome = "done" | "wait" | "error" | "locked" | "failed";
 export function outcomeOf(e: DeckEdit, status: number | "network", redirected = false): Outcome {
-  if (status === "network" || status >= 500 || status === 408 || status === 429) return "wait";
+  if (status === "network" || status === 408 || status === 429) return "wait";
+  if (status >= 500) return "error";
   if (status === 401 || status === 403 || redirected) return "locked";
   if (status >= 200 && status < 300) return "done";
   // Removing a card that's already gone did what was asked.

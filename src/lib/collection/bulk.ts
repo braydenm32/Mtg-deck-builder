@@ -3,6 +3,8 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { collectionItems, deckCards, meta } from "@/db/schema";
 import { normCondition } from "@/lib/cards/identity";
+import { redeal } from "./deck-claims";
+import { PLACE_MAX_LENGTH } from "./limits";
 
 /**
  * Change many stacks at once: move them to a box or binder, set their condition, mark them as
@@ -43,12 +45,12 @@ async function rowsByIds(db: Db, ids: number[]): Promise<Item[]> {
   return out;
 }
 
-async function linksTo(db: Db, ids: number[]): Promise<(Link & { quantity: number })[]> {
-  const out: (Link & { quantity: number })[] = [];
+async function linksTo(db: Db, ids: number[]): Promise<(Link & { quantity: number; deckId: number })[]> {
+  const out: (Link & { quantity: number; deckId: number })[] = [];
   for (const c of chunks(ids))
     out.push(
       ...(await db
-        .select({ id: deckCards.id, collectionItemId: deckCards.collectionItemId, quantity: deckCards.quantity })
+        .select({ id: deckCards.id, collectionItemId: deckCards.collectionItemId, quantity: deckCards.quantity, deckId: deckCards.deckId })
         .from(deckCards)
         .where(inArray(deckCards.collectionItemId, c))),
     );
@@ -57,7 +59,7 @@ async function linksTo(db: Db, ids: number[]): Promise<(Link & { quantity: numbe
 
 function cleanPatch(p: StackPatch): StackPatch {
   const out: StackPatch = {};
-  if (p.location !== undefined) out.location = p.location.trim().slice(0, 120);
+  if (p.location !== undefined) out.location = p.location.trim().slice(0, PLACE_MAX_LENGTH);
   if (p.condition !== undefined) out.condition = normCondition(p.condition);
   if (p.proxy !== undefined) out.proxy = !!p.proxy;
   return out;
@@ -85,6 +87,11 @@ export async function applyBulk(db: Db, ids: number[], action: BulkAction, now =
     for (const c of chunks(removed)) statements.push(db.delete(collectionItems).where(inArray(collectionItems.id, c)));
     statements.push(saveUndo(db, { at: now.toISOString(), ids: removed, rows, links: links.map(({ id, collectionItemId }) => ({ id, collectionItemId })) }));
     await runBatch(db, statements);
+    // Each deck that lost a copy takes another free one if there is one.
+    await redeal(
+      db,
+      links.map((l) => l.deckId),
+    );
     return { stacks: rows.length, copies, merged: 0, inDecks };
   }
 

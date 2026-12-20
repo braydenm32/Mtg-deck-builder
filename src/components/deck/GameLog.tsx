@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui";
 import type { GameRecord, GameResult, GameWithDeck } from "@/lib/deck/games";
 import { formatDate } from "@/lib/format";
@@ -43,6 +43,7 @@ export function RecordPanel({ record }: { record: GameRecord }) {
   );
 }
 
+/** Today on this device (its own time zone; the server's clock can be a day behind in Australia). */
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -53,6 +54,15 @@ export function LogGameForm({ deckId }: { deckId: number }) {
   const router = useRouter();
   const [result, setResult] = useState<GameResult>();
   const [busy, setBusy] = useState(false);
+  // The day and the latest day allowed come from the device's clock once it's running here: the
+  // server renders the page on UTC, which is still yesterday on an Australian morning.
+  const [day, setDay] = useState("");
+  const [max, setMax] = useState<string>();
+  useEffect(() => {
+    const t = today();
+    setMax(t);
+    setDay((d) => d || t);
+  }, []);
   const field = "h-12 w-full rounded-xl border border-line bg-panel px-3 text-base text-foreground md:h-11 md:text-sm";
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -66,7 +76,7 @@ export function LogGameForm({ deckId }: { deckId: number }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         result,
-        playedAt: String(form.get("playedAt") || today()),
+        playedAt: day || today(),
         players: Number(form.get("players")) || 4,
         turns: turns > 0 ? turns : null,
         notes: String(form.get("notes") ?? ""),
@@ -76,6 +86,7 @@ export function LogGameForm({ deckId }: { deckId: number }) {
     if (!res?.ok) return showDeckToast({ message: "That didn’t save. Try again.", error: true });
     showDeckToast({ message: `Logged a ${RESULT[result].label.toLowerCase()}` });
     setResult(undefined);
+    setDay(today());
     (e.target as HTMLFormElement).reset();
     router.refresh();
   }
@@ -100,7 +111,16 @@ export function LogGameForm({ deckId }: { deckId: number }) {
       <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2">
         <label className="block space-y-1 text-sm text-muted">
           <span>Day</span>
-          <input name="playedAt" type="date" defaultValue={today()} max={today()} className={field} />
+          <input
+            name="playedAt"
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+            // Past midnight with the page still open, today moves on.
+            onFocus={() => setMax(today())}
+            max={max}
+            className={field}
+          />
         </label>
         <label className="block space-y-1 text-sm text-muted">
           <span>Players</span>

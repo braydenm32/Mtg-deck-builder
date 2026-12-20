@@ -11,7 +11,7 @@ import { ROLE_LABELS } from "@/lib/deck/roles";
 import { rule0Summary } from "@/lib/deck/rule0";
 import type { SaltyCard } from "@/lib/edhrec/salt";
 import type { DeckAnalysis } from "@/lib/deck/analysis";
-import { STATUS_LABEL, targetBracketOf, type BuildSettings } from "@/lib/deck/status";
+import { cutOf, STATUS_LABEL, targetBracketOf, type BuildSettings } from "@/lib/deck/status";
 import { themeLabel } from "@/lib/deck/themes";
 import { aestheticLabel, hasAesthetic, STRENGTHS, strengthOf } from "@/lib/aesthetic/settings";
 import { formatDate } from "@/lib/format";
@@ -512,6 +512,7 @@ export function OverviewView({
         folder={v.deck.folder}
         pinned={v.deck.pinned}
         folders={folders}
+        cut={cutOf(settings).length}
         look={
           hasAesthetic(settings.aesthetic)
             ? { label: aestheticLabel(settings.aesthetic), strength: STRENGTHS.find((s) => s.id === strengthOf(settings.aesthetic))!.label }

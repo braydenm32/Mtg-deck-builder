@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { eq, getTableColumns, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { cards, collectionEvents, collectionItems, deckCards, deckSnapshots, decks, games, importBatches, packageCards, packages, priceAlerts, printings, unmatchedRows, wants } from "@/db/schema";
@@ -19,6 +19,9 @@ type Deck = typeof decks.$inferSelect;
 type DeckCard = typeof deckCards.$inferSelect;
 type CustomCardRow = typeof cards.$inferSelect;
 type Batch = typeof importBatches.$inferSelect;
+
+const { snapshot: _snapshot, ...batchColumns } = getTableColumns(importBatches);
+void _snapshot;
 type Miss = typeof unmatchedRows.$inferSelect;
 type Want = typeof wants.$inferSelect;
 type Game = typeof games.$inferSelect;
@@ -70,7 +73,8 @@ export async function makeBackup(db: Db, now = new Date()): Promise<Backup> {
     db.select().from(collectionItems).orderBy(collectionItems.id),
     db.select().from(decks).orderBy(decks.id),
     db.select().from(deckCards).orderBy(deckCards.id),
-    db.select().from(importBatches).orderBy(importBatches.id),
+    // Every column but the undo snapshot (megabytes, and left out of the backup anyway).
+    db.select(batchColumns).from(importBatches).orderBy(importBatches.id),
     db.select().from(unmatchedRows).orderBy(unmatchedRows.id),
     db.select().from(wants).orderBy(wants.oracleId),
     db.select().from(games).orderBy(games.id),

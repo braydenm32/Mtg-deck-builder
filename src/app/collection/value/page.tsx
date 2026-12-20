@@ -98,7 +98,7 @@ export default async function ValuePage() {
         <div className="space-y-0.5 border-t border-line pt-2">
           <p className="text-[13px] text-muted">
             {state.done ? `Prices checked ${formatDateTime(state.done)}` : "Prices haven’t been checked yet"} · TCGplayer prices, from Scryfall. Proxies aren’t counted.
-            {totals.unpriced > 0 && ` ${totals.unpriced.toLocaleString("en-AU")} cards have no price.`}
+            {totals.unpriced > 0 && ` ${totals.unpriced === 1 ? "1 card has" : `${totals.unpriced.toLocaleString("en-AU")} cards have`} no price.`}
           </p>
           <PriceCheck />
         </div>

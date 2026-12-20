@@ -93,9 +93,24 @@ export async function openDb(url = databaseUrl()): Promise<Db> {
 // One shared connection per server process (survives Next.js dev hot reloads).
 const globalForDb = globalThis as unknown as { __mtgDb?: Promise<Db> };
 
+/**
+ * One-off repairs of data older code left wrong, each recorded in `meta` so it runs once (after
+ * that, one small read per server start). A failed repair doesn't stop the app; it's tried again on
+ * the next start.
+ */
+async function repair(db: Db): Promise<Db> {
+  try {
+    const { repairDeckLinks } = await import("@/lib/collection/deck-claims");
+    await repairDeckLinks(db);
+  } catch (e) {
+    console.error("Couldn't repair deck links:", e);
+  }
+  return db;
+}
+
 export function getDb(): Promise<Db> {
   if (!globalForDb.__mtgDb) {
-    const p = openDb();
+    const p = openDb().then(repair);
     // A failed open (database unreachable for a moment) shouldn't stick for the life of the server.
     p.catch(() => {
       if (globalForDb.__mtgDb === p) delete globalForDb.__mtgDb;

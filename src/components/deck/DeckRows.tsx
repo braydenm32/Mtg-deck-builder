@@ -15,7 +15,8 @@ export function SlotChip({ c }: { c: DeckRow }) {
   switch (c.state) {
     case "placed":
       if (c.basic) return <span>Basic land</span>;
-      return <span className="min-w-0 truncate">{[c.placedProxy ? "Proxy" : null, c.location || "Owned"].filter(Boolean).join(" · ")}</span>;
+      // Where it lives keeps its room; the reason after it gives way first on a narrow phone.
+      return <span className="max-w-[70%] shrink-0 truncate">{[c.placedProxy ? "Proxy" : null, c.location || "Owned"].filter(Boolean).join(" · ")}</span>;
     case "free":
       return (
         <>
