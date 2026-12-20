@@ -383,6 +383,6 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     for (const rows of chunk(backup.customCards ?? [])) await tx.insert(cards).values(rows.map((c) => ({ ...c, custom: true }))).onConflictDoNothing();
   });
   if (backup.settings) await saveSettings(db, backup.settings);
-  clearMatchCaches(db);
+  await clearMatchCaches(db);
   return { ok: true, counts: backupCounts(backup) };
 }

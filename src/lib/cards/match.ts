@@ -5,7 +5,7 @@ import { fetchCollection, type CollectionIdentifier } from "@/lib/scryfall/clien
 import type { CardIdentity } from "./identity";
 import { frontFace, normCollectorNumber, normName, normSetCode } from "./normalize";
 import { storeScryfallCards } from "./store";
-import { clearCardNameRows } from "./name-cache";
+import { noteCardsChanged } from "./name-cache";
 
 export type Printing = typeof printings.$inferSelect;
 
@@ -69,10 +69,10 @@ async function setNameIndex(db: Db): Promise<Map<string, string>> {
   return p;
 }
 
-/** Forget cached set names (after a bulk sync adds new sets). */
-export function clearMatchCaches(db: Db) {
+/** Forget cached set names (after a bulk sync adds new sets), and note that the cards changed. */
+export async function clearMatchCaches(db: Db) {
   setNameCache.delete(db);
-  clearCardNameRows();
+  await noteCardsChanged(db);
 }
 
 async function setCodeFor(db: Db, id: CardIdentity): Promise<string | undefined> {

@@ -341,7 +341,7 @@ export async function syncCards(db: Db, opts: SyncOptions = {}): Promise<SyncRes
   }
 
   if (finishFrom === undefined) return results;
-  clearMatchCaches(db);
+  await clearMatchCaches(db);
 
   if (finishFrom === 0) {
     const [row] = await db.select().from(meta).where(eq(meta.key, DIGITAL_KEY));
