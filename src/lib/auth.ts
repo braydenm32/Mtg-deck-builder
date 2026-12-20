@@ -20,7 +20,9 @@ export function passwordConfigured(): boolean {
  * without a password stays closed (and says how to set one) rather than showing your collection.
  */
 export function lockRequired(): boolean {
-  return passwordConfigured() || !!process.env.VERCEL;
+  // BUILT_ON_VERCEL is fixed when the app is built (next.config.ts), so a hosted copy stays locked
+  // even if Vercel's system variables aren't passed to the running app (a project setting).
+  return passwordConfigured() || !!process.env.VERCEL || !!process.env.BUILT_ON_VERCEL;
 }
 
 const enc = new TextEncoder();
