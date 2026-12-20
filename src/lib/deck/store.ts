@@ -225,6 +225,8 @@ export type PoolOptions = {
   include?: string[];
   /** The deck's look: each candidate gets how well your copies and its printings fit it. */
   look?: LookFitter;
+  /** Only these cards (a few hundred, not the whole catalogue): Today's news, src/lib/today/news.ts. */
+  only?: string[];
 };
 
 /**
@@ -241,12 +243,15 @@ export async function candidatePool(db: Db, identity: string, excludeIds: string
       .select(POOL_COLUMNS)
       .from(cards)
       .where(
-        or(
-          and(eq(cards.legalCommander, "legal"), eq(cards.paper, true), inArray(cards.colorIdentity, identitySubsets(identity))),
-          include.size ? inArray(cards.oracleId, [...include]) : undefined,
+        and(
+          or(
+            and(eq(cards.legalCommander, "legal"), eq(cards.paper, true), inArray(cards.colorIdentity, identitySubsets(identity))),
+            include.size ? inArray(cards.oracleId, [...include]) : undefined,
+          ),
+          opts.only ? inArray(cards.oracleId, opts.only.length ? opts.only : ["-"]) : undefined,
         ),
       ),
-    ownership(db),
+    ownership(db, opts.only),
     placements(db, { excludeDeckId: opts.excludeDeckId }),
   ]);
   const edhrec = new Map<string, EdhrecCard>();
@@ -1116,6 +1121,11 @@ function deckView(
 export async function getDeck(db: Db, deckId: number) {
   const [v] = await deckViews(db, [deckId]);
   return v;
+}
+
+/** A few decks by id, in one go (the game-night pack list): never getDeck in a loop. */
+export async function getDecks(db: Db, deckIds: number[]) {
+  return deckIds.length ? deckViews(db, deckIds) : [];
 }
 
 /** How many claiming decks want each card (as commander, in the 99, or wanted). */

@@ -3,7 +3,7 @@ import type { Db } from "@/db/client";
 import { makeBackup, parseBackup, restoreBackup } from "@/lib/backup";
 import { storeScryfallCards } from "@/lib/cards/store";
 import { addPackageToDeck, createPackage, deckTags, getPackage, listPackages, removePackageCard, undoPackageAdd } from "@/lib/deck/packages";
-import { setDeckShared, sharedDeck, sharedDecklist } from "@/lib/deck/share";
+import { previewLine, setDeckShared, sharedDeck, sharedDecklist, sharedPreview } from "@/lib/deck/share";
 import { addDeckCard, createDeck, getDeck, updateDeckCard } from "@/lib/deck/store";
 import type { ScryfallCard } from "@/lib/scryfall/client";
 import { tempDb } from "./helpers";
@@ -73,6 +73,17 @@ describe("read-only deck link", () => {
     expect(await sharedDeck(db, token)).toBeUndefined();
     expect(await sharedDeck(db, "x")).toBeUndefined();
     expect(await setDeckShared(db, 999, true)).toBeUndefined();
+  });
+
+  it("gives the link's preview only what the shared page shows, and nothing once it's turned off", async () => {
+    const token = (await setDeckShared(db, deckId, true))!;
+    const p = (await sharedPreview(db, token))!;
+    expect(p).toEqual({ name: "Test deck", colorIdentity: "W", bracket: 3, commanders: [{ name: "Test Leader", imageNormal: "n.jpg" }] });
+    expect(previewLine(p)).toBe("Test Leader · Bracket 3 (Clash)");
+    expect(previewLine({ commanders: [], bracket: 9 })).toBe("Commander deck");
+    await setDeckShared(db, deckId, false);
+    expect(await sharedPreview(db, token)).toBeUndefined();
+    expect(await sharedPreview(db, "../../etc")).toBeUndefined();
   });
 });
 

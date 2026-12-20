@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui";
-import type { GameRecord, GameResult, GameWithDeck } from "@/lib/deck/games";
+import type { GameRecord, GameResult, GameWithDeck, Pod } from "@/lib/deck/games";
 import { formatDate } from "@/lib/format";
 import { showDeckToast } from "./DeckRowActions";
+import { logGameFromDevice } from "./log-game";
+import { PodFields, podToSend } from "./PodFields";
 
 const RESULT: Record<GameResult, { label: string; tone: "ok" | "danger" | "muted" }> = {
   win: { label: "Win", tone: "ok" },
@@ -54,6 +56,8 @@ export function LogGameForm({ deckId }: { deckId: number }) {
   const router = useRouter();
   const [result, setResult] = useState<GameResult>();
   const [busy, setBusy] = useState(false);
+  const [players, setPlayers] = useState(4);
+  const [pod, setPod] = useState<Pod>({});
   // The day and the latest day allowed come from the device's clock once it's running here: the
   // server renders the page on UTC, which is still yesterday on an Australian morning.
   const [day, setDay] = useState("");
@@ -70,25 +74,26 @@ export function LogGameForm({ deckId }: { deckId: number }) {
     if (!result) return;
     const form = new FormData(e.currentTarget);
     const turns = Number(form.get("turns"));
+    const el = e.currentTarget;
     setBusy(true);
-    const res = await fetch(`/api/decks/${deckId}/games`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        result,
-        playedAt: day || today(),
-        players: Number(form.get("players")) || 4,
-        turns: turns > 0 ? turns : null,
-        notes: String(form.get("notes") ?? ""),
-      }),
-    }).catch(() => undefined);
+    // Through the device's outbox: with no signal it's kept on this phone and sent later.
+    const sent = await logGameFromDevice(deckId, {
+      result,
+      playedAt: day || today(),
+      players,
+      turns: turns > 0 ? turns : null,
+      notes: String(form.get("notes") ?? ""),
+      pod: podToSend(pod) ?? null,
+    });
     setBusy(false);
-    if (!res?.ok) return showDeckToast({ message: "That didn’t save. Try again.", error: true });
-    showDeckToast({ message: `Logged a ${RESULT[result].label.toLowerCase()}` });
+    if (sent.status === "failed") return showDeckToast({ message: sent.message, error: true });
+    showDeckToast({ message: sent.message });
     setResult(undefined);
     setDay(today());
-    (e.target as HTMLFormElement).reset();
-    router.refresh();
+    setPod({});
+    setPlayers(4);
+    el.reset();
+    if (sent.status === "sent") router.refresh();
   }
 
   return (
@@ -124,7 +129,7 @@ export function LogGameForm({ deckId }: { deckId: number }) {
         </label>
         <label className="block space-y-1 text-sm text-muted">
           <span>Players</span>
-          <select name="players" defaultValue="4" className={field}>
+          <select name="players" value={players} onChange={(e) => setPlayers(Number(e.target.value) || 4)} className={field}>
             {[2, 3, 4, 5, 6].map((n) => (
               <option key={n}>{n}</option>
             ))}
@@ -139,6 +144,15 @@ export function LogGameForm({ deckId }: { deckId: number }) {
         <span>Note</span>
         <input name="notes" maxLength={500} placeholder="Won with Craterhoof, the Rhystic Study player…" className={field} />
       </label>
+      <details className="group rounded-xl border border-line">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm [&::-webkit-details-marker]:hidden">
+          <span className="font-medium">Who was at the table</span>
+          <span className="text-muted">Optional</span>
+        </summary>
+        <div className="px-3 pb-3">
+          <PodFields players={players} pod={pod} onChange={setPod} />
+        </div>
+      </details>
       <button type="submit" disabled={!result || busy} className="h-12 w-full rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg disabled:opacity-50">
         {busy ? "Saving…" : result ? `Log a ${RESULT[result].label.toLowerCase()}` : "Pick win, loss or draw"}
       </button>
@@ -189,8 +203,11 @@ export function GameList({ games, showDeck }: { games: GameWithDeck[]; showDeck?
               )}
             </span>
             <span className="block truncate text-xs text-muted">
-              {[showDeck ? formatDate(g.playedAt) : null, `${g.players} players`, g.turns ? `${g.turns} turns` : null, g.notes || null].filter(Boolean).join(" · ")}
+              {[showDeck ? formatDate(g.playedAt) : null, `${g.players} players`, g.pod?.seat ? `seat ${g.pod.seat}` : null, g.turns ? `${g.turns} ${g.turns === 1 ? "turn" : "turns"}` : null, g.notes || null]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
+            {g.pod?.opponents?.length ? <span className="block truncate text-xs text-muted">Against {g.pod.opponents.join(", ")}</span> : null}
           </span>
           <button type="button" onClick={() => void remove(g)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm text-muted hover:text-foreground" aria-label={`Remove the ${formatDate(g.playedAt)} game`}>
             Remove

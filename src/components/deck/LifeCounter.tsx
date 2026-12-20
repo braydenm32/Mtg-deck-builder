@@ -1,28 +1,49 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui";
+import type { Pod } from "@/lib/deck/games";
 import {
+  changeCasts,
   changeCommanderDamage,
   changeLife,
   changePoison,
   COMMANDER_LETHAL,
+  commanderTax,
   gameNote,
+  type Holder,
+  holdings,
   type LifeGame,
   newGame,
   nextTurn,
   outReason,
+  randomFirst,
+  seatOf,
+  setHolder,
   suggestedResult,
 } from "@/lib/deck/life";
 import { showDeckToast } from "./DeckRowActions";
+import { logGameFromDevice } from "./log-game";
+import { PodFields, podToSend } from "./PodFields";
 import { Sheet } from "./Sheet";
 
 /**
  * The life counter for a game with this deck: a tile per player (life, with taps for ±1 and ±5),
  * commander damage and poison behind each tile's "Damage" button, and a turn count. The game is kept
  * in this browser, so a reload or a locked phone doesn't lose it. "Log this game" saves it to the
- * deck's game log with the players, turns and a note of how you ended.
+ * deck's game log with the players, turns and a note of how you ended, and who was at the table when
+ * you note it. With no signal the game is kept on this phone and sent later (src/lib/offline/outbox.ts).
+ * Who went first, the monarch and the initiative sit on one line under the tiles; commander tax is in
+ * each player's Damage sheet.
  */
+
+const HOLDER: Record<Holder, { label: string; mark: string; sub: string }> = {
+  first: { label: "First", mark: "First", sub: "Who took the first turn. Your seat in the game log comes from this." },
+  monarch: { label: "Monarch", mark: "Monarch", sub: "Draws a card at the end of their turn. Combat damage to them takes it." },
+  initiative: { label: "Initiative", mark: "Initiative", sub: "Ventures into the Undercity. Combat damage to them takes it." },
+};
 
 const KEY = (deckId: number) => `life-counter.${deckId}`;
 
@@ -42,6 +63,8 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
   const [damageFor, setDamageFor] = useState<number>();
   const [ending, setEnding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [holderFor, setHolderFor] = useState<Holder>();
+  const [pod, setPod] = useState<Pod>({});
 
   // A game in progress comes back after a reload (read after the first render, so it matches the server's).
   useEffect(() => {
@@ -75,21 +98,30 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
     return () => void lock?.release().catch(() => undefined);
   }, [game]);
 
+  function endGame() {
+    setPod((p) => ({ ...p, seat: p.seat ?? (game ? seatOf(game) : undefined) }));
+    setEnding(true);
+  }
+
   async function log(result: "win" | "loss" | "draw") {
     if (!game) return;
     setBusy(true);
-    const res = await fetch(`/api/decks/${deckId}/games`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ result, playedAt: today(), players: game.players.length, turns: game.turn, notes: gameNote(game).slice(0, 500) }),
-    }).catch(() => undefined);
+    const sent = await logGameFromDevice(deckId, {
+      result,
+      playedAt: today(),
+      players: game.players.length,
+      turns: game.turn,
+      notes: gameNote(game).slice(0, 500),
+      pod: podToSend(pod) ?? null,
+    });
     setBusy(false);
-    if (!res?.ok) return showDeckToast({ message: "That didn’t save. Try again.", error: true });
+    if (sent.status === "failed") return showDeckToast({ message: sent.message, error: true });
     setEnding(false);
     setGame(undefined);
-    showDeckToast({ message: `Logged a ${result} on turn ${game.turn}` });
-    router.push(`/decks/${deckId}/games`);
-    router.refresh();
+    setPod({});
+    showDeckToast({ message: sent.message });
+    // With no signal the game log can't open; the game waits on this phone (listed above the tabs).
+    if (sent.status === "sent") router.push(`/decks/${deckId}/games`);
   }
 
   if (!loaded) return <div className="h-64 rounded-2xl border border-line bg-panel" aria-busy />;
@@ -120,6 +152,9 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         <button type="button" className="h-12 w-full rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg" onClick={() => setGame(newGame(count))}>
           Start the game
         </button>
+        <Link href={`/decks/game-night?d=${deckId}`} className="flex min-h-11 items-center justify-center text-sm text-muted hover:text-foreground">
+          Tokens and counters to bring
+        </Link>
       </section>
     );
   }
@@ -145,12 +180,23 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         {game.players.map((p, i) => {
           const out = outReason(p);
           const cmd = p.commander.reduce((n, d) => n + d, 0);
+          const tax = commanderTax(p);
+          const marks = holdings(game, i);
           return (
             <li key={i} className={`space-y-2 rounded-2xl border bg-panel p-3 ${i === 0 ? "border-accent" : "border-line"} ${out ? "opacity-60" : ""}`}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="truncate text-sm font-semibold">{p.name}</span>
                 {out && <span className="shrink-0 rounded-md bg-danger-bg px-1.5 py-0.5 text-[11px] font-semibold text-danger">Out</span>}
               </div>
+              {marks.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {marks.map((m) => (
+                    <Badge key={m} tone={m === "first" ? "muted" : "accent"}>
+                      {HOLDER[m].mark}
+                    </Badge>
+                  ))}
+                </div>
+              )}
               <p className={`text-center font-[family-name:var(--font-sora)] text-5xl font-bold tabular-nums ${i === 0 ? "grad-text" : ""}`} aria-live="polite" aria-label={`${p.name}: ${p.life} life`}>
                 {p.life}
               </p>
@@ -175,10 +221,7 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
               >
                 <span>Damage</span>
                 <span className="text-xs text-muted tabular-nums">
-                  {cmd > 0 ? `${cmd} cmdr` : ""}
-                  {cmd > 0 && p.poison > 0 ? " · " : ""}
-                  {p.poison > 0 ? `${p.poison} poison` : ""}
-                  {cmd === 0 && p.poison === 0 ? "None" : ""}
+                  {[cmd > 0 ? `${cmd} cmdr` : "", p.poison > 0 ? `${p.poison} poison` : "", tax > 0 ? `tax ${tax}` : ""].filter(Boolean).join(" · ") || "None"}
                 </span>
               </button>
               {out && <p className="text-center text-xs text-muted">{out}</p>}
@@ -187,8 +230,25 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         })}
       </ul>
 
+      <div className="grid grid-cols-3 gap-2 sm:max-w-md" role="group" aria-label="Who holds what">
+        {(["first", "monarch", "initiative"] as const).map((h) => {
+          const who = game[h];
+          return (
+            <button
+              key={h}
+              type="button"
+              onClick={() => setHolderFor(h)}
+              className={`flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl border px-2 text-sm ${who !== undefined ? "border-accent text-foreground" : "border-line text-muted"}`}
+            >
+              <span className="font-medium">{HOLDER[h].label}</span>
+              {who !== undefined && <span className="max-w-full truncate text-xs text-muted">{game.players[who]?.name}</span>}
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" className="h-12 flex-1 rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg sm:flex-none" onClick={() => setEnding(true)}>
+        <button type="button" className="h-12 flex-1 rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg sm:flex-none" onClick={endGame}>
           Log this game
         </button>
         <button
@@ -230,12 +290,73 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
                 +
               </button>
             </li>
+            <li className="flex min-h-14 items-center gap-3">
+              <span className="min-w-0 flex-1 text-sm">
+                Commander tax
+                <span className="block text-xs text-muted">{commanderTax(target) ? `Costs {${commanderTax(target)}} more next time` : "Add 2 each time it’s cast again"}</span>
+              </span>
+              <button type="button" className={SMALL} onClick={() => setGame(changeCasts(game, damageFor, -1))} aria-label="2 less commander tax">
+                −
+              </button>
+              <span className="w-8 text-center font-semibold tabular-nums">{commanderTax(target)}</span>
+              <button type="button" className={SMALL} onClick={() => setGame(changeCasts(game, damageFor, 1))} aria-label="2 more commander tax">
+                +
+              </button>
+            </li>
+          </ul>
+        </Sheet>
+      )}
+
+      {holderFor && (
+        <Sheet title={holderFor === "first" ? "Who goes first" : HOLDER[holderFor].label} sub={HOLDER[holderFor].sub} onClose={() => setHolderFor(undefined)}>
+          <ul className="divide-y divide-line px-3">
+            {holderFor === "first" && (
+              <li>
+                <button
+                  type="button"
+                  className="flex min-h-12 w-full items-center text-left text-sm font-semibold text-accent"
+                  onClick={() => {
+                    const next = randomFirst(game);
+                    setGame(next);
+                    setHolderFor(undefined);
+                    showDeckToast({ message: `${next.players[next.first!].name} ${next.first === 0 ? "go" : "goes"} first` });
+                  }}
+                >
+                  Pick at random
+                </button>
+              </li>
+            )}
+            {[...game.players.map((p, i) => ({ name: p.name, i })), { name: "Nobody", i: undefined }].map(({ name, i }) => (
+              <li key={name}>
+                <button
+                  type="button"
+                  aria-pressed={game[holderFor] === i}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 text-left text-sm"
+                  onClick={() => {
+                    setGame(setHolder(game, holderFor, i));
+                    setHolderFor(undefined);
+                  }}
+                >
+                  <span className={i === undefined ? "text-muted" : ""}>{name}</span>
+                  {game[holderFor] === i && <Badge tone="accent">{i === undefined ? "Now" : "Has it"}</Badge>}
+                </button>
+              </li>
+            ))}
           </ul>
         </Sheet>
       )}
 
       {ending && (
         <Sheet title="Log this game" sub={`${game.players.length} players, turn ${game.turn}. ${gameNote(game).replace(" (Life counter)", "")}`} onClose={() => setEnding(false)}>
+          <details className="group mx-3 mb-3 rounded-xl border border-line">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm [&::-webkit-details-marker]:hidden">
+              <span className="font-medium">Who was at the table</span>
+              <span className="truncate text-muted">{podSummary(pod) || "Optional"}</span>
+            </summary>
+            <div className="px-3 pb-3">
+              <PodFields players={game.players.length} pod={pod} onChange={setPod} names={game.players.map((p) => p.name)} />
+            </div>
+          </details>
           <div className="grid grid-cols-3 gap-2 px-3 pb-2">
             {(["win", "loss", "draw"] as const).map((r) => (
               <button
@@ -253,4 +374,10 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
       )}
     </div>
   );
+}
+
+/** "Seat 2 · 3 commanders", for the folded pod line. */
+function podSummary(pod: Pod): string {
+  const named = (pod.opponents ?? []).filter((o) => o.trim()).length;
+  return [pod.seat ? `Seat ${pod.seat}` : "", named ? `${named} ${named === 1 ? "commander" : "commanders"}` : ""].filter(Boolean).join(" · ");
 }

@@ -16,6 +16,20 @@ export type RowPatch = { locked?: boolean; board?: Board; acquire?: Acquire; rol
 /** A removed deck_cards row as the server returned it, for putting it back. */
 export type RemovedRow = { id: number; deckId: number; oracleId: string; board: string } & Record<string, unknown>;
 
+/**
+ * A game for the deck's game log (POST /api/decks/:id/games), logged at the table: it waits here when
+ * there's no signal, and its key goes with it as the Idempotency-Key, so a send whose answer was lost
+ * never logs it twice. `pod`: your seat and the other players' commanders, when noted.
+ */
+export type GameLogBody = {
+  result: "win" | "loss" | "draw";
+  playedAt: string;
+  players: number;
+  turns?: number | null;
+  notes?: string;
+  pod?: { seat?: number; opponents?: string[] } | null;
+};
+
 /** `tries`: how many times the server failed (5xx) on this edit; after MAX_SERVER_TRIES it's given up as not saved. */
 type Base = { key: string; at: number; deckId: number; tries?: number };
 
@@ -27,7 +41,9 @@ export type DeckEdit =
   | (Base & { kind: "remove"; rowId: number; card: RowSnapshot; cut?: false; undoes?: string })
   | (Base & { kind: "restore"; removed: RemovedRow; name: string })
   /** One tap on a suggestion: `oracleId` goes into the deck and the row `outRowId` (`out`) comes out, as one call. */
-  | (Base & { kind: "swap"; outRowId: number; out: RowSnapshot; oracleId: string; name: string });
+  | (Base & { kind: "swap"; outRowId: number; out: RowSnapshot; oracleId: string; name: string })
+  /** A game for the game log; it changes no cards. */
+  | (Base & { kind: "game"; game: GameLogBody });
 
 /**
  * The server's answer to an add (POST /api/decks/:id/cards): the row the card went to, that row as it
@@ -55,6 +71,8 @@ export function editRequest(e: DeckEdit): { url: string; method: string; body?: 
       return { url: `${base}/restore`, method: "POST", body: { removed: e.removed } };
     case "swap":
       return { url: `/api/decks/${e.deckId}/swaps`, method: "POST", body: { outId: e.outRowId, inOracleId: e.oracleId } };
+    case "game":
+      return { url: `/api/decks/${e.deckId}/games`, method: "POST", body: e.game };
   }
 }
 
@@ -112,6 +130,8 @@ export function describeEdit(e: DeckEdit): string {
       return `Put ${e.name} back`;
     case "swap":
       return `Swapped ${e.out.name} for ${e.name}`;
+    case "game":
+      return describeGame(e.game);
     case "patch": {
       const { board, locked, acquire, roles, tags } = e.patch;
       if (board !== undefined) return board === "maybe" ? `Moved ${e.card.name} to the maybeboard` : `Moved ${e.card.name} into the deck`;
@@ -121,6 +141,11 @@ export function describeEdit(e: DeckEdit): string {
       return `Changed ${e.card.name}`;
     }
   }
+}
+
+/** "Logged a win on turn 7", "Logged a loss". */
+export function describeGame(g: Pick<GameLogBody, "result" | "turns">): string {
+  return `Logged a ${g.result}${g.turns ? ` on turn ${g.turns}` : ""}`;
 }
 
 /**

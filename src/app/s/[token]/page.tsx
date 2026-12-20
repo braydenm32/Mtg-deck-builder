@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { CopyText } from "@/components/share/CopyText";
 import { ColorPips, ManaCost } from "@/components/ui";
 import { BRACKETS } from "@/lib/deck/bracket";
-import { sharedDeck, sharedDecklist } from "@/lib/deck/share";
+import { previewLine, sharedDeck, sharedDecklist } from "@/lib/deck/share";
 import type { Bracket } from "@/lib/deck/bracket";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,17 @@ const load = cache(async (token: string) => sharedDeck(await getDb(), token));
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const d = await load((await params).token);
-  return { title: d ? `${d.name} · MTG Deck Tutor` : "MTG Deck Tutor", robots: { index: false, follow: false }, referrer: "no-referrer" };
+  if (!d) return { title: "MTG Deck Tutor", robots: { index: false, follow: false }, referrer: "no-referrer" };
+  // The link's preview in a chat app: the picture comes from ./opengraph-image.tsx.
+  const description = previewLine({ commanders: d.commanders, bracket: d.bracket });
+  return {
+    title: `${d.name} · MTG Deck Tutor`,
+    description,
+    openGraph: { title: d.name, description, type: "website", siteName: "MTG Deck Tutor" },
+    twitter: { card: "summary_large_image", title: d.name, description },
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+  };
 }
 
 /**

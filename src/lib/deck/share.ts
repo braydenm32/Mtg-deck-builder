@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { decks } from "@/db/schema";
+import { cards, decks } from "@/db/schema";
+import { BRACKETS, type Bracket } from "./bracket";
 import { getDeck, targetBracketOf } from "./store";
 import { frontType } from "./text";
 
@@ -79,4 +80,34 @@ export async function sharedDeck(db: Db, token: string): Promise<SharedDeck | un
 /** The list as plain text ("1 Sol Ring"), commander first, for pasting into another app. */
 export function sharedDecklist(d: SharedDeck): string {
   return [...d.commanders.map((c) => `1 ${c.name}`), "", ...d.groups.flatMap((g) => g.cards.map((c) => `${c.quantity} ${c.name}`))].join("\n");
+}
+
+/**
+ * What the link's preview (its Open Graph image and description, src/app/s/[token]) shows: the deck's
+ * name, its commanders and their picture, colours and bracket. All of it is on the shared page too,
+ * and a link that's been turned off has none. Two small reads, not the whole deck.
+ */
+export type SharedPreview = { name: string; colorIdentity: string; bracket: number; commanders: { name: string; imageNormal: string | null }[] };
+
+export async function sharedPreview(db: Db, token: string): Promise<SharedPreview | undefined> {
+  if (!TOKEN.test(token)) return undefined;
+  const [d] = await db
+    .select({ name: decks.name, colorIdentity: decks.colorIdentity, settings: decks.settings, commander: decks.commanderOracleId, partner: decks.partnerOracleId })
+    .from(decks)
+    .where(eq(decks.shareToken, token));
+  if (!d) return undefined;
+  const ids = [d.commander, d.partner].filter((x): x is string => !!x);
+  const rows = ids.length ? await db.select({ oracleId: cards.oracleId, name: cards.name, imageNormal: cards.imageNormal }).from(cards).where(inArray(cards.oracleId, ids)) : [];
+  return {
+    name: d.name,
+    colorIdentity: d.colorIdentity,
+    bracket: targetBracketOf(d.settings),
+    commanders: ids.flatMap((id) => rows.filter((r) => r.oracleId === id).map((r) => ({ name: r.name, imageNormal: r.imageNormal }))),
+  };
+}
+
+/** "Korvold, Fae-Cursed King · Bracket 3 (Upgraded)": the link preview's line under the deck's name. */
+export function previewLine(p: Pick<SharedPreview, "commanders" | "bracket">): string {
+  const b = BRACKETS[p.bracket as Bracket];
+  return [p.commanders.map((c) => c.name).join(" + ") || "Commander deck", b ? `Bracket ${p.bracket} (${b.name})` : ""].filter(Boolean).join(" · ");
 }

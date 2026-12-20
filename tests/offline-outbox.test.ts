@@ -163,3 +163,25 @@ describe("undoing an add", () => {
 
 /** The not-saved list, as the page reads it (useOutbox's snapshot). */
 const snapshotFailed = () => outbox.useOutbox().failed;
+
+describe("a game logged from the outbox", () => {
+  it("goes with its key as the Idempotency-Key, the same key when it's tried again", async () => {
+    const heads: (string | null)[] = [];
+    answers = (_url, init) => {
+      heads.push(new Headers(init.headers).get("Idempotency-Key"));
+      return heads.length === 1 ? Promise.reject(new TypeError("offline")) : json(201, { game: { id: 1 } });
+    };
+    const key = await queue({ kind: "game", deckId: 7, game: { result: "win", playedAt: "2026-12-19", players: 4, turns: 6 } });
+    expect(outbox.editStatus(key)).toBe("waiting");
+    await outbox.flushOutbox();
+    expect(outbox.editStatus(key)).toBe("sent");
+    expect(heads).toEqual([key, key]);
+    expect(calls.at(-1)).toMatchObject({ url: "/api/decks/7/games", method: "POST", body: { result: "win", turns: 6 } });
+  });
+
+  it("says when the server turned it down", async () => {
+    answers = () => json(404, { error: "That deck isn’t there any more" });
+    const key = await queue({ kind: "game", deckId: 7, game: { result: "loss", playedAt: "2026-12-19", players: 4 } });
+    expect(outbox.editStatus(key)).toBe("failed");
+  });
+});

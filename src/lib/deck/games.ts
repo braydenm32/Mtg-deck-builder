@@ -2,11 +2,21 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { decks, games } from "@/db/schema";
+import { NotFoundError } from "@/lib/errors";
+import type { Claim } from "@/lib/idempotency";
 
 /** The game log: games played with each deck, and its win rate against an even share of the pod. */
 
 export type Game = typeof games.$inferSelect;
 export type GameResult = Game["result"];
+
+/** Who was at the table: your seat (1 went first) and the other players' commanders, by name. */
+export type Pod = { seat?: number; opponents?: string[] };
+
+export const podSchema = z.object({
+  seat: z.number().int().min(1).max(8).optional(),
+  opponents: z.array(z.string().trim().max(141)).max(7).optional(),
+});
 
 export const logGameSchema = z.object({
   playedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -14,15 +24,40 @@ export const logGameSchema = z.object({
   players: z.number().int().min(2).max(8).default(4),
   turns: z.number().int().min(1).max(60).nullable().optional(),
   notes: z.string().trim().max(500).default(""),
+  pod: podSchema.nullable().optional(),
 });
-export type LogGame = z.infer<typeof logGameSchema>;
+export type LogGame = z.input<typeof logGameSchema>;
 
-export async function logGame(db: Db, deckId: number, input: LogGame, now = new Date()): Promise<Game> {
-  const [row] = await db
+/**
+ * The pod as it's kept: a seat inside the pod, the commanders named (blanks dropped, at most one per
+ * other player), or null when nothing was noted.
+ */
+export function cleanPod(pod: Pod | null | undefined, players: number): Pod | null {
+  if (!pod) return null;
+  const out: Pod = {};
+  if (pod.seat && pod.seat >= 1 && pod.seat <= players) out.seat = pod.seat;
+  const opponents = (pod.opponents ?? []).map((o) => o.trim()).filter(Boolean).slice(0, Math.max(0, players - 1));
+  if (opponents.length) out.opponents = opponents;
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Log a game. `claim` (src/lib/idempotency.ts) goes in the same batch as the insert, so a game sent
+ * again from the device's outbox with the same key is logged once. Throws NotFoundError for a deck
+ * that's gone (the outbox drops the game rather than trying again).
+ */
+export async function logGame(db: Db, deckId: number, input: LogGame, now = new Date(), claim?: Claim): Promise<Game> {
+  const g = logGameSchema.parse(input);
+  const [deck] = await db.select({ id: decks.id }).from(decks).where(eq(decks.id, deckId));
+  if (!deck) throw new NotFoundError("That deck isn’t there any more");
+  const insert = db
     .insert(games)
-    .values({ deckId, playedAt: input.playedAt, result: input.result, players: input.players, turns: input.turns ?? null, notes: input.notes, createdAt: now.toISOString() })
+    .values({ deckId, playedAt: g.playedAt, result: g.result, players: g.players, turns: g.turns ?? null, notes: g.notes, pod: cleanPod(g.pod, g.players), createdAt: now.toISOString() })
     .returning();
-  return row;
+  const extra = claim?.(db) ?? [];
+  if (!extra.length) return (await insert)[0];
+  const [rows] = await db.batch([insert, ...extra]);
+  return rows[0];
 }
 
 /** Remove a game; returns it so it can be put back (Undo). */
