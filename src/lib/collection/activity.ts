@@ -15,15 +15,22 @@ type Writer = Pick<Db, "insert">;
 
 /** Write events (a no-op for none). Never fails the change it records. */
 export async function logEvents(db: Writer, events: NewEvent[], now = new Date()) {
-  if (!events.length) return;
-  const at = now.toISOString();
+  const statement = eventsStatement(db, events, now);
+  if (!statement) return;
   try {
-    await db.insert(collectionEvents).values(
-      events.map((e) => ({ at, kind: e.kind, oracleId: e.oracleId ?? null, printingId: e.printingId ?? null, quantity: e.quantity ?? 0, priceUsd: e.priceUsd ?? null, detail: e.detail ?? "" })),
-    );
+    await statement;
   } catch (e) {
     console.error("[activity]", e);
   }
+}
+
+/** The insert for some events, to send in a batch with the change they record; undefined for none. */
+export function eventsStatement(db: Writer, events: NewEvent[], now = new Date()) {
+  if (!events.length) return undefined;
+  const at = now.toISOString();
+  return db
+    .insert(collectionEvents)
+    .values(events.map((e) => ({ at, kind: e.kind, oracleId: e.oracleId ?? null, printingId: e.printingId ?? null, quantity: e.quantity ?? 0, priceUsd: e.priceUsd ?? null, detail: e.detail ?? "" })));
 }
 
 export type ActivityRow = {
