@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Sheet } from "@/components/add/Sheet";
 import { plural } from "@/components/add/text";
 import { Icon } from "@/components/shell/icons";
-import { Button, Skeleton } from "@/components/ui";
+import { Badge, Button, Skeleton } from "@/components/ui";
 import { guideRect, type Quad } from "@/scanner/geometry";
 import type { RGBAImage } from "@/scanner/image";
 import { frontFace } from "@/lib/cards/normalize";
@@ -16,21 +16,26 @@ import { hammingHex } from "@/scanner/hash";
 import { TowerTracker } from "@/scanner/tower";
 import { formatMoney } from "@/lib/money";
 import type { PriceView } from "@/lib/money";
-import { cancelCollectionWrite, newWriteKey, queueCollectionWrites, sentAnswer, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
-import { dropWaitingScan, keepWaitingScan, waitingScans } from "@/lib/offline/scan-store";
-import { addBody, addToCollection, ApiError, printingDetails, scanImage, sendInto, undoAdd, undoInto, warmScanner } from "./api";
-import { cue, unlockSound } from "./feedback";
+import { afterAdded, cueFor, cueText, isValuable, NO_CUES, type ScanCues, VALUABLE_USD } from "@/lib/collection/scan-cues";
+import type { MoveAnswer, PullAnswer } from "@/lib/collection/scan-owned";
+import { cancelCollectionWrite, newWriteKey, queueCollectionWrites, sendOrQueue, sentAnswer, useCollectionOutbox, type NewCollectionWrite } from "@/lib/offline/collection-outbox";
+import { dropReview, dropWaitingScan, keepReview, keptReviews, keepWaitingScan, waitingScans } from "@/lib/offline/scan-store";
+import { addBody, addToCollection, ApiError, lookUpOwned, printingDetails, scanImage, sendInto, undoAdd, undoInto, warmScanner } from "./api";
+import { cue as sound, unlockSound } from "./feedback";
 import { cardJpeg, centreDrift, detectAnywhere, detectHeld, flattenCard, foilView, growQuad, grabFrame, photoForUpload, quadDrift, quickHash, goodFoilView, sceneChange, sceneThumb, sharpness, WORK_HEIGHT } from "./capture";
 import { type DeviceProgress, DeviceScanner } from "./device";
+import { PlacePicker } from "./PlacePicker";
 import { ReviewSheet } from "./ReviewSheet";
 import { Segmented } from "./Segmented";
-import { cameraHelp, CONDITIONS, deviceNote, entryLabel, FINISH_LABEL, FINISH_SETTING_LABEL, removedText, reviewQuestion, settingsSummary, TILT_HINT } from "./text";
+import { cameraHelp, CONDITIONS, deviceNote, entryLabel, FINISH_LABEL, FINISH_SETTING_LABEL, ownedLine, ownedUndoneText, placeName, removedText, reviewQuestion, settingsSummary, TILT_HINT } from "./text";
 import {
   DEFAULT_SETTINGS,
   type Finish,
   type FinishSetting,
   type FoilVerdict,
   langLabel,
+  ownedJob,
+  type OwnedOutcome,
   type Printing,
   printingLabel,
   priceOf,
@@ -45,8 +50,6 @@ import { useCamera } from "./useCamera";
 
 const SETTINGS_KEY = "scanner.settings.v1";
 const SESSION_KEY = "scanner.session.v1";
-/** Scans waiting to be checked, so Back or a reload doesn't lose them (without the photo, which can't be kept). */
-const REVIEW_KEY = "scanner.review.v1";
 /** Frames the card must sit still for before auto-capture (~0.6 s at 5 fps). */
 const STEADY_FRAMES = 3;
 const TICK_MS = 200;
@@ -185,7 +188,9 @@ export function Scanner({
   prices,
   decks = [],
   initialInto,
+  initialLocation,
   places = [],
+  cues,
 }: {
   /** Price display (currency, hidden); none hides prices. */
   prices?: PriceView;
@@ -193,8 +198,12 @@ export function Scanner({
   decks?: ScanDeck[];
   /** "deck:<id>" or "wants" from the address (a deck's "Scan cards into it"), which overrides the saved choice. */
   initialInto?: string;
-  /** Boxes and binders you already have, offered as you type where scanned cards live. */
+  /** A box from the address (a box's "Scan cards into this box"): where scanned cards live. */
+  initialLocation?: string;
+  /** Boxes and binders you already have, offered when picking where scanned cards live. */
   places?: string[];
+  /** Cards your decks are missing and the want list, for the cue on each scan (no request per card). */
+  cues?: ScanCues;
 }) {
   const { videoRef, state: camera, start, stop, torchSupported, torchOn, setTorch } = useCamera();
   const torchOnRef = useRef(torchOn);
@@ -249,6 +258,10 @@ export function Scanner({
   const stillWaiting = new Set(outbox.queue.map((w) => w.key));
   // Memoised so the add callbacks (and the camera loop that uses them) don't change every render.
   const target = useMemo(() => scanTarget(settings.into, decks), [settings.into, decks]);
+  /** Scanning cards you already own: what each scan does (null while adding). */
+  const job = useMemo(() => ownedJob(settings, decks), [settings, decks]);
+  /** The cues, kept up to date as copies are added this visit (see afterAdded). */
+  const cuesRef = useRef<ScanCues>(cues ?? NO_CUES);
   // Browsers only play sound after a tap: unlock it on the first one.
   useEffect(() => {
     const on = () => unlockSound();
@@ -264,11 +277,18 @@ export function Scanner({
 
   // Restore sticky settings, this tab's list and anything still to check (so nothing is lost on Back).
   useEffect(() => {
-    setSettings({ ...loadSettings(), ...(initialInto ? { into: initialInto } : {}) });
+    const saved = loadSettings();
+    // A deck's or a box's "Scan cards into it" adds cards (a box's may also be the one cards move to).
+    const fromLink = initialInto || (initialLocation !== undefined && !(saved.mode === "owned" && saved.owned === "move"));
+    setSettings({
+      ...saved,
+      ...(initialInto ? { into: initialInto } : {}),
+      ...(initialLocation !== undefined ? { location: initialLocation } : {}),
+      ...(fromLink ? { mode: "add" as const } : {}),
+    });
     setSession(loadList<SessionEntry>(SESSION_KEY));
-    setReview(loadList<ReviewItem>(REVIEW_KEY));
     setReady(true);
-  }, [initialInto]);
+  }, [initialInto, initialLocation]);
   useEffect(() => {
     if (ready) save(SETTINGS_KEY, settings, local);
   }, [ready, settings]);
@@ -276,9 +296,53 @@ export function Scanner({
     // Don't keep whole scan results in storage, they're only for "Fix".
     if (ready) save(SESSION_KEY, session.map((e) => ({ ...e, scan: undefined })), sessionStore);
   }, [ready, session]);
+
+  // Cards to check are kept on this device with their pictures (IndexedDB), so closing the app
+  // doesn't lose them: what's here now is written, what's gone is dropped.
+  const keptReview = useRef(new Map<string, ReviewItem>());
+  const reviewImages = useRef(new Map<string, Blob>());
   useEffect(() => {
-    if (ready) save(REVIEW_KEY, review.filter((r) => !r.replaces).map(({ key, scan }) => ({ key, scan })), sessionStore);
+    if (!ready) return;
+    const now = review.filter((r) => !r.replaces);
+    const keys = new Set(now.map((r) => r.key));
+    for (const key of [...keptReview.current.keys()]) {
+      if (keys.has(key)) continue;
+      keptReview.current.delete(key);
+      reviewImages.current.delete(key);
+      void dropReview(key);
+    }
+    for (const r of now) {
+      if (keptReview.current.get(r.key) === r) continue;
+      keptReview.current.set(r.key, r);
+      void (async () => {
+        let image = reviewImages.current.get(r.key);
+        if (!image && r.preview) image = await fetch(r.preview).then((x) => x.blob(), () => undefined);
+        if (image) reviewImages.current.set(r.key, image);
+        // Gone again while the picture was read: don't write it back.
+        if (keptReview.current.get(r.key) !== r) return;
+        void keepReview({ key: r.key, at: r.at ?? Date.now(), scan: r.scan, image, foil: r.foil, askFinish: r.askFinish, pile: r.pile });
+      })();
+    }
   }, [ready, review]);
+  // And they come back when Scan is opened again.
+  useEffect(() => {
+    let live = true;
+    void keptReviews().then((kept) => {
+      if (!live || !kept.length) return;
+      setReview((list) => {
+        const fresh = kept.filter((k) => !list.some((r) => r.key === k.key));
+        const back: ReviewItem[] = fresh.map((k) => {
+          if (k.image) reviewImages.current.set(k.key, k.image);
+          return { key: k.key, at: k.at, scan: k.scan, preview: k.image ? URL.createObjectURL(k.image) : undefined, foil: k.foil, askFinish: k.askFinish, pile: k.pile, earlier: true };
+        });
+        for (const r of back) keptReview.current.set(r.key, r);
+        return [...back, ...list];
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Open the camera straight away when the browser already allows it (or already refuses it, so the
   // page can say why at once). Otherwise wait for "Start camera", so the permission prompt has a reason.
@@ -346,8 +410,80 @@ export function Scanner({
 
   // ---------------------------------------------------------------- adding
 
+  /**
+   * A card you already own (Scan, "Cards I own"): look it up, move a copy to the box, or pull it into
+   * a deck. Nothing is added. Moves and pulls go through the collection outbox, so they wait on this
+   * device when there's no connection.
+   */
+  const ownedEntry = useCallback(
+    async (printing: Printing, finish: Finish, confidence: "exact" | "guessed", scan: ScanResult | undefined, lang: string, pile: number | undefined, quiet: boolean, cue?: SessionEntry["cue"]) => {
+      const j = job!;
+      const oracleId = printing.oracleId;
+      const save = saving.current.then(async (): Promise<{ owned: OwnedOutcome; itemId: number; waitKeys?: string[] }> => {
+        if (!oracleId) throw new ApiError("that card can't be looked up");
+        if (j.kind === "move" && !j.location) throw new ApiError("pick the box to move cards to in Scan settings first");
+        if (j.kind === "look") {
+          try {
+            return { owned: { kind: "look", answer: await lookUpOwned(oracleId, printing.scryfallId) }, itemId: 0 };
+          } catch (e) {
+            if (e instanceof ApiError) throw e;
+            return { owned: { kind: "look", answer: null }, itemId: 0 };
+          }
+        }
+        const sent =
+          j.kind === "move"
+            ? await sendOrQueue({ label: `Move ${printing.name} to ${j.location || "no box"}`, url: "/api/scan/owned", method: "POST", body: { action: "move", oracleId, printingId: printing.scryfallId, finish, lang, location: j.location } })
+            : await sendOrQueue({ label: `${printing.name} into ${j.name}`, url: "/api/scan/owned", method: "POST", body: { action: "pull", oracleId, deckId: j.deckId } });
+        if (sent.queued) {
+          const owned: OwnedOutcome =
+            j.kind === "move"
+              ? { kind: "move", to: j.location, from: null, destId: null, exact: true, inDeck: false, already: false }
+              : { kind: "pull", deckId: j.deckId, deck: j.name, cardId: null, held: true, from: null, idea: false };
+          return { owned, itemId: 0, waitKeys: [sent.key] };
+        }
+        if (!sent.ok) throw new ApiError((sent.answer as { error?: string } | undefined)?.error ?? "that didn't save");
+        if (j.kind === "move") {
+          const m = sent.answer as MoveAnswer;
+          const owned: OwnedOutcome = m.already
+            ? { kind: "move", to: m.location, from: null, destId: null, exact: true, inDeck: false, already: true }
+            : { kind: "move", to: m.to.location, from: m.from.location, destId: m.to.itemId, exact: m.exact, inDeck: m.inDeck, already: false };
+          return { owned, itemId: m.already ? 0 : m.to.itemId };
+        }
+        const r = sent.answer as PullAnswer;
+        return { owned: { kind: "pull", deckId: j.deckId, deck: r.deck, cardId: r.cardId, held: r.held, from: r.from, idea: r.status === "idea" }, itemId: 0 };
+      });
+      saving.current = save.catch(() => undefined);
+      const { owned, itemId, waitKeys } = await save;
+      const entry: SessionEntry = {
+        key: newKey(),
+        itemId,
+        printing: details.current.get(printing.scryfallId) ?? printing,
+        finish,
+        lang,
+        condition: settings.condition,
+        location: j.kind === "move" ? j.location : "",
+        confidence,
+        addedAt: Date.now(),
+        scan,
+        pile,
+        owned,
+        ...(cue ? { cue } : {}),
+        ...(waitKeys ? { waitKeys } : {}),
+      };
+      setSession((s) => [entry, ...s]);
+      if (!quiet && settingsRef.current.sound) sound(cue ? "wanted" : "added");
+      return entry;
+    },
+    [job, settings.condition],
+  );
+
   const addEntry = useCallback(
     async (printing: Printing, finish: Finish, confidence: "exact" | "guessed", scan?: ScanResult, lang = printing.lang, pile?: number, quiet = false) => {
+      // What decks and the want list make of it, said on its line. A copy added fills one gap, so the
+      // next copy of the same card only says what's still true.
+      const cue = cueFor(cuesRef.current, printing.oracleId, job?.kind === "pull" ? job.deckId : !job && target.kind === "deck" ? target.deckId : undefined);
+      if (job) return ownedEntry(printing, finish, confidence, scan, lang, pile, quiet, cue);
+      if (target.kind !== "wants") cuesRef.current = afterAdded(cuesRef.current, printing.oracleId, target.kind === "deck" ? target.deckId : undefined);
       // One save at a time: in a tower, cards land faster than they're read, and the database takes one write at a time.
       // The want list takes the card instead of the collection; a deck takes it as well as the collection.
       const save = saving.current.then(async (): Promise<{ itemId: number; into?: SessionEntry["into"]; waitKeys?: string[]; wanted?: number }> => {
@@ -405,17 +541,22 @@ export function Scanner({
         scan,
         pile,
         into,
+        ...(cue ? { cue } : {}),
         ...(waitKeys ? { waitKeys } : {}),
         ...(wanted ? { wanted } : {}),
       };
       setSession((s) => [entry, ...s]);
-      if (!quiet && settingsRef.current.sound) cue("added");
+      if (!quiet && settingsRef.current.sound) sound(cue ? "wanted" : "added");
       return entry;
     },
-    [settings.condition, settings.location, target],
+    [job, ownedEntry, settings.condition, settings.location, target],
   );
 
   const removeEntry = useCallback(async (entry: SessionEntry) => {
+    if (entry.owned) {
+      await undoOwned(entry, entry.owned);
+      return setSession((s) => s.filter((e) => e.key !== entry.key));
+    }
     const into = entry.into;
     const keys = entry.waitKeys;
     if (keys?.length) {
@@ -447,19 +588,31 @@ export function Scanner({
     /** `pending`: the "Saving…" note this replaces. If a later card's note is showing by now, that one stays. */
     (entry: SessionEntry, verb = "Saved", note?: string, pending?: string) => {
       const which = entry.pile ? `card ${entry.pile}, ` : "";
+      const o = entry.owned;
       if (entry.waitKeys) verb = "No connection, so kept on this device:";
+      // What decks and the want list make of it, and a valuable card's price, when known by now.
+      const worth = priceOf(entry.printing, entry.finish);
+      const shown = prices && !prices.hide && isValuable(worth) ? formatMoney(worth, prices) : null;
+      // The add took it off the want list: say that once, not "on your want list" as well.
       if (entry.wanted) note = note ? `${note}; off your want list` : "off your want list";
-      const text = `${verb} ${which}${entryLabel(entry.printing, entry.finish, entry.lang)}${note ? ` (${note})` : ""}`;
-      const undo = () => {
-        removeEntry(entry).then(
-          () => say(removedText(entry.printing.name, entry.into)),
-          (e) => say(`Couldn't undo: ${message(e)}`, "danger"),
-        );
-      };
+      const extra = [cueText(entry.wanted && entry.cue ? { ...entry.cue, wanted: false } : entry.cue), shown].filter(Boolean).join(" · ");
+      const text = o
+        ? `${entry.waitKeys ? `${verb} ` : ""}${which ? `Card ${entry.pile}, ` : ""}${entry.printing.name}: ${ownedLine(o)}${extra ? ` · ${extra}` : ""}`
+        : `${verb} ${which}${entryLabel(entry.printing, entry.finish, entry.lang)}${note ? ` (${note})` : ""}${extra ? ` · ${extra}` : ""}`;
+      // A look-up, or a move that found every copy already there, has nothing to undo.
+      const nothing = o && (o.kind === "look" || (o.kind === "move" && o.already));
+      const undo = nothing
+        ? undefined
+        : () => {
+            removeEntry(entry).then(
+              () => say(o ? ownedUndoneText(entry.printing.name, o) : removedText(entry.printing.name, entry.into)),
+              (e) => say(`Couldn't undo: ${message(e)}`, "danger"),
+            );
+          };
       if (pending) setStatus((cur) => (cur?.id === pending ? { ...cur, text, undo } : cur));
       else say(text, "ok", undo);
     },
-    [removeEntry, say],
+    [prices, removeEntry, say],
   );
 
   /** Prices and the rest for printings named by the phone's own card list, which has none. */
@@ -568,8 +721,8 @@ export function Scanner({
         const askFinish = scan.status === "matched" && !!scan.lang && !!choice && !choice.sure;
         // Read on the phone: there's no uploaded picture to show yet, so make one now.
         const shown = preview ?? (ctx.card ? await cardJpeg(ctx.card).then((c) => c.preview, () => undefined) : undefined);
-        setReview((r) => [...r, { key: newKey(), scan, preview: shown, foil: seen, askFinish, pile: ctx.pile }]);
-        if (settings.sound) cue("check");
+        setReview((r) => [...r, { key: newKey(), scan, preview: shown, foil: seen, askFinish, pile: ctx.pile, at: Date.now() }]);
+        if (settings.sound) sound("check");
         if (settings.tower) {
           // Cards keep dropping: don't stop for a sheet. Say which card it was, so it can be found in the pile.
           say(`Card ${ctx.pile ?? ""} needs a check. Carry on, and check it when you're done.`.replace("Card  ", "A card "), "danger");
@@ -577,9 +730,10 @@ export function Scanner({
       };
       // "matched" already implies the card's language is known (scan.lang).
       if (settings.autoAdd && scan.status === "matched" && best && choice?.sure && scan.lang) {
-        if (settings.sound) cue("added");
+        // A rising pair when a deck or the want list is waiting for it (a lookup in a map: no wait).
+        if (settings.sound) sound(cueFor(cuesRef.current, best.oracleId, target.kind === "deck" ? target.deckId : undefined) ? "wanted" : "added");
         const which = ctx.pile ? `card ${ctx.pile}, ` : "";
-        const pending = say(`Saving ${which}${entryLabel(best, choice.finish, scan.lang)}…`);
+        const pending = say(`${!job ? "Saving" : job.kind === "look" ? "Looking up" : job.kind === "move" ? "Moving" : "Pulling"} ${which}${entryLabel(best, choice.finish, scan.lang)}…`);
         const note = choice.source === "camera" || choice.finish !== settings.finish ? finishReason(choice) : undefined;
         void addEntry(best, choice.finish, "exact", scan, scan.lang, ctx.pile, true).then(
           (entry) => {
@@ -587,7 +741,9 @@ export function Scanner({
             if (preview) URL.revokeObjectURL(preview);
           },
           (e) => {
-            say(`Couldn't add: ${message(e)}. It's waiting below to check.`, "danger");
+            // A card you don't own can't be moved or pulled: checking it again wouldn't help.
+            if (job && e instanceof ApiError) return void say(`${best.name}: ${message(e)}.`, "danger");
+            say(`Couldn't ${!job ? "add" : job.kind === "look" ? "look it up" : job.kind === "move" ? "move it" : "pull it"}: ${message(e)}. It's waiting below to check.`, "danger");
             return queue();
           },
         );
@@ -595,7 +751,7 @@ export function Scanner({
       }
       await queue();
     },
-    [addEntry, judgeFoil, say, settings.autoAdd, settings.finish, settings.sound, settings.tower, settingsOpen, undoable],
+    [addEntry, job, judgeFoil, say, settings.autoAdd, settings.finish, settings.sound, settings.tower, settingsOpen, target, undoable],
   );
 
   const runScan = useCallback(
@@ -1001,14 +1157,40 @@ export function Scanner({
     setReview((r) => (r[0]?.replaces ? r.slice(1) : r));
   }, []);
 
+  /** Clear every card waiting to check (Undo brings them back). */
+  const clearReview = useCallback(() => {
+    const gone = review.filter((r) => !r.replaces);
+    if (!gone.length) return;
+    setReview((r) => r.filter((x) => x.replaces));
+    setReviewOpen(false);
+    say(`Cleared ${plural(gone.length, "card", "cards")} to check`, "ok", () => setReview((r) => [...gone, ...r.filter((x) => !gone.some((g) => g.key === x.key))]));
+  }, [review, say]);
+
+  // A valuable card gets its own sound once its price is known (the phone's card list has no prices,
+  // so for most cards that's when the save or the price lookup that already follows each scan is back).
+  const cuedValuable = useRef(new Set<string>());
+  useEffect(() => {
+    if (!prices || prices.hide || !settings.sound) return;
+    const now = Date.now();
+    for (const e of session) {
+      if (now - e.addedAt > 15_000 || cuedValuable.current.has(e.key) || !isValuable(priceOf(e.printing, e.finish))) continue;
+      cuedValuable.current.add(e.key);
+      sound("valuable");
+    }
+  }, [prices, session, settings.sound]);
+
   // ------------------------------------------------------------ render
 
   const live = camera.status === "live";
   const total = session.length;
   // The visit's running value, in the app's currency (null when prices are hidden or unknown).
   const worth = (e: SessionEntry) => priceOf(e.printing, e.finish);
-  const value = prices && session.some((e) => worth(e) != null) ? formatMoney(session.reduce((n, e) => n + (worth(e) ?? 0), 0), prices) : null;
+  // Only cards added count towards the visit's value: one you already owned isn't new.
+  const added = session.filter((e) => !e.owned);
+  const value = prices && added.some((e) => worth(e) != null) ? formatMoney(added.reduce((n, e) => n + (worth(e) ?? 0), 0), prices) : null;
   const toCheck = review.filter((r) => !r.replaces).length;
+  const fromEarlier = toCheck > 0 && review.every((r) => r.replaces || r.earlier);
+  const valuable = (e: SessionEntry) => (prices && !prices.hide && isValuable(worth(e)) ? formatMoney(worth(e), prices) : null);
   const video = camera.status === "live" && camera.width && camera.height ? { w: camera.width, h: camera.height } : null;
   const help = camera.status === "unavailable" ? cameraHelp(camera.problem) : null;
   const showVisit = () => document.getElementById(`${ids}-visit`)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1127,11 +1309,11 @@ export function Scanner({
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-haspopup="dialog"
-              aria-label={`Scan settings: ${FINISH_SETTING_LABEL[settings.finish]}, ${settingsSummary(settings, target)}`}
+              aria-label={`Scan settings: ${FINISH_SETTING_LABEL[settings.finish]}, ${settingsSummary(settings, target, job)}`}
               className={`inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${pill}`}
             >
               <Icon name="settings" className="h-[18px]! w-[18px]! shrink-0" />
-              <span className="truncate">{settingsSummary(settings, target)}</span>
+              <span className="truncate">{settingsSummary(settings, target, job)}</span>
             </button>
           </div>
 
@@ -1229,7 +1411,7 @@ export function Scanner({
       <section aria-labelledby={`${ids}-visit`} className="min-w-0 scroll-mt-32 space-y-2 min-[900px]:sticky min-[900px]:top-32">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id={`${ids}-visit`} className="scroll-mt-32 text-sm font-semibold text-muted">
-            Added this visit
+            {session.some((e) => e.owned) || job ? "Scanned this visit" : "Added this visit"}
           </h2>
           {total > 0 && (
             <span className="text-sm text-muted tabular-nums">
@@ -1248,7 +1430,11 @@ export function Scanner({
           <div className="flex items-center gap-3 rounded-xl border border-warn/40 bg-warn-bg py-1 pr-1 pl-3">
             <span className="min-w-0 flex-1 text-sm font-medium text-warn">
               {plural(toCheck, "card needs", "cards need")} you to check {toCheck === 1 ? "it" : "them"}
+              {fromEarlier && <span className="font-normal"> (from last time)</span>}
             </span>
+            <button type="button" className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm text-muted hover:text-foreground" onClick={clearReview}>
+              Clear
+            </button>
             <Button variant="secondary" className="min-h-11 shrink-0" onClick={() => setReviewOpen(true)}>
               Check
             </Button>
@@ -1294,15 +1480,32 @@ export function Scanner({
                     {e.pile && <span className="text-muted tabular-nums">#{e.pile} </span>}
                     {e.printing.name}
                   </p>
-                  <p className="truncate text-sm text-muted">
-                    {prices && worth(e) != null && <span className="font-medium text-foreground tabular-nums">{formatMoney(worth(e), prices)} · </span>}
-                    {printingLabel(e.printing)}
-                    {e.lang && e.lang !== "en" && ` · ${langLabel(e.lang)}`}
-                    {e.finish !== "nonfoil" && ` · ${FINISH_LABEL[e.finish]}`}
-                    {e.location && e.into?.kind !== "wants" && ` · ${e.location}`}
-                    {e.into?.kind === "deck" && ` · into ${e.into.deck}`}
-                    {e.into?.kind === "wants" && " · want list"}
-                  </p>
+                  {e.owned ? (
+                    // A card you own: what the scan found or did, on a line of its own (it can run to two).
+                    <>
+                      <p className="truncate text-sm text-muted">
+                        {prices && worth(e) != null && <span className="font-medium text-foreground tabular-nums">{formatMoney(worth(e), prices)} · </span>}
+                        {printingLabel(e.printing)}
+                      </p>
+                      <p className="line-clamp-2 text-sm text-muted">{ownedLine(e.owned)}</p>
+                    </>
+                  ) : (
+                    <p className="truncate text-sm text-muted">
+                      {prices && worth(e) != null && <span className="font-medium text-foreground tabular-nums">{formatMoney(worth(e), prices)} · </span>}
+                      {printingLabel(e.printing)}
+                      {e.lang && e.lang !== "en" && ` · ${langLabel(e.lang)}`}
+                      {e.finish !== "nonfoil" && ` · ${FINISH_LABEL[e.finish]}`}
+                      {e.location && e.into?.kind !== "wants" && ` · ${e.location}`}
+                      {e.into?.kind === "deck" && ` · into ${e.into.deck}`}
+                      {e.into?.kind === "wants" && " · want list"}
+                    </p>
+                  )}
+                  {(e.cue || valuable(e)) && (
+                    <span className="mt-0.5 flex flex-wrap gap-1">
+                      {e.cue && <Badge tone="accent">{cueText(e.cue)}</Badge>}
+                      {valuable(e) && <Badge tone="accent">Worth {valuable(e)}</Badge>}
+                    </span>
+                  )}
                   {e.waitKeys?.some((k) => stillWaiting.has(k)) && <span className="mt-0.5 inline-block rounded bg-warn-bg px-1.5 py-0.5 text-xs font-medium text-warn">Waiting to send</span>}
                   {e.confidence === "guessed" && <span className="mt-0.5 inline-block rounded bg-warn-bg px-1.5 py-0.5 text-xs font-medium text-warn">Printing guessed</span>}
                 </div>
@@ -1318,12 +1521,12 @@ export function Scanner({
                   className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm text-muted hover:text-foreground"
                   onClick={() =>
                     removeEntry(e).then(
-                      () => say(removedText(e.printing.name, e.into)),
-                      (err) => say(`Couldn't remove: ${message(err)}`, "danger"),
+                      () => say(e.owned ? ownedUndoneText(e.printing.name, e.owned) : removedText(e.printing.name, e.into)),
+                      (err) => say(`Couldn't ${e.owned ? "undo" : "remove"}: ${message(err)}`, "danger"),
                     )
                   }
                 >
-                  Remove
+                  {e.owned && (e.owned.kind === "pull" || (e.owned.kind === "move" && !e.owned.already)) ? "Undo" : "Remove"}
                 </button>
               </li>
             ))}
@@ -1334,7 +1537,17 @@ export function Scanner({
 
         {session.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-x-3">
-            {target.kind === "wants" ? (
+            {job?.kind === "move" ? (
+              <Link href={job.location ? `/collection?loc=${encodeURIComponent(job.location)}` : "/collection"} className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
+                See {job.location || "your collection"}
+              </Link>
+            ) : job?.kind === "pull" ? (
+              <Link href={`/decks/${job.deckId}/cards`} className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
+                See {job.name}
+              </Link>
+            ) : job ? (
+              <span />
+            ) : target.kind === "wants" ? (
               <Link href="/collection/wants" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
                 See the want list
               </Link>
@@ -1358,13 +1571,63 @@ export function Scanner({
       {/* ------------------------------------------------ sheets */}
       <Sheet open={reviewShown} onClose={closeReview} title={current ? reviewQuestion(current) : ""}>
         {current && (
-          <ReviewSheet key={current.key} item={current} settings={settings} onAdd={onReviewAdd} onSkip={finishReview} queued={review.length - 1} />
+          <ReviewSheet
+            key={current.key}
+            item={current}
+            settings={settings}
+            onAdd={onReviewAdd}
+            onSkip={finishReview}
+            queued={review.length - 1}
+            verb={!job || current.replaces ? undefined : job.kind === "look" ? "Look up" : job.kind === "move" ? "Move" : "Pull"}
+          />
         )}
       </Sheet>
 
       <Sheet open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Scan settings">
         <div className="space-y-4">
           <p className="-mt-1 text-sm text-muted">These stay set for every card you scan, until you change them.</p>
+          <Segmented
+            name={`${ids}-mode`}
+            labelledBy={`${ids}-mode-label`}
+            value={settings.mode ?? "add"}
+            onChange={(m) => setSettings((s) => ({ ...s, mode: m === "owned" ? "owned" : "add" }))}
+            options={[
+              { value: "add", label: "New cards" },
+              { value: "owned", label: "Cards I own" },
+            ]}
+          />
+          <span id={`${ids}-mode-label`} className="sr-only">
+            What you&apos;re scanning
+          </span>
+          {job ? (
+            <label className="block space-y-1">
+              <span className="block text-sm font-medium text-muted">With each card</span>
+              <select
+                className="h-12 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-base text-foreground"
+                value={job.kind === "pull" ? `deck:${job.deckId}` : job.kind}
+                onChange={(e) => setSettings((s) => ({ ...s, owned: e.target.value }))}
+              >
+                <option value="look">Look it up: where your copies are</option>
+                <option value="move">Move it to a box or binder</option>
+                {decks.length > 0 && (
+                  <optgroup label="Pull it into a deck">
+                    {decks.map((d) => (
+                      <option key={d.id} value={`deck:${d.id}`}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <span className="block text-sm text-muted">
+                {job.kind === "look"
+                  ? "Nothing changes: each card shows how many you have, where they are and which decks use them."
+                  : job.kind === "move"
+                    ? "One of your copies moves to the box below, for sorting cards into boxes. Nothing is added."
+                    : `Each card joins ${job.name} with one of your copies, for pulling a deck from your boxes. Nothing is added.`}
+              </span>
+            </label>
+          ) : (
           <label className="block space-y-1">
             <span className="block text-sm font-medium text-muted">Scan into</span>
             <select
@@ -1387,6 +1650,7 @@ export function Scanner({
             {target.kind === "deck" && <span className="block text-sm text-muted">Each card joins your collection and {target.name}, so you can scan a deck in from the table.</span>}
             {target.kind === "wants" && <span className="block text-sm text-muted">For a friend&apos;s binder or a shop&apos;s case: cards go on your want list, not into your collection.</span>}
           </label>
+          )}
           <div className="space-y-1">
             <p id={`${ids}-finish`} className="text-sm font-medium text-muted">
               Finish
@@ -1404,36 +1668,29 @@ export function Scanner({
               </p>
             )}
           </div>
-          <div className="space-y-1">
-            <p id={`${ids}-condition`} className="text-sm font-medium text-muted">
-              Condition
-            </p>
-            <Segmented
-              name={`${ids}-condition`}
-              labelledBy={`${ids}-condition`}
-              value={settings.condition}
-              onChange={(c) => setSettings((s) => ({ ...s, condition: c }))}
-              options={CONDITIONS.map((c) => ({ value: c, label: c }))}
-            />
-          </div>
-          <label className="block space-y-1">
-            <span className="block text-sm font-medium text-muted">Where they&apos;ll live (optional)</span>
-            <input
-              className="h-12 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-base text-foreground placeholder:text-muted"
+          {!job && (
+            <div className="space-y-1">
+              <p id={`${ids}-condition`} className="text-sm font-medium text-muted">
+                Condition
+              </p>
+              <Segmented
+                name={`${ids}-condition`}
+                labelledBy={`${ids}-condition`}
+                value={settings.condition}
+                onChange={(c) => setSettings((s) => ({ ...s, condition: c }))}
+                options={CONDITIONS.map((c) => ({ value: c, label: c }))}
+              />
+            </div>
+          )}
+          {(!job || job.kind === "move") && (
+            <PlacePicker
+              label={job ? "Move them to" : "Where they'll live"}
+              noneLabel={job ? "Choose a box or binder" : "No place yet"}
               value={settings.location}
-              placeholder="Binder, box…"
-              list={places.length ? `${ids}-places` : undefined}
-              autoComplete="off"
-              onChange={(e) => setSettings((s) => ({ ...s, location: e.target.value }))}
+              places={places}
+              onChange={(location) => setSettings((s) => ({ ...s, location }))}
             />
-            {places.length > 0 && (
-              <datalist id={`${ids}-places`}>
-                {places.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-            )}
-          </label>
+          )}
           <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3">
             <input
               type="checkbox"
@@ -1442,8 +1699,8 @@ export function Scanner({
               onChange={(e) => setSettings((s) => ({ ...s, autoAdd: e.target.checked }))}
             />
             <span className="text-sm">
-              <span className="block font-medium">Add sure matches straight away</span>
-              <span className="block text-muted">Each one says it saved, with Undo. Unsure ones always ask.</span>
+              <span className="block font-medium">{job ? "Go ahead with sure matches" : "Add sure matches straight away"}</span>
+              <span className="block text-muted">{job ? "Each one says what it did, with Undo." : "Each one says it saved, with Undo."} Unsure ones always ask.</span>
             </span>
           </label>
           <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3">
@@ -1472,7 +1729,10 @@ export function Scanner({
             />
             <span className="text-sm">
               <span className="block font-medium">Sound and buzz for each card</span>
-              <span className="block text-muted">One chime when a card is saved, two lower ones when it needs a check, so you can scan without looking.</span>
+              <span className="block text-muted">
+                One chime when a card is saved, two lower ones when it needs a check, so you can scan without looking. A rising pair when a deck or your want list needs the card
+                {prices && !prices.hide ? `, and three rising notes for one worth ${formatMoney(VALUABLE_USD, prices)} or more.` : "."}
+              </span>
             </span>
           </label>
           {settings.tower && live && !torchSupported && (
@@ -1493,6 +1753,30 @@ export function Scanner({
       </Sheet>
     </div>
   );
+}
+
+/** Undo for a card you own: the copy goes back to its box, or comes out of the deck it was pulled into. */
+async function undoOwned(entry: SessionEntry, o: OwnedOutcome): Promise<void> {
+  if (o.kind === "look" || (o.kind === "move" && o.already)) return;
+  let back = o.kind === "move" ? { destId: o.destId, from: o.from } : null;
+  let cardId = o.kind === "pull" ? o.cardId : null;
+  const key = entry.waitKeys?.[0];
+  if (key) {
+    // Still waiting on this device: just don't send it. Sent since: undo what the server did.
+    if (cancelCollectionWrite(key)) return;
+    const answer = sentAnswer(key);
+    if (!answer) throw new Error("it went through before this visit, so change it in your collection instead");
+    if (o.kind === "move") {
+      const m = answer as MoveAnswer;
+      if (m.already) return;
+      back = { destId: m.to.itemId, from: m.from.location };
+    } else cardId = (answer as PullAnswer).cardId;
+  }
+  if (back?.destId != null && back.from !== null) {
+    const r = await sendOrQueue({ label: `Put ${entry.printing.name} back in ${placeName(back.from)}`, url: `/api/collection/items/${back.destId}`, method: "PATCH", body: { location: back.from, moveQuantity: 1 } });
+    if (!r.queued && !r.ok) throw new ApiError((r.answer as { error?: string } | undefined)?.error ?? "that didn't save");
+  }
+  if (o.kind === "pull" && cardId) await undoInto({ kind: "deck", deckId: o.deckId, cardId });
 }
 
 /** The Foil pill's next setting: off → on → Auto → off (Etched, set in the sheet, goes back to off). */

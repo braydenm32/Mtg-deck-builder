@@ -19,7 +19,9 @@ describe("sound and buzz", () => {
     vi.stubGlobal("navigator", { vibrate });
     cue("added");
     cue("check");
-    expect(vibrate.mock.calls).toEqual([[40], [[70, 60, 70]]]);
+    cue("wanted");
+    cue("valuable");
+    expect(vibrate.mock.calls).toEqual([[40], [[70, 60, 70]], [[40, 50, 40]], [[40, 50, 40, 50, 40]]]);
     vi.stubGlobal("navigator", {});
     expect(() => cue("added")).not.toThrow();
     vi.unstubAllGlobals();
