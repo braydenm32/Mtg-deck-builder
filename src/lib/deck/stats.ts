@@ -276,7 +276,7 @@ export function deckStats(entries: readonly DeckEntry[], opts: { prices?: boolea
   const delta = round(recommended - effectiveLands, 1);
   const mdfcNote = mdfcLands ? ` (plus ${mdfcLands} spell${mdfcLands === 1 ? "" : "s"} with a land back)` : "";
   const summary = ownLands !== undefined
-    ? Math.abs(delta) <= 1
+    ? lands === ownLands
       ? `${lands} lands${mdfcNote}, as you aim for.`
       : `${lands} lands${mdfcNote}; you aim for ${ownLands}.`
     : Math.abs(delta) <= 1
