@@ -423,7 +423,7 @@ export function StackEditor({
                 {s.printingConfidence === "guessed" && (
                   <div className="mt-1 text-[13px] text-warn">
                     Printing guessed{s.matchNote ? `: ${s.matchNote}` : " from the name"}. Its value uses the cheapest printing.{" "}
-                    <button type="button" className="inline-flex min-h-11 items-center font-medium underline" disabled={busy === s.id} onClick={() => setCorrecting(s)}>
+                    <button type="button" className="-my-3 inline-flex min-h-11 items-center font-medium underline" disabled={busy === s.id} onClick={() => setCorrecting(s)}>
                       Pick the printing
                     </button>
                   </div>

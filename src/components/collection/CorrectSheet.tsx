@@ -24,6 +24,7 @@ type Copies = {
 type Printing = { id: string; setCode: string; setName: string; collectorNumber: string; finishes: string[]; releasedAt: string | null };
 
 const FINISH_LABEL: Record<string, string> = { nonfoil: "Non-foil", foil: "Foil", etched: "Etched" };
+const ORDER = Object.keys(FINISH_LABEL);
 
 /**
  * Say what copies really are: the printing, finish, condition, language, or that they're proxies.
@@ -64,7 +65,9 @@ export function CorrectSheet({
   const list = Array.isArray(printings) ? printings : [];
   const printing = list.find((p) => p.id === printingId);
   // The finishes this printing comes in, and the copies' own even if the card data doesn't list it.
-  const finishes = [...new Set([...(printing?.finishes ?? [copies.finish]), ...(printingId === copies.printingId ? [copies.finish] : [])])].filter((f) => f in FINISH_LABEL);
+  const finishes = [...new Set([...(printing?.finishes ?? [copies.finish]), ...(printingId === copies.printingId ? [copies.finish] : [])])]
+    .filter((f) => f in FINISH_LABEL)
+    .sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   useEffect(() => {
     if (finishes.length && !finishes.includes(finish)) setFinish(finishes[0]);
   }, [finishes, finish]);

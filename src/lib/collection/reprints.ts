@@ -11,7 +11,8 @@ import type { Db } from "@/db/client";
 
 /** A new printing counts as "just out" for this many days after its release. */
 export const RECENT_DAYS = 30;
-const SIDE_TYPES = ["token", "memorabilia", "minigame", "alchemy", "vanguard"];
+// Promos (prize and store cards) are left out too: they rarely change what a card costs.
+const SIDE_TYPES = ["token", "memorabilia", "minigame", "alchemy", "vanguard", "promo"];
 
 export type Reprint = { oracleId: string; setName: string; releasedAt: string; coming: boolean };
 
