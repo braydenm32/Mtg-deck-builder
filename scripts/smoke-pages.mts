@@ -123,6 +123,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/offline/version": () => ["/api/offline/version"],
   "/api/push": () => ["/api/push"],
   "/api/push/notice": () => ["/api/push/notice"],
+  "/api/scan/owned": (s) => [`/api/scan/owned?oracleId=${s.oracleId}`],
   "/api/search": () => ["/api/search?q=sol"],
   "/api/settings": () => ["/api/settings"],
   "/api/vibes": () => ["/api/vibes"],
