@@ -651,10 +651,19 @@ export async function setPurchasePrice(db: Db, itemId: number, usd: number | nul
  * Returns the stack the copies are now in.
  */
 export async function moveItem(db: Db, itemId: number, location: string, quantity?: number, claim?: Claim): Promise<number | undefined> {
+  return (await moveCopies(db, itemId, location, quantity, claim))?.to;
+}
+
+/**
+ * moveItem, also saying when the copies joined a stack already there and that stack's updatedAt
+ * before they did (`joined`), so the device that moved them can tell its own change from another
+ * device's (src/lib/offline/collection-outbox.ts, advance).
+ */
+export async function moveCopies(db: Db, itemId: number, location: string, quantity?: number, claim?: Claim): Promise<{ to: number; joined?: string | null } | undefined> {
   const src = await getItem(db, itemId);
   if (!src) return undefined;
   const to = location.trim();
-  if (to === src.location) return src.id;
+  if (to === src.location) return { to: src.id };
   const n = Math.min(src.quantity, Math.max(1, Math.floor(quantity ?? src.quantity)));
   await logEvents(db, [{ kind: "move", oracleId: src.oracleId, printingId: src.printingId, quantity: n, detail: `${src.location || "No box"} → ${to || "No box"}` }]);
   return db.transaction(async (tx) => {
@@ -679,7 +688,7 @@ export async function moveItem(db: Db, itemId: number, location: string, quantit
       );
     if (!target && n === src.quantity) {
       await tx.update(collectionItems).set({ location: to }).where(eq(collectionItems.id, src.id));
-      return src.id;
+      return { to: src.id };
     }
     let destId: number;
     if (target) {
@@ -702,7 +711,7 @@ export async function moveItem(db: Db, itemId: number, location: string, quantit
     }
     if (left === 0) await tx.delete(collectionItems).where(eq(collectionItems.id, src.id));
     else await tx.update(collectionItems).set({ quantity: left }).where(eq(collectionItems.id, src.id));
-    return destId;
+    return target ? { to: destId, joined: target.updatedAt ?? null } : { to: destId };
   });
 }
 

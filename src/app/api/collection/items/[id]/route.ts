@@ -3,7 +3,7 @@ import { getDb } from "@/db/client";
 import { errorResponse } from "@/lib/errors";
 import { once } from "@/lib/idempotency";
 import { changeCopies } from "@/lib/collection/correct";
-import { getItem, moveItem, removeItem, setItemTags, setPurchasePrice, setQuantity } from "@/lib/collection/service";
+import { getItem, moveCopies, removeItem, setItemTags, setPurchasePrice, setQuantity } from "@/lib/collection/service";
 import { updateItemSchema } from "@/lib/collection/schemas";
 
 export const runtime = "nodejs";
@@ -19,7 +19,8 @@ async function itemId(params: Params["params"]) {
  * PATCH /api/collection/items/:id
  * - { "quantity": 3 } sets the stack's size (0 removes it: -> { id, removed, decks }, the decks that lost a copy)
  * - { "location": "Binder 2", "moveQuantity"?: 1 } moves copies (all by default); returns the stack
- *   they're in now, with `from`: the stack they left (null when it's gone, or the same stack)
+ *   they're in now, with `from`: the stack they left (null when it's gone, or the same stack), and
+ *   `joined` when they joined a stack already there: its updatedAt before they did
  * - { "tags": [...] } and { "purchasePrice": 4.5 } set those; each returns the stack
  * - { "change": { printingId?, finish?, condition?, lang?, proxy? }, "count"?: 1 } corrects what the
  *   copies are (all by default), merging them into an identical stack; returns the stack they're in,
@@ -41,10 +42,11 @@ export async function PATCH(req: Request, { params }: Params) {
       const item = await getItem(db, id);
       if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
       if ("location" in change) {
-        const to = await moveItem(db, id, change.location, change.moveQuantity, claim);
-        if (!to) return NextResponse.json({ error: "Not found" }, { status: 404 });
+        const moved = await moveCopies(db, id, change.location, change.moveQuantity, claim);
+        if (!moved) return NextResponse.json({ error: "Not found" }, { status: 404 });
+        const { to, joined } = moved;
         const [dest, from] = await Promise.all([getItem(db, to), to === id ? undefined : getItem(db, id)]);
-        return NextResponse.json({ ...dest, from: from ?? null });
+        return NextResponse.json({ ...dest, from: from ?? null, ...(joined !== undefined ? { joined } : {}) });
       }
       if (change.seen !== undefined && (item.updatedAt ?? "") !== change.seen) {
         return NextResponse.json({ error: "It was changed on another device.", item }, { status: 409 });

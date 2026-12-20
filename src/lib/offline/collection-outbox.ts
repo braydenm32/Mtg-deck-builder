@@ -114,17 +114,29 @@ function withSeen<W extends Pick<CollectionWrite, "url" | "body">>(w: W): W {
 
 /**
  * A write went through: note what it moved its stack on to, and have the writes still waiting that
- * were made on the same view take that on (kept in the queue, so it holds over a reload).
+ * were made on the same view take that on (kept in the queue, so it holds over a reload). A move
+ * whose copies joined a stack already there moved that stack on too: its answer says from what
+ * (`joined`), so a tag or count queued on the joined stack isn't taken for another device's change.
  */
 export function advance(w: Pick<CollectionWrite, "url" | "body">, answer: unknown, queue: CollectionWrite[] = []): CollectionWrite[] {
   const id = stackOf(w.url);
+  const shown = stacksIn(answer);
+  const steps: [id: number, from: string, to: string][] = [];
   const from = seenOf(w);
-  const to = id === undefined ? undefined : stacksIn(answer).get(id);
-  if (id === undefined || from === undefined || to === undefined || to === from) return queue;
-  const steps = advanced.get(id) ?? new Map<string, string>();
-  steps.set(from, to);
-  advanced.set(id, steps);
-  return queue.map((q) => (stackOf(q.url) === id && seenOf(q) === from ? { ...q, body: { ...(q.body as object), seen: to } } : q));
+  const to = id === undefined ? undefined : shown.get(id);
+  if (id !== undefined && from !== undefined && to !== undefined && to !== from) steps.push([id, from, to]);
+  const a = answer as { id?: unknown; updatedAt?: unknown; joined?: unknown } | null | undefined;
+  if (a && typeof a.id === "number" && a.id !== id && typeof a.updatedAt === "string" && (typeof a.joined === "string" || a.joined === null)) {
+    const before = a.joined ?? "";
+    if (before !== a.updatedAt) steps.push([a.id, before, a.updatedAt]);
+  }
+  for (const [stack, before, after] of steps) {
+    const known = advanced.get(stack) ?? new Map<string, string>();
+    known.set(before, after);
+    advanced.set(stack, known);
+    queue = queue.map((q) => (stackOf(q.url) === stack && seenOf(q) === before ? { ...q, body: { ...(q.body as object), seen: after } } : q));
+  }
+  return queue;
 }
 
 let memory: CollectionWrite[] = [];
