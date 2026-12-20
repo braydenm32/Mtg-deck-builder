@@ -195,6 +195,13 @@ export const PAGES: MenuPage[] = [
     keywords: ["games", "win rate", "wins", "record", "played"],
   },
   {
+    route: "/decks/game-night",
+    label: "Game night",
+    area: "decks",
+    place: "more",
+    keywords: ["pack", "bring", "tokens", "counters", "dice", "markers", "monarch", "initiative", "tonight", "play"],
+  },
+  {
     route: "/decks/compare",
     label: "Compare two decks",
     area: "decks",

@@ -4,6 +4,7 @@ import { edhrecCache } from "@/db/schema";
 import { refreshInBackground } from "@/lib/background";
 import { USER_AGENT } from "@/lib/scryfall/client";
 import type { Bracket } from "@/lib/deck/bracket";
+import { summarizePage } from "@/lib/deck/typical";
 
 /**
  * EDHREC's public JSON pages (json.edhrec.com). There is no official API and EDHREC's terms
@@ -93,10 +94,23 @@ async function fetchPage(db: Db, path: string, opts: { fetchImpl?: typeof polite
 
 async function save(db: Db, key: string, json: string, status: number) {
   const fetchedAt = new Date().toISOString();
+  // A commander page keeps its few numbers beside it, to be read many at once (src/lib/deck/typical.ts).
+  const summary = status === 200 && key.startsWith("commanders/") ? (summarizePage(JSON.parse(json)) ?? null) : null;
   await db
     .insert(edhrecCache)
-    .values({ key, json, fetchedAt, status })
-    .onConflictDoUpdate({ target: edhrecCache.key, set: { json, fetchedAt, status } });
+    .values({ key, json, fetchedAt, status, summary })
+    .onConflictDoUpdate({ target: edhrecCache.key, set: { json, fetchedAt, status, summary } });
+}
+
+/**
+ * Fetch a page now when it isn't cached or is a week old; true when a new copy was saved. Doesn't read
+ * the cached page itself (it's large): a network error saves nothing, and the old copy stays.
+ */
+export async function fetchIfStale(db: Db, path: string, opts: { fetchImpl?: typeof politeFetch } = {}): Promise<boolean> {
+  if (!edhrecEnabled()) return false;
+  const [cached] = await db.select({ fetchedAt: edhrecCache.fetchedAt }).from(edhrecCache).where(eq(edhrecCache.key, path));
+  if (cached && Date.now() - Date.parse(cached.fetchedAt) < TTL_MS) return false;
+  return (await fetchPage(db, path, opts, undefined)) !== undefined;
 }
 
 /**

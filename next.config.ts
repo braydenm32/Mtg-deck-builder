@@ -27,7 +27,8 @@ const tesseractCore = ["", "-simd", "-relaxedsimd", "-lstm", "-simd-lstm", "-rel
 const nextConfig: NextConfig = {
   // Native SQLite driver: load it from node_modules at runtime instead of bundling it.
   serverExternalPackages: ["@libsql/client", "libsql", "tesseract.js", "sharp"],
-  env: { SERVER_DATA_FILES: serverData, SERVER_DATA_FROM: serverDataFrom },
+  // BUILT_ON_VERCEL: a Vercel build keeps the app locked whatever reaches the running functions (src/lib/auth.ts).
+  env: { SERVER_DATA_FILES: serverData, SERVER_DATA_FROM: serverDataFrom, BUILT_ON_VERCEL: process.env.VERCEL === "1" ? "1" : "" },
   // Files read at runtime by path rather than imported, which Vercel's bundler can't see on its own:
   // the database migrations (src/db/client.ts), the OCR engine (src/scanner/server.ts), and off
   // Vercel the data files above.

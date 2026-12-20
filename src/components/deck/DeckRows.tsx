@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { DeckRow } from "@/app/decks/[id]/data";
 import type { PriceView } from "@/lib/money";
 import { cardRoles } from "@/lib/deck/roles";
+import { comboKey } from "@/lib/deck/bracket";
 import { withoutReplace, type UpgradePair } from "@/lib/deck/upgrade-pairs";
 import { PendingRow } from "../offline/PendingRow";
 import { Badge, ManaCost, money } from "../ui";
@@ -52,13 +53,18 @@ function FreeAt({ c }: { c: DeckRow }) {
   return <span className="max-w-[70%] shrink-0 truncate">{c.freeAt.map((p) => p.location || "Needs a home").join(", ")}</span>;
 }
 
+/** A short mark beside a row's state, by card (a reprint due on Missing): the badge's text and its tooltip. */
+export type RowNote = { text: string; title?: string };
+
 /**
  * Deck cards as calm, tappable rows: name and mana cost, then the slot state and why it's here.
  * `prices` shows each card's cheapest price; `thumbs` adds a small card image (the Upgrades tab);
  * `art` adds the card's own picture (the exact printing the deck shows) on the left, which opens large;
  * `chip={false}` leaves out the state when the section heading already says it; `columns` lays long
  * lists out in two columns on a wide laptop. `pairs` (Upgrades) names the deck card each suggestion
- * would replace, with a one-tap Swap.
+ * would replace, with a one-tap Swap; `combos` (Upgrades, a deck aimed at Bracket 3 or lower) marks a
+ * suggestion that would finish a two-card combo with a card in the deck (comboFinishers in bracket.ts);
+ * `notes` adds a badge to a card's row, by oracle id.
  */
 export function DeckRows({
   deckId,
@@ -69,6 +75,8 @@ export function DeckRows({
   chip = true,
   columns = false,
   pairs,
+  combos,
+  notes,
 }: {
   deckId: number;
   rows: DeckRow[];
@@ -78,6 +86,8 @@ export function DeckRows({
   chip?: boolean;
   columns?: boolean;
   pairs?: ReadonlyMap<number, UpgradePair>;
+  combos?: ReadonlyMap<string, string>;
+  notes?: ReadonlyMap<string, RowNote>;
 }) {
   const deckTags = [...new Set(rows.flatMap((r) => r.tags ?? []))].sort((a, b) => a.localeCompare(b));
   return (
@@ -88,6 +98,8 @@ export function DeckRows({
         const price = prices && c.priceUsd != null ? money(c.priceUsd, prices) : null;
         const suggestion = c.board === "upgrade" || c.board === "wanted";
         const pair = suggestion ? pairs?.get(c.id) : undefined;
+        const comboWith = suggestion ? combos?.get(comboKey(c.name)) : undefined;
+        const note = notes?.get(c.oracleId);
         // An older rebuild wrote "Would replace …" into a suggestion's reason; the pair says it now.
         const reason = suggestion ? withoutReplace(c.reason ?? "") : c.reason;
         const why = reason && !c.basic && reason !== "Basic land" ? reason : null;
@@ -116,9 +128,14 @@ export function DeckRows({
                 </span>
                 {c.gameChanger && <Badge tone="warn">Game Changer</Badge>}
               </span>
-              {(chip || price || (why && !thumbs) || (c.tags ?? []).length > 0) && (
+              {(chip || price || note || (why && !thumbs) || (c.tags ?? []).length > 0) && (
                 <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                   {chip && <SlotChip c={c} />}
+                  {note && (
+                    <Badge title={note.title} className="shrink-0">
+                      {note.text}
+                    </Badge>
+                  )}
                   {(c.tags ?? []).map((t) => (
                     <Badge key={t} tone="accent" className="shrink-0">
                       {t}
@@ -131,6 +148,13 @@ export function DeckRows({
                       {why}
                     </span>
                   )}
+                </span>
+              )}
+              {comboWith && (
+                <span className="mt-1 flex min-w-0">
+                  <Badge tone="warn" className="min-w-0 max-w-full">
+                    <span className="truncate">Bracket 4 combo with {comboWith}</span>
+                  </Badge>
                 </span>
               )}
               {/* On Upgrades the reason gets its own line, and the card it would replace the next. */}

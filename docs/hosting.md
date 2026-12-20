@@ -39,6 +39,7 @@ Each device asks for the password once, then stays unlocked for a year. An app i
 - **Without a password or a database** the site stays locked and says which one is missing, rather than showing your collection to anyone.
 - **Already set up before 20 December 2026?** Check you have `AUTH_SECRET` and `CRON_SECRET` (step 2; add them in Vercel › Settings › Environment Variables, then redeploy), and that the Turso connection isn't ticked for Preview: Vercel › Storage › your database › **Projects** (or Settings › Environment Variables: the `TURSO_*` variables should say *Production*, not *Preview*).
 - **Signing out everywhere:** change `AUTH_SECRET` and redeploy; every device asks for the password again.
+- **Optional settings** (Environment Variables, none needed): `APP_TIMEZONE` sets the time zone the app's dates are shown in (default `Australia/Sydney`); `AUD_PER_USD` pins the US-to-Australian dollar rate instead of fetching it daily (for example `1.55`).
 
 ### If Turso isn't in Vercel's Storage list
 

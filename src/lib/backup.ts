@@ -1,4 +1,4 @@
-import { eq, getTableColumns, inArray, notInArray, sql } from "drizzle-orm";
+import { eq, getTableColumns, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import {
@@ -88,6 +88,7 @@ export const NOT_IN_BACKUP: Record<string, string> = {
   price_seen: "When each printing's price was last checked: bookkeeping the next price check rebuilds.",
   meta: "Bookkeeping (download progress, caches, sign-in counters); the settings in it are in the backup as settings.",
   art_tags: "Scryfall's art tags, downloaded again.",
+  oracle_tags: "Scryfall's oracle tags (what each card does), downloaded again.",
   edhrec_cache: "Copies of EDHREC pages, fetched again when needed.",
   request_keys: "Which changes from your devices have already been saved, so one sent twice isn't done twice: kept 30 days, and meaningless in another database.",
 };
@@ -347,6 +348,12 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     const same = new Map(backup.decks.map((d) => [d.id, d.createdAt]));
     keepHistoryOf = here.filter((d) => same.get(d.id) === d.createdAt).map((d) => d.id);
   }
+  // A deck's read-only link comes back only if it's on here now: a link turned off since the backup
+  // stays off (read before anything changes).
+  const sharedNow = new Set(
+    (await db.select({ id: decks.id, token: decks.shareToken }).from(decks).where(isNotNull(decks.shareToken))).map((d) => `${d.id}:${d.token}`),
+  );
+  const restored = backup.decks.map((d) => (d.shareToken && !sharedNow.has(`${d.id}:${d.shareToken}`) ? { ...d, shareToken: null } : d));
   await db.transaction(async (tx) => {
     await tx.delete(deckCards);
     await tx.delete(decks);
@@ -367,7 +374,7 @@ export async function restoreBackup(db: Db, backup: Backup, opts: { online?: boo
     for (const rows of chunk(backup.importBatches)) await tx.insert(importBatches).values(rows.map((b) => ({ ...b, snapshot: null, changes: null })));
     for (const rows of chunk(backup.unmatchedRows)) await tx.insert(unmatchedRows).values(rows);
     for (const rows of chunk(backup.collection)) await tx.insert(collectionItems).values(rows);
-    for (const rows of chunk(backup.decks)) await tx.insert(decks).values(rows);
+    for (const rows of chunk(restored)) await tx.insert(decks).values(rows);
     for (const rows of chunk(backup.deckCards)) await tx.insert(deckCards).values(rows);
     for (const rows of chunk(backup.wants ?? [])) await tx.insert(wants).values(rows);
     for (const rows of chunk(backup.games ?? [])) await tx.insert(games).values(rows);

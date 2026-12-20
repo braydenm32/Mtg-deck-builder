@@ -341,7 +341,8 @@ async function warm(extra) {
     const decks = await cache.match(origin + "/decks");
     const ids = decks ? [...new Set([...(await decks.text()).matchAll(/href="\/decks\/(\d+)"/g)].map((m) => m[1]))] : [];
     for (const id of ids) {
-      for (const tab of ["", "/cards", "/missing", "/suggestions", "/playtest"]) await fetchOne(`/decks/${id}${tab}`);
+      // Play (the life counter) and Board are used at the table, often with poor signal.
+      for (const tab of ["", "/cards", "/missing", "/suggestions", "/playtest", "/play", "/board"]) await fetchOne(`/decks/${id}${tab}`);
       await warmData(`/api/decks/${id}/snapshot`, version).catch(() => {});
     }
   } finally {

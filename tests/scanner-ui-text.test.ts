@@ -53,6 +53,17 @@ describe("scan page wording", () => {
     expect(reviewHint(item(scan({ name }), entry))).toMatch(/old one comes out/);
   });
 
+  it("says what to look for when another printing looks the same", () => {
+    const best = { printing, score: 1, collectorScore: 1 };
+    const name = { name: "Roaming Throne", matchedFace: "Roaming Throne", score: 1 };
+    const ask = (a: ScanResult["ask"]) => reviewHint(item(scan({ best, name, lang: "en", ask: a })));
+    expect(reviewQuestion(item(scan({ best, name, lang: "en", ask: "list" })))).toBe("Which printing is it?");
+    expect(ask("list")).toMatch(/The List .* small mark/);
+    expect(ask("promo")).toMatch(/stamp on the art/);
+    expect(ask("edition")).toMatch(/Reprints share this art/);
+    expect(ask(undefined)).toBe("Tap the printing that matches your card.");
+  });
+
   it("explains every camera problem with a way forward", () => {
     const problems: CameraProblem[] = ["insecure", "unsupported", "denied", "missing", "busy", "stopped", "error"];
     for (const p of problems) {

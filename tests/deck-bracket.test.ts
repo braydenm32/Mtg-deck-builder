@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BRACKETS, comboTurn, estimateBracket, FAST_MANA_GAME_CHANGERS, isExtraTurn, isFastManaGameChanger, isMassLandDenial } from "@/lib/deck/bracket";
+import { BRACKETS, comboFinishers, comboTurn, estimateBracket, FAST_MANA_GAME_CHANGERS, isExtraTurn, isFastManaGameChanger, isMassLandDenial } from "@/lib/deck/bracket";
 import { findCombos, isTwoCardCombo, KNOWN_TWO_CARD_COMBOS, nearCombos } from "@/lib/deck/combos";
 import { card, deck } from "./deck-fixtures";
+import { comboWarnings, inputsFor } from "@/lib/deck/analysis";
 
 const B = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 const kenrith = (cards: string[]) => deck(["Kenrith, the Returned King"], cards, { basics: B });
@@ -187,5 +188,30 @@ describe("estimateBracket", () => {
   it("ignores the maybeboard", () => {
     const r = estimateBracket([...kenrith([]), { card: card("Armageddon"), quantity: 1, board: "maybe" }]);
     expect(r.bracket).toBe(2);
+  });
+});
+
+describe("cards that would finish a two-card combo", () => {
+  const pairs = [["Exquisite Blood", "Sanguine Bond"], ["Kiki-Jiki, Mirror Breaker // Back", "Zealous Conscripts"]];
+  it("names the missing piece and the card in the deck it pairs with, by front face and any case", () => {
+    const m = comboFinishers(["Sanguine Bond", "kiki-jiki, mirror breaker"], pairs);
+    expect([...m]).toEqual([
+      ["exquisite blood", "Sanguine Bond"],
+      ["zealous conscripts", "kiki-jiki, mirror breaker"],
+    ]);
+    // Both pieces in: nothing left to finish.
+    expect(comboFinishers(["Sanguine Bond", "Exquisite Blood"], pairs).size).toBe(0);
+  });
+
+  it("marks suggestions only for a deck aimed at Bracket 3 or lower, and keeps the ids of cards a combo needs", () => {
+    const pool = KNOWN_TWO_CARD_COMBOS;
+    const v = (bracket: number) =>
+      ({ deck: { settings: { targetBracket: bracket } }, commanders: [{ name: "Vito, Thorn of the Dusk Rose" }], cards: [{ name: "Sol Ring", board: "main" }] }) as unknown as Parameters<typeof comboWarnings>[0];
+    expect(comboWarnings(v(3), pool)?.get("exquisite blood")).toBe("Vito, Thorn of the Dusk Rose");
+    expect(comboWarnings(v(4), pool)).toBeUndefined();
+
+    const kept = { source: "builtin" as const, combos: [], near: [{ combo: pool[4], missing: "Exquisite Blood", owned: false, oracleId: "o-blood" }] };
+    const again = inputsFor({ commanders: [{ name: "Vito, Thorn of the Dusk Rose" }], cards: [] } as unknown as Parameters<typeof inputsFor>[0], kept, new Set());
+    expect(again.near.find((n) => n.missing === "Exquisite Blood")).toMatchObject({ oracleId: "o-blood" });
   });
 });

@@ -37,6 +37,8 @@ export function DeckNextButton({
     const body = run === "rebuild" ? await res.json().catch(() => ({})) : {};
     showDeckToast({
       message: body.warnings?.length ? `Built from your cards. ${body.warnings.join(" ")}` : run === "build" ? "Saved: Building. Your free copies are placed in it." : "Built from your cards.",
+      // The deck's history shows what the rebuild put in and took out (and can put it back).
+      ...(run === "rebuild" ? { link: { label: "See changes", href: `/decks/${deckId}/history` } } : {}),
     });
     router.refresh();
   }

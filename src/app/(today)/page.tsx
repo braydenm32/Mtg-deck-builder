@@ -15,10 +15,12 @@ import { wholeCollectionTotals } from "@/lib/collection/summary";
 import { todayStats } from "@/lib/collection/stats";
 import { sharedCards } from "@/lib/deck/allocate";
 import { listDecks, STATUS_LABEL } from "@/lib/deck/store";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { getPriceView } from "@/lib/settings";
 import { alertLine, listAlerts } from "@/lib/prices/alerts";
 import { priceState, pricesDue, readMovers, refreshPrices } from "@/lib/prices/daily";
+import { changeLabel, FORMAT, NEW_CARDS, NEW_SET, newsToShow, readTodayNews, refreshNewCards, type DeckPicks, type FormatNews } from "@/lib/today/news";
+import { DismissNews } from "./DismissNews";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +63,7 @@ export default async function Today() {
   const db = await getDb();
   // Everything the page shows, asked for together (the settings and bookkeeping in one read of
   // `meta`, see readMeta): it used to be one round of reads to decide what to show, then the rest.
-  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup] = await Promise.all([
+  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news] = await Promise.all([
     todayStats(db),
     cardDataState(db),
     priceState(db),
@@ -74,6 +76,8 @@ export default async function Today() {
     readMovers(db),
     listAlerts(db, { fired: true }),
     lastBackup(db),
+    // Read with the rest of `meta`: no query of its own (src/lib/today/news.ts).
+    readTodayNews(db),
   ]);
   const noCardData = stats.cards === 0;
   // Card data older than a week refreshes itself in the background (new sets, prices). The very
@@ -84,6 +88,9 @@ export default async function Today() {
 
   // IN-APP 3: until there's a collection, Today shows only the first step. Anyone with a single
   // copy (proxies included) gets the full page.
+  // Cards came in since the new-cards row was last worked out: work it out after the page has gone.
+  if (stats.hasCopies && news.collectionVersion && news.collectionVersion !== news.newCards?.basedOn) after(() => refreshNewCards(db, news.collectionVersion));
+
   if (!stats.hasCopies) return <FirstRun noCardData={noCardData} cardState={cardState} deckCount={decks.length} />;
   const now = Date.now();
 
@@ -167,6 +174,45 @@ export default async function Today() {
         detail={cost ? `About ${cost} to finish, at the cheapest printings` : "Buy or proxy them from the deck’s Missing list"}
         action={{ label: "See list", href: `/decks/${d.id}/missing` }}
       />,
+    );
+  }
+  // News for your decks: one quiet row each, gone once dismissed (src/lib/today/news.ts).
+  const shown = newsToShow(news, now);
+  if (shown.format) needs.push(<FormatRow key="format" news={shown.format} />);
+  if (shown.newCards) {
+    const n = shown.newCards;
+    const one = n.decks.length === 1 ? n.decks[0] : undefined;
+    needs.push(
+      <NewsRow
+        key="new-cards"
+        newsKey={NEW_CARDS}
+        chip={fmt(n.cards)}
+        tone="accent"
+        title={`Your new cards would improve ${one ? one.name : `${n.decks.length} decks`}`}
+        detail={firstPick(n.decks)}
+      >
+        <PickList decks={n.decks} deckLink="suggestions" />
+      </NewsRow>,
+    );
+  }
+  if (shown.newSet?.set) {
+    const n = shown.newSet;
+    const set = n.set!;
+    const out = set.releasedAt && set.releasedAt > new Date(now).toISOString().slice(0, 10) ? ` · out ${formatDate(set.releasedAt)}` : "";
+    needs.push(
+      <NewsRow
+        key="new-set"
+        newsKey={NEW_SET}
+        chip={fmt(n.cards)}
+        tone="plain"
+        title={`${set.name}: ${n.cards} ${plural(n.cards, "card", "cards")} for your decks`}
+        detail={`${someNames(
+          n.decks.map((d) => `${d.picks.length} for ${d.name}`),
+          n.decks.length,
+        )}${out}`}
+      >
+        <PickList decks={n.decks} cardLinks />
+      </NewsRow>,
     );
   }
   if (!noCardData && staleDays > STALE_DAYS) {
@@ -365,6 +411,130 @@ function NeedRow({
         </Link>
       )}
     </li>
+  );
+}
+
+/** "Mosswort Bridge for Rogue’s Passage in Korvold". */
+function firstPick(decks: DeckPicks[]): string {
+  const d = decks[0];
+  const p = d?.picks[0];
+  if (!p) return "";
+  const more = decks.reduce((n, x) => n + x.picks.length, 0) - 1;
+  return `${p.name} for ${p.out} in ${d.name}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/**
+ * One piece of news for your decks: a chip and a line, opening to what's behind it, with Dismiss.
+ * The same folding row as the cards that need a home.
+ */
+function NewsRow({ newsKey, chip, tone, title, detail, children }: { newsKey: string; chip: React.ReactNode; tone: Tone; title: string; detail: string; children: React.ReactNode }) {
+  return (
+    <li>
+      <details className="group">
+        <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+          <Chip tone={tone}>{chip}</Chip>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium leading-snug">{title}</p>
+            <p className="truncate text-sm text-muted">{detail}</p>
+          </div>
+          <span className={SECONDARY} aria-hidden="true">
+            <span className="group-open:hidden">See</span>
+            <span className="hidden group-open:inline">Hide</span>
+          </span>
+        </summary>
+        <div className="space-y-2 px-3 pb-2">
+          {children}
+          <div className="flex justify-end">
+            <DismissNews newsKey={newsKey} />
+          </div>
+        </div>
+      </details>
+    </li>
+  );
+}
+
+/** Each deck with the cards it would take and what they'd replace. */
+function PickList({ decks, deckLink, cardLinks }: { decks: DeckPicks[]; deckLink?: "suggestions"; cardLinks?: boolean }) {
+  return (
+    <ul className="space-y-2">
+      {decks.map((d) => (
+        <li key={d.id} className="rounded-lg border border-line">
+          <Link href={`/decks/${d.id}${deckLink ? `/${deckLink}` : ""}`} className="flex min-h-11 items-center justify-between gap-2 px-3 hover:bg-background">
+            <span className="min-w-0 truncate text-sm font-medium">{d.name}</span>
+            <span className="flex shrink-0 items-center gap-1 text-sm text-muted">
+              {deckLink ? "Upgrades" : "Deck"}
+              <ChevronIcon />
+            </span>
+          </Link>
+          <ul className="divide-y divide-line border-t border-line">
+            {d.picks.map((p) => {
+              const body = (
+                <>
+                  <span className="max-w-[60%] shrink-0 truncate">{p.name}</span>
+                  <span className="min-w-0 truncate text-right text-muted">for {p.out}</span>
+                </>
+              );
+              return (
+                <li key={p.oracleId} className="text-sm">
+                  {cardLinks ? (
+                    <Link href={`/collection/${p.oracleId}`} className="flex min-h-11 items-center justify-between gap-3 px-3 hover:bg-background">
+                      {body}
+                    </Link>
+                  ) : (
+                    <span className="flex min-h-11 items-center justify-between gap-3 px-3">{body}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A banned list or Game Changer change that touches your cards or decks. */
+function FormatRow({ news }: { news: FormatNews }) {
+  const touched = new Set([...news.owned.map((o) => o.oracleId), ...news.changes.filter((c) => news.decks.some((d) => d.cards.includes(c.name))).map((c) => c.oracleId)]);
+  const changes = news.changes.filter((c) => touched.has(c.oracleId));
+  const over = news.decks.filter((d) => d.over);
+  const title = changes.length === 1 ? `${changes[0].name} is ${changeLabel(changes[0])}` : `${changes.length} format changes touch your cards`;
+  const detail = over.length
+    ? `${over[0].name} is over its Game Changer limit (${over[0].over!.count} of ${over[0].over!.limit})`
+    : news.decks.length
+      ? `In ${someNames(
+          news.decks.map((d) => d.name),
+          news.decks.length,
+        )}`
+      : `You own ${plural(news.owned.length, "it", "them")}`;
+  const owned = new Set(news.owned.map((o) => o.oracleId));
+  return (
+    <NewsRow newsKey={FORMAT} chip={over.length ? "!" : fmt(changes.length)} tone={over.length ? "warn" : "plain"} title={title} detail={detail}>
+      <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+        {changes.map((c) => (
+          <li key={c.oracleId}>
+            <Link href={`/collection/${c.oracleId}`} className="flex min-h-11 items-center justify-between gap-3 px-3 hover:bg-background">
+              <span className="min-w-0 truncate">
+                {c.name} <span className="text-muted">{changeLabel(c)}</span>
+              </span>
+              {owned.has(c.oracleId) && <Badge tone="muted">Yours</Badge>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {news.decks.length > 0 && (
+        <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+          {news.decks.map((d) => (
+            <li key={d.id}>
+              <Link href={`/decks/${d.id}`} className="flex min-h-11 items-center justify-between gap-3 px-3 hover:bg-background">
+                <span className="max-w-[55%] shrink-0 truncate font-medium">{d.name}</span>
+                <span className="min-w-0 truncate text-right text-muted">{d.over ? `${d.over.count} Game Changers, limit ${d.over.limit}` : d.cards.join(", ")}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </NewsRow>
   );
 }
 

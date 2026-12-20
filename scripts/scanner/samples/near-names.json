@@ -1,0 +1,242 @@
+[
+ {
+  "tag": "near name",
+  "id": "153b7197-57a7-4e38-bd4a-4550b9d22dd8",
+  "oracleId": "69c4429e-a8a4-49c3-bb43-9dce4cc6b90a",
+  "name": "Alaborn Grenadier",
+  "set": "p02",
+  "cn": "2"
+ },
+ {
+  "tag": "near name",
+  "id": "8e865658-67c8-43b2-8d3a-909fb1c17e8a",
+  "oracleId": "f8273146-f2e5-40ec-ba96-c0a4192caec8",
+  "name": "Alaborn Cavalier",
+  "set": "p02",
+  "cn": "1"
+ },
+ {
+  "tag": "near name",
+  "id": "581b7327-3215-4a4f-b4ae-d9d4002ba882",
+  "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+  "name": "Llanowar Elves",
+  "set": "dom",
+  "cn": "168"
+ },
+ {
+  "tag": "near name",
+  "id": "1a667bba-ecf0-4212-8ca3-75d4db6abce2",
+  "oracleId": "6f096e98-d351-4050-90ed-4c6f12e129d6",
+  "name": "Llanowar Envoy",
+  "set": "dom",
+  "cn": "169"
+ },
+ {
+  "tag": "near name",
+  "id": "5f826404-3df5-4b0c-9739-837938ac8401",
+  "oracleId": "b6492082-d0ef-4f7c-a4b1-f8ecf6eb0890",
+  "name": "Liliana's Elite",
+  "set": "j22",
+  "cn": "434"
+ },
+ {
+  "tag": "near name",
+  "id": "e28b5fce-ac73-44ec-be2c-c95d8d3579fe",
+  "oracleId": "bd104c7e-311e-4b03-98d3-5f20f3a99d26",
+  "name": "Liliana's Mastery",
+  "set": "j22",
+  "cn": "435"
+ },
+ {
+  "tag": "near name",
+  "id": "85f4ed3a-1851-49b1-baac-fdc8c00b6b71",
+  "oracleId": "092dd5be-da62-4198-b7fa-0813f075047c",
+  "name": "Rune of Protection: Blue",
+  "set": "usg",
+  "cn": "37"
+ },
+ {
+  "tag": "near name",
+  "id": "3f69050b-c54d-43f2-8348-2801c365dc4c",
+  "oracleId": "b027302f-80c2-441d-a9fd-bbe64bf5cf8a",
+  "name": "Rune of Protection: Black",
+  "set": "usg",
+  "cn": "36"
+ },
+ {
+  "tag": "near name",
+  "id": "d50646a7-f5a7-4106-b660-98ee4bd4d93b",
+  "oracleId": "69fc70b8-b143-4662-ac95-e2743037239d",
+  "name": "Thriving Isle",
+  "set": "afc",
+  "cn": "270"
+ },
+ {
+  "tag": "near name",
+  "id": "0de19659-5b50-4917-b8dd-e030aa72868d",
+  "oracleId": "a8052556-8962-4130-86a8-6fb7b6a324f7",
+  "name": "Thriving Grove",
+  "set": "afc",
+  "cn": "268"
+ },
+ {
+  "tag": "near name",
+  "id": "e184c465-4f19-4054-b853-dbf8c2efb4aa",
+  "oracleId": "b628150b-08a1-4ea3-978d-60255dfb0b7e",
+  "name": "Phyrexian Vault",
+  "set": "dde",
+  "cn": "21"
+ },
+ {
+  "tag": "near name",
+  "id": "bcb4ba1d-7fbe-4173-902e-8d68c57a2622",
+  "oracleId": "ee579a32-a048-4335-b966-231ba731cdea",
+  "name": "Phyrexian Arena",
+  "set": "dde",
+  "cn": "27"
+ },
+ {
+  "tag": "near name",
+  "id": "29c999f7-caed-4d24-9881-d5b07c5cd579",
+  "oracleId": "81763d7d-3897-4be9-bbf6-f6f5dee366ff",
+  "name": "Memorial to Genius",
+  "set": "j25",
+  "cn": "771"
+ },
+ {
+  "tag": "near name",
+  "id": "edad3735-0cf3-471d-9731-8118aa4dce68",
+  "oracleId": "eb8ec34c-ae07-4a09-940f-ee965146a787",
+  "name": "Memorial to Glory",
+  "set": "j25",
+  "cn": "772"
+ },
+ {
+  "tag": "near name",
+  "id": "487dfb1f-b3ab-4daa-bbd9-c43dc91a5fba",
+  "oracleId": "41b0f347-1398-4778-bf3f-4007d8a77162",
+  "name": "Circle of Protection: Green",
+  "set": "ice",
+  "cn": "14"
+ },
+ {
+  "tag": "near name",
+  "id": "e0d377ec-c43c-43b9-934a-91b4d11650ab",
+  "oracleId": "d7572f17-f85d-45c0-ac64-43aac760eafe",
+  "name": "Circle of Protection: Blue",
+  "set": "ice",
+  "cn": "13"
+ },
+ {
+  "tag": "near name",
+  "id": "605bbcc8-973b-4e06-8c33-7e444d03fcd8",
+  "oracleId": "7a5a8414-4da4-4dd0-93ae-210d50f4d6f6",
+  "name": "Circle of Protection: Black",
+  "set": "6ed",
+  "cn": "8"
+ },
+ {
+  "tag": "near name",
+  "id": "3357139a-8b8b-47c5-a35b-3ed98968ba4d",
+  "oracleId": "df2738fe-9cd1-4347-8808-105fcfde1190",
+  "name": "Circle of Protection: Red",
+  "set": "6ed",
+  "cn": "11"
+ },
+ {
+  "tag": "near name",
+  "id": "6fb78693-354a-49d0-a493-430a89c6e6f6",
+  "oracleId": "ac8cc74d-e43b-4118-bba0-dfa8b9c04d45",
+  "name": "Snow-Covered Plains",
+  "set": "khm",
+  "cn": "277"
+ },
+ {
+  "tag": "near name",
+  "id": "5474e67c-628f-41b0-aa31-3d85a267265a",
+  "oracleId": "ca9f660b-e07d-4f42-a46e-abd0ca72510c",
+  "name": "Snow-Covered Mountain",
+  "set": "khm",
+  "cn": "282"
+ },
+ {
+  "tag": "near name",
+  "id": "76a5c5d2-921d-464f-8a9f-faeabc11f50e",
+  "oracleId": "39412e6d-2837-4729-abf9-e64a5ba87e40",
+  "name": "Power Sink",
+  "set": "sum",
+  "cn": "74"
+ },
+ {
+  "tag": "near name",
+  "id": "9d5e905f-266a-4e17-b925-e45421dc05f5",
+  "oracleId": "dc2f0000-870b-487f-9623-618fc8eb9765",
+  "name": "Power Leak",
+  "set": "sum",
+  "cn": "73"
+ },
+ {
+  "tag": "near name",
+  "id": "fef86cfe-6e4a-4ff7-bb6d-914d8c1e0782",
+  "oracleId": "48d14b5c-711a-4f8a-9de5-55415cb7a79a",
+  "name": "Angel of Finality",
+  "set": "khc",
+  "cn": "17"
+ },
+ {
+  "tag": "near name",
+  "id": "c175b50d-81cc-45dd-854f-7f8ca31cffa4",
+  "oracleId": "f4ce6078-8c7b-4f68-b324-13130c63a983",
+  "name": "Angel of Serenity",
+  "set": "khc",
+  "cn": "18"
+ },
+ {
+  "tag": "near name",
+  "id": "6215a5d9-d6d2-4f9f-8a0c-a65d1afd956a",
+  "oracleId": "1e2c4508-54ad-45c2-b35f-678f8c376b27",
+  "name": "Stronghold Biologist",
+  "set": "nem",
+  "cn": "45"
+ },
+ {
+  "tag": "near name",
+  "id": "d3567b4e-6e31-40b0-83ea-4a2a58bd637c",
+  "oracleId": "50bbbb39-4709-478f-bb51-716c7e4f8323",
+  "name": "Stronghold Machinist",
+  "set": "nem",
+  "cn": "46"
+ },
+ {
+  "tag": "near name",
+  "id": "c19c60f7-92b7-4f84-b2c3-64e3d00dcb63",
+  "oracleId": "d7572f17-f85d-45c0-ac64-43aac760eafe",
+  "name": "Circle of Protection: Blue",
+  "set": "2ed",
+  "cn": "11"
+ },
+ {
+  "tag": "near name",
+  "id": "4cc60529-401b-481a-b65c-ad791153afd7",
+  "oracleId": "df2738fe-9cd1-4347-8808-105fcfde1190",
+  "name": "Circle of Protection: Red",
+  "set": "2ed",
+  "cn": "13"
+ },
+ {
+  "tag": "near name",
+  "id": "49f29a3b-7136-496c-bc29-8808bfff0f82",
+  "oracleId": "07c42f46-800e-4d2a-b844-c125ab93190d",
+  "name": "Circle of Protection: Shadow",
+  "set": "tmp",
+  "cn": "12"
+ },
+ {
+  "tag": "near name",
+  "id": "0430fb60-78f6-4577-9ec5-a93d6662ef76",
+  "oracleId": "d7572f17-f85d-45c0-ac64-43aac760eafe",
+  "name": "Circle of Protection: Blue",
+  "set": "tmp",
+  "cn": "9"
+ }
+]

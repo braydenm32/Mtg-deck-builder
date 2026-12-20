@@ -5,7 +5,7 @@ import { DeckActions } from "@/components/DeckActions";
 import { ColourCurve } from "./ColourCurve";
 import { ManaCurve } from "@/components/ManaCurve";
 import { Badge, ColorPips, money } from "@/components/ui";
-import { BRACKETS, type FoundCombo } from "@/lib/deck/bracket";
+import { BRACKETS, bracketFourCombo, type FoundCombo } from "@/lib/deck/bracket";
 import type { Combo } from "@/lib/deck/combos";
 import { ROLE_LABELS } from "@/lib/deck/roles";
 import { rule0Summary } from "@/lib/deck/rule0";
@@ -24,7 +24,8 @@ import { Rule0Card } from "./Rule0Card";
 import { DeckTokens } from "./DeckTokens";
 import { SynergyPanel } from "./SynergyView";
 import type { SynergyReport } from "@/lib/deck/synergy";
-import { DeckToast } from "./DeckRowActions";
+import { bracketLine, typicalLine, type TypicalDeck } from "@/lib/deck/typical-text";
+import { DeckAddButtons, DeckToast } from "./DeckRowActions";
 import { pullRows } from "./pull-list";
 import { PullListLine } from "./PullSheet";
 import { adviceAction, artCrop, deckIdentity, nextStep, OPEN_ORDER, OPEN_SHORT, slotCounts, type NextStep } from "./slots";
@@ -201,8 +202,12 @@ function Meter({ value, of, low }: { value: number; of: number; low: boolean }) 
 }
 
 /** Lands and each role against its target, in one compact list (R9, R10, R11). */
-function Health({ a }: { a: Analysis }) {
+function Health({ a, typical, commander, target }: { a: Analysis; typical?: TypicalDeck; commander: string; target: number }) {
   const s = a.stats;
+  // EDHREC's typical deck for the commander, and where this one differs most (the server's page only).
+  const types = Object.fromEntries(Object.entries(s.types).map(([k, n]) => [k.toLowerCase(), n]));
+  const typicalText = typical ? typicalLine(typical, commander, { lands: s.lands, types, averageManaValue: s.averageManaValue }) : undefined;
+  const bracketText = typical ? bracketLine(typical, target) : undefined;
   const landLow = s.landAdvice.delta > 1;
   const rows = [
     {
@@ -258,6 +263,12 @@ function Health({ a }: { a: Analysis }) {
         ))}
       </ul>
       {!landsInToDo && <p className="px-4 pb-3 pt-1 text-sm text-muted">{s.landAdvice.summary}</p>}
+      {typicalText && (
+        <p className="px-4 pb-3 text-sm text-muted">
+          {typicalText}
+          {bracketText ? ` ${bracketText}` : ""}
+        </p>
+      )}
     </section>
   );
 }
@@ -317,16 +328,21 @@ function BracketPanel({ a, target, v, salty }: { a: Analysis; target: number; v:
 }
 
 const isFound = (c: Combo): c is FoundCombo => "twoCard" in c;
-type ComboItem = { combo: Combo; prefix?: React.ReactNode; badge?: { tone: "ok" | "warn" | "danger"; text: string } };
+type ComboBadge = { tone: "ok" | "warn" | "danger"; text: string };
+/** `add`: a combo one card away offers to add that card (Add, or Maybe), like a suggestion. */
+type ComboItem = { combo: Combo; prefix?: React.ReactNode; badge?: ComboBadge; warn?: ComboBadge; add?: { deckId: number; oracleId: string; name: string } };
 
 function ComboRows({ items, label }: { items: ComboItem[]; label: string }) {
-  const row = ({ combo: c, prefix, badge }: ComboItem, i: number) => {
+  const row = ({ combo: c, prefix, badge, warn, add }: ComboItem, i: number) => {
     const body = (
       <>
-        {badge && (
-          <Badge tone={badge.tone} className="mr-1.5">
-            {badge.text}
-          </Badge>
+        {[warn, badge].map(
+          (b) =>
+            b && (
+              <Badge key={b.text} tone={b.tone} className="mr-1.5">
+                {b.text}
+              </Badge>
+            ),
         )}
         <span className="text-muted">{prefix}</span>
         <span className="font-medium">{c.cards.join(" + ")}</span>
@@ -336,14 +352,16 @@ function ComboRows({ items, label }: { items: ComboItem[]; label: string }) {
     );
     // The whole combo is the tap target, so a phone thumb doesn't have to find the card names.
     return (
-      <li key={`${c.id ?? c.cards.join()}-${i}`} className="text-sm">
+      // With Add and Maybe, a phone puts the buttons on a line of their own under the combo.
+      <li key={`${c.id ?? c.cards.join()}-${i}`} className={`text-sm ${add ? "flex flex-wrap items-center gap-x-2 pb-1.5 min-[600px]:flex-nowrap min-[600px]:pb-0" : ""}`}>
         {c.url ? (
-          <a className="-mx-2 block min-h-11 rounded-lg px-2 py-2.5 hover:bg-background" href={c.url} target="_blank" rel="noreferrer">
+          <a className={`-mx-2 block min-h-11 rounded-lg px-2 py-2.5 hover:bg-background ${add ? "min-w-0 flex-1 basis-full min-[600px]:basis-auto" : ""}`} href={c.url} target="_blank" rel="noreferrer">
             {body}
           </a>
         ) : (
-          <p className="py-2.5">{body}</p>
+          <p className={`py-2.5 ${add ? "min-w-0 flex-1 basis-full min-[600px]:basis-auto" : ""}`}>{body}</p>
         )}
+        {add && <DeckAddButtons deckId={add.deckId} oracleId={add.oracleId} name={add.name} />}
       </li>
     );
   };
@@ -363,7 +381,9 @@ function ComboRows({ items, label }: { items: ComboItem[]; label: string }) {
   );
 }
 
-function Combos({ a }: { a: Analysis }) {
+function Combos({ a, v }: { a: Analysis; v: LoadedDeck }) {
+  // Brackets 1 to 3 allow no two-card combos, so finishing one says what it would do to the deck.
+  const lowTarget = targetBracketOf(v.deck.settings) <= 3;
   return (
     <section className={`${panel} space-y-3 p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-x-2">
@@ -399,10 +419,12 @@ function Combos({ a }: { a: Analysis }) {
             combo: n.combo,
             prefix: (
               <>
-                Add <span className="font-medium text-foreground">{n.missing}</span>:{" "}
+                {n.oracleId ? "Needs" : "Add"} <span className="font-medium text-foreground">{n.missing}</span>:{" "}
               </>
             ),
             badge: n.owned ? { tone: "ok" as const, text: "In your collection" } : undefined,
+            warn: lowTarget && bracketFourCombo(n.combo) ? { tone: "warn" as const, text: "Makes it Bracket 4" } : undefined,
+            add: n.oracleId ? { deckId: v.deck.id, oracleId: n.oracleId, name: n.missing } : undefined,
           }))}
         />
       )}
@@ -497,6 +519,7 @@ export function OverviewView({
   salty = [],
   folders = [],
   synergy,
+  typical,
 }: {
   v: LoadedDeck;
   a: Analysis;
@@ -505,6 +528,8 @@ export function OverviewView({
   folders?: string[];
   /** The synergy check's score (the server's page only; the device leaves it out). */
   synergy?: SynergyReport;
+  /** EDHREC's typical deck for the commander, from the cache (the server's page only). */
+  typical?: TypicalDeck;
 }) {
   const settings = (v.deck.settings ?? {}) as BuildSettings;
   const target = targetBracketOf(settings);
@@ -543,7 +568,7 @@ export function OverviewView({
         <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
           <div className="min-w-0 space-y-4">
             <p className={`${panel} p-4 text-sm text-muted`}>Health, the mana curve and the bracket show up here once the deck has cards.</p>
-            {a.near.length > 0 && <Combos a={a} />}
+            {a.near.length > 0 && <Combos a={a} v={v} />}
             <DeckNotes deckId={v.deck.id} initial={v.deck.notes} />
           </div>
           <div className="min-w-0">{deckSettings}</div>
@@ -558,7 +583,7 @@ export function OverviewView({
       <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className="min-w-0 space-y-4">
           <ToDo a={a} deckId={v.deck.id} />
-          <Health a={a} />
+          <Health a={a} typical={typical} commander={v.commanders[0]?.name ?? ""} target={target} />
           {synergy && <SynergyPanel deckId={v.deck.id} report={synergy} />}
         </div>
         <div className="min-w-0 space-y-4">
@@ -577,7 +602,7 @@ export function OverviewView({
       </div>
       <div className="grid min-w-0 gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
         <div className="min-w-0 space-y-4">
-          <Combos a={a} />
+          <Combos a={a} v={v} />
           <DeckNotes deckId={v.deck.id} initial={v.deck.notes} />
         </div>
         <div className="min-w-0 space-y-4">

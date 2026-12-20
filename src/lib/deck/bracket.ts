@@ -114,6 +114,44 @@ export function bracketFourCombo(c: Combo): boolean {
   return comboFloor(c, isTwoCardCombo(c)) === 4;
 }
 
+/**
+ * Two-card combos a deck aimed at Bracket 3 or lower must not complete, as name pairs: the built-in list,
+ * EDHREC's popular two-card combos for the commander, and the deck's last Commander Spellbook answer
+ * (`cached`, combos complete or one card away from its last list). Pure, so the device can use it too.
+ */
+export function comboPairs(cached: readonly Combo[], edhrec?: { twoCardCombos?: string[][] }): string[][] {
+  const seen = new Set<string>();
+  const out: string[][] = [];
+  const add = (pair: readonly string[]) => {
+    const key = [...pair].map((n) => n.toLowerCase()).sort().join("|");
+    if (pair.length !== 2 || seen.has(key)) return;
+    seen.add(key);
+    out.push([...pair]);
+  };
+  for (const c of [...KNOWN_TWO_CARD_COMBOS, ...cached]) if (bracketFourCombo(c)) add(c.cards);
+  for (const pair of edhrec?.twoCardCombos ?? []) add(pair);
+  return out;
+}
+
+/** A card name as combos match it: the front face, any case. */
+export const comboKey = (name: string) => name.split(" // ")[0].trim().toLowerCase();
+
+/**
+ * Cards that would finish one of `pairs` with a card already in `names` (the deck and its commanders):
+ * keyed by comboKey of the card that's missing, with the name of the card in the deck it pairs with.
+ */
+export function comboFinishers(names: Iterable<string>, pairs: readonly (readonly string[])[]): Map<string, string> {
+  const have = new Map([...names].map((n) => [comboKey(n), n]));
+  const out = new Map<string, string>();
+  for (const [a, b] of pairs) {
+    if (!a || !b) continue;
+    const [ka, kb] = [comboKey(a), comboKey(b)];
+    if (have.has(ka) && !have.has(kb) && !out.has(kb)) out.set(kb, have.get(ka)!);
+    if (have.has(kb) && !have.has(ka) && !out.has(ka)) out.set(ka, have.get(kb)!);
+  }
+  return out;
+}
+
 export type BracketEstimate = {
   /** The lowest bracket the deck's cards fit. 2 when nothing pushes it up. */
   bracket: Bracket;

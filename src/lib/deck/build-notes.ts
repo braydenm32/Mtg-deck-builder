@@ -2,9 +2,8 @@ import { sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import type { EdhrecCommanderPage } from "@/lib/edhrec/client";
 import { prefetchDeckCombos, type FindOptions } from "@/lib/spellbook/client";
-import { bracketFourCombo, type Bracket } from "./bracket";
+import { bracketFourCombo, comboPairs, type Bracket } from "./bracket";
 import type { BuildResult, Candidate } from "./build";
-import { KNOWN_TWO_CARD_COMBOS, type Combo } from "./combos";
 import { landPlanText, planLands, type LandPlan } from "./lands";
 import { recommendedLands } from "./stats";
 import type { BuildNote } from "./status";
@@ -16,24 +15,8 @@ import type { DeckEntry } from "./types";
  * check Commander Spellbook does after the build is saved.
  */
 
-/**
- * Two-card combos a build for Bracket 3 or lower must not complete, as name pairs: the built-in list,
- * EDHREC's popular two-card combos for the commander, and the deck's last Commander Spellbook answer
- * (`cached`, combos complete or one card away from its last list; read from the cache only).
- */
-export function comboPairs(cached: readonly Combo[], edhrec?: Pick<EdhrecCommanderPage, "twoCardCombos">): string[][] {
-  const seen = new Set<string>();
-  const out: string[][] = [];
-  const add = (pair: readonly string[]) => {
-    const key = [...pair].map((n) => n.toLowerCase()).sort().join("|");
-    if (pair.length !== 2 || seen.has(key)) return;
-    seen.add(key);
-    out.push([...pair]);
-  };
-  for (const c of [...KNOWN_TWO_CARD_COMBOS, ...cached]) if (bracketFourCombo(c)) add(c.cards);
-  for (const pair of edhrec?.twoCardCombos ?? []) add(pair);
-  return out;
-}
+/** The two-card combos a build must avoid (kept in bracket.ts, which the device uses too). */
+export { comboPairs };
 
 /** Karsten's land count for a built list: its average mana value and its cheap ramp and draw. */
 export function curveLands(result: Pick<BuildResult, "cards">, pool: readonly Candidate[]): number {

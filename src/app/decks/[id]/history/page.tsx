@@ -4,16 +4,30 @@ import { RestoreVersion } from "@/components/deck/RestoreVersion";
 import { Badge } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { listVersions, rowsHash, snapshotRows, type Version } from "@/lib/deck/history";
+import { unkeptVersion } from "@/lib/deck/since-change";
 import { loadDeck } from "../data";
 
 export const dynamic = "force-dynamic";
 
 const REASON: Record<Version["reason"], string | null> = { changes: null, "before-rebuild": "Before a rebuild", "before-restore": "Before a restore" };
 
-/** "2 Sol Ring, Mana Crypt and 3 more". */
-function names(list: { name: string; quantity: number }[], max = 6) {
-  const shown = list.slice(0, max).map((c) => (c.quantity > 1 ? `${c.quantity} ${c.name}` : c.name));
-  return list.length > max ? `${shown.join(", ")} and ${list.length - max} more` : shown.join(", ");
+const named = (c: { name: string; quantity: number }) => (c.quantity > 1 ? `${c.quantity} ${c.name}` : c.name);
+
+/** "2 Sol Ring, Mana Crypt and 3 more", where "3 more" opens to the rest (a rebuild changes dozens). */
+function Names({ list, max = 6 }: { list: { name: string; quantity: number }[]; max?: number }) {
+  if (list.length <= max) return <>{list.map(named).join(", ")}</>;
+  return (
+    <details className="group inline">
+      <summary className="inline cursor-pointer list-none">
+        {list.slice(0, max).map(named).join(", ")}
+        <span className="group-open:hidden">
+          {" "}
+          and <span className="font-medium text-accent">{list.length - max} more</span>
+        </span>
+      </summary>
+      <span>, {list.slice(max).map(named).join(", ")}</span>
+    </details>
+  );
 }
 
 /**
@@ -22,7 +36,11 @@ function names(list: { name: string; quantity: number }[], max = 6) {
  */
 export default async function DeckHistory({ params }: { params: Promise<{ id: string }> }) {
   const v = await loadDeck((await params).id);
-  const versions = await listVersions(await getDb(), v.deck.id, rowsHash(snapshotRows(v.cards)));
+  const db = await getDb();
+  const current = snapshotRows(v.cards);
+  const [kept, now] = await Promise.all([listVersions(db, v.deck.id, rowsHash(current)), unkeptVersion(db, v.deck.id, current)]);
+  // A change not kept yet (just rebuilt) shows at the top, so its changes are there to see.
+  const versions = now ? [now, ...kept] : kept;
   if (versions.length <= 1 && !versions.some((x) => !x.current)) {
     return (
       <div className="space-y-3">
@@ -46,19 +64,19 @@ export default async function DeckHistory({ params }: { params: Promise<{ id: st
               </p>
               <p className="text-[13px] text-muted tabular-nums">{x.cards} cards in the main deck</p>
               {x.added.length > 0 && (
-                <p className="text-sm">
-                  <span className="font-semibold text-ok">+{x.added.reduce((n, c) => n + c.quantity, 0)}</span> {names(x.added)}
-                </p>
+                <div className="text-sm">
+                  <span className="font-semibold text-ok">+{x.added.reduce((n, c) => n + c.quantity, 0)}</span> <Names list={x.added} />
+                </div>
               )}
               {x.removed.length > 0 && (
-                <p className="text-sm">
-                  <span className="font-semibold text-danger">−{x.removed.reduce((n, c) => n + c.quantity, 0)}</span> {names(x.removed)}
-                </p>
+                <div className="text-sm">
+                  <span className="font-semibold text-danger">−{x.removed.reduce((n, c) => n + c.quantity, 0)}</span> <Names list={x.removed} />
+                </div>
               )}
               {i === versions.length - 1 && <p className="text-[13px] text-muted">The first version kept.</p>}
             </div>
             {/* An empty version (older decks kept one before their first build) would only empty the deck. */}
-            {!x.current && x.cards > 0 && <RestoreVersion deckId={v.deck.id} versionId={x.id} label={formatDateTime(x.at)} />}
+            {!x.current && x.id > 0 && x.cards > 0 && <RestoreVersion deckId={v.deck.id} versionId={x.id} label={formatDateTime(x.at)} />}
           </li>
         ))}
       </ol>

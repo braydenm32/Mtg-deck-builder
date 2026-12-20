@@ -1,11 +1,12 @@
 import { sql, type SQL } from "drizzle-orm";
 import { normName } from "@/lib/cards/normalize";
+import { tagSlug } from "@/lib/cards/tag-slug";
 
 /**
  * Scryfall-style search over your collection: `t:creature id:bg mv<=3 -is:foil o:"draw a card"`.
  *
  * Supported: t/type, o/oracle, n/name, c/color, id/identity, mv/cmc, r/rarity, s/set/e, usd, loc, tag,
- * deck, and is:commander / foil / proxy / gamechanger / legendary / nohome / guessed / banned / trade /
+ * deck, otag (Scryfall's oracle tags: otag:removal, otag:mass-bounce), and is:commander / foil / proxy / gamechanger / legendary / nohome / guessed / banned / trade /
  * indeck (a deck holds copies of it) / free (at least one copy is in no deck). A leading
  * "-" negates a term; quotes keep spaces. Every term must match (there's no "or" yet). Words without
  * a key match the name, type or rules text, as the plain search does.
@@ -155,6 +156,9 @@ export function parseSearch(q: string, price: SQL): ParsedSearch {
     else if (key === "tag" || key === "tags")
       cond = op === ":" || op === "=" ? sql`EXISTS (SELECT 1 FROM json_each(COALESCE(ci.tags, '[]')) WHERE lower(json_each.value) = ${value.toLowerCase()})` : undefined;
     else if (key === "deck") cond = op === ":" || op === "=" ? inDeckNamed(value) : undefined;
+    // Scryfall's oracle tags (what a card does), with every narrower tag: one oracle_tags row by its key.
+    else if (key === "otag" || key === "oracletag" || key === "function")
+      cond = (op === ":" || op === "=") && tagSlug(value) ? sql`c.oracle_id IN (SELECT value FROM oracle_tags ot, json_each(ot.cards) WHERE ot.slug = ${tagSlug(value)})` : undefined;
     else if (key === "is" || key === "not") {
       const c = IS[value.toLowerCase()];
       cond = c && (op === ":" || op === "=") ? (key === "not" ? sql`NOT ${c}` : c) : undefined;

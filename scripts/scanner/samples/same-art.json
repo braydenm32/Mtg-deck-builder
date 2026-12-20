@@ -1,0 +1,242 @@
+[
+ {
+  "tag": "same art, modern line",
+  "id": "91c143a9-c642-425a-a469-a9d158e43c21",
+  "oracleId": "30d0d75f-e94c-460b-b957-9f1d655c0f65",
+  "name": "Dwynen, Gilt-Leaf Daen",
+  "set": "ori",
+  "cn": "172"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "15856326-d943-476a-9d31-898b9f990bb6",
+  "oracleId": "76678885-3674-443d-b9a2-2a460cf6aac0",
+  "name": "Panharmonicon",
+  "set": "kld",
+  "cn": "226"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "d1499a4b-1af1-4913-8e26-57d0707264db",
+  "oracleId": "ebf7ce9b-9e5e-4557-9e28-76556997f0ee",
+  "name": "Chulane, Teller of Tales",
+  "set": "mkc",
+  "cn": "202"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "df3e046e-ff1b-4bee-8611-229d0088f5a1",
+  "oracleId": "64ffe529-ba53-48ec-8af1-b046fbd1f0cc",
+  "name": "Metalwork Colossus",
+  "set": "brc",
+  "cn": "147"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "fc574b42-e1bb-428f-a71f-bc3d7f5451da",
+  "oracleId": "ca611c90-7753-43dd-af91-81694d004eeb",
+  "name": "Suspicious Bookcase",
+  "set": "snc",
+  "cn": "245"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "db1cadc7-f79e-4cc9-855b-68cb1ef25d5f",
+  "oracleId": "cac95494-0db0-4bec-8665-998431a6f76b",
+  "name": "Colossal Majesty",
+  "set": "clu",
+  "cn": "160"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "30272e6d-683d-4c9a-90d6-ea7908943267",
+  "oracleId": "83e2b251-bd60-4c5c-b9e2-32c22b28fb8b",
+  "name": "Pride of the Perfect",
+  "set": "cmr",
+  "cn": "144"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "a1a8cc0d-c2ac-4dfe-a0a1-996bfadb7d54",
+  "oracleId": "7de464e3-fae3-44cc-8233-776fc727c00a",
+  "name": "Dazzling Angel",
+  "set": "fdc",
+  "cn": "24"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "2f3fbd9b-91ab-4691-a916-e20db8ebc513",
+  "oracleId": "d98b4250-3492-4864-9c4c-42db09b3ccd4",
+  "name": "Cascading Cataracts",
+  "set": "dmc",
+  "cn": "202"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "07a42ae6-c2ca-4028-a364-70c19ce125b3",
+  "oracleId": "300715a0-4f95-4212-9e13-558434c9d1a4",
+  "name": "O-Kagachi, Vengeful Kami",
+  "set": "dmc",
+  "cn": "164"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "550c745b-64e8-4d20-9cf0-024248ddbd57",
+  "oracleId": "ff12dfee-7140-44bd-a62e-5f8ab98e93c6",
+  "name": "Undersea Invader",
+  "set": "khm",
+  "cn": "78"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "a52a5f4b-d2e1-405e-82b4-ea35ab851c42",
+  "oracleId": "ca4936cf-48d4-4469-9243-8dbf8ec4cdca",
+  "name": "Roalesk, Apex Hybrid",
+  "set": "ncc",
+  "cn": "349"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "44b45bdd-829a-4fc1-ad37-17c2bd57fac8",
+  "oracleId": "08d1a5d1-141d-48e3-ac22-c2529191cb13",
+  "name": "Reya Dawnbringer",
+  "set": "uma",
+  "cn": "32"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "808a8b36-532f-4f38-9cfc-6c715d4ee4f6",
+  "oracleId": "84de4fec-2f38-4293-93d3-b3882c5aac14",
+  "name": "Ambition's Cost",
+  "set": "cma",
+  "cn": "46"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "0b45ab13-9bb6-48af-8b37-d97b25801ac8",
+  "oracleId": "7da19fc5-cb85-4ec7-beea-95210378bbfe",
+  "name": "Balmor, Battlemage Captain",
+  "set": "fdn",
+  "cn": "237"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "36afdfd4-8db7-45b6-9b6d-b9293fe6c26d",
+  "oracleId": "5bf9f397-0216-4ec9-a57b-406758dcc233",
+  "name": "Undead Servant",
+  "set": "ori",
+  "cn": "124"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "1b18558f-6b40-4d1d-859a-3ba68950f064",
+  "oracleId": "2f18bb2d-249f-4d7a-a0f7-8a285d365777",
+  "name": "Settle the Score",
+  "set": "dom",
+  "cn": "103"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "73514b51-6c19-4b3c-9cf9-2cf5028d7708",
+  "oracleId": "dce202c7-fe8e-462a-858e-7a5a69bd5b6b",
+  "name": "Sudden Spoiling",
+  "set": "tsr",
+  "cn": "144"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "f766418a-eb1d-4536-ae51-7f3e8969bb78",
+  "oracleId": "35023c04-ae62-47bf-80a0-faa2d7a67788",
+  "name": "Haazda Officer",
+  "set": "m20",
+  "cn": "305"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "e4fc28d1-61d5-4a78-8fbb-6566128486ce",
+  "oracleId": "c01516e0-eec3-4370-b935-7674982e8850",
+  "name": "Judith, the Scourge Diva",
+  "set": "2x2",
+  "cn": "234"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "f49006f2-a097-417d-8eb0-b8016ff2e0d5",
+  "oracleId": "58916455-844c-4d97-908f-8205bdc117c0",
+  "name": "Exorcise",
+  "set": "dsk",
+  "cn": "8"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "03436927-eedc-48cf-820d-54cef4360f13",
+  "oracleId": "62dac700-49f7-4745-af67-37d2a81dcebc",
+  "name": "Scrap Mastery",
+  "set": "c14",
+  "cn": "38"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "7776aa09-158a-4286-a6db-8c94cea22855",
+  "oracleId": "b1804304-fac1-4b19-a48d-6ade9407972a",
+  "name": "Dead Weight",
+  "set": "j22",
+  "cn": "393"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "3586c558-fb74-41ba-9ce0-0269154a9205",
+  "oracleId": "60dabe9e-4872-4aec-9e8e-35358b3b7dd5",
+  "name": "Riders of Gavony",
+  "set": "mic",
+  "cn": "93"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "c5aaf42f-aee0-4874-9408-3e9e5480a0ff",
+  "oracleId": "42b03dd7-e796-47c3-b596-87960d72818b",
+  "name": "Culling Dais",
+  "set": "mm2",
+  "cn": "207"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "bb8383ce-b8db-4c32-8564-79a3b6196e4c",
+  "oracleId": "0214805d-d207-42da-a25f-2a8e1990904e",
+  "name": "Justiciar's Portal",
+  "set": "j22",
+  "cn": "202"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "2831fe77-ea98-4334-a78e-01580fb002c0",
+  "oracleId": "30b533a3-afc3-4500-a8f0-54e84301988f",
+  "name": "Stolen Identity",
+  "set": "ncc",
+  "cn": "233"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "d80940ad-8e36-4226-ad5f-b54487c75c76",
+  "oracleId": "3a21a6ae-b2f2-4f0c-acfd-5f3e8d63fd2f",
+  "name": "Wall of Roots",
+  "set": "ncc",
+  "cn": "319"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "c6151721-0642-40c6-9f55-02f0cd94cdd2",
+  "oracleId": "7d00fb28-ea6c-49a9-b4af-ffb38860a9a7",
+  "name": "Cancel",
+  "set": "pca",
+  "cn": "15"
+ },
+ {
+  "tag": "same art, modern line",
+  "id": "e4ea6aac-d42b-4522-b7a9-4c99ed9c14bd",
+  "oracleId": "9d277206-9156-4dc9-bdd2-9d9219787735",
+  "name": "Stonewood Invoker",
+  "set": "dmr",
+  "cn": "178"
+ }
+]

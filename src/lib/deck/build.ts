@@ -23,7 +23,7 @@
  */
 
 import { FITS, type Strength } from "@/lib/aesthetic/settings";
-import { EXTRA_TURN_LIMIT, FAST_MANA_LIMIT, GAME_CHANGER_LIMIT, isExtraTurn, isFastManaGameChanger, isMassLandDenial, MASS_LAND_DENIAL_FROM, type Bracket } from "./bracket";
+import { EXTRA_TURN_LIMIT, FAST_MANA_LIMIT, GAME_CHANGER_LIMIT, isExtraTurn, isFastManaGameChanger, isMassLandDenial, MASS_LAND_DENIAL_FROM, comboKey, type Bracket } from "./bracket";
 import { landProfile, landScore, maxNonbasics, maxTapped, NONBASIC_OVER_BASIC, splitBasicsBySources } from "./lands";
 
 export type Role = "land" | "ramp" | "draw" | "removal" | "wipe" | "tutor" | "counter" | "protection" | "recursion";
@@ -213,9 +213,6 @@ function primaryRole(c: Candidate): BuiltCard["role"] {
   }
   return c.theme >= 0.4 ? "theme" : "other";
 }
-
-/** Card names as combos are matched: front face, any case. */
-const comboKey = (name: string) => name.split(" // ")[0].trim().toLowerCase();
 
 export function buildDeck(input: BuildInput): BuildResult {
   const targets: Targets = { ...DEFAULT_TARGETS, ...input.targets };

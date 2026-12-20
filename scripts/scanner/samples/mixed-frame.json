@@ -1,0 +1,162 @@
+[
+ {
+  "tag": "older side",
+  "id": "14d8bf94-ba55-437f-ac69-ece24049944d",
+  "oracleId": "dce202c7-fe8e-462a-858e-7a5a69bd5b6b",
+  "name": "Sudden Spoiling",
+  "set": "c13",
+  "cn": "94"
+ },
+ {
+  "tag": "modern side",
+  "id": "b8322a64-f1a0-49c6-ad59-2b803598f7d1",
+  "oracleId": "d5b4876f-d28d-40dc-be7f-2c4f4c0bd6b3",
+  "name": "Teleportal",
+  "set": "mm3",
+  "cn": "193"
+ },
+ {
+  "tag": "older side",
+  "id": "7ee7d4a5-25ee-4efe-bfd3-75873a1e83f3",
+  "oracleId": "08d1a5d1-141d-48e3-ac22-c2529191cb13",
+  "name": "Reya Dawnbringer",
+  "set": "ddc",
+  "cn": "13"
+ },
+ {
+  "tag": "modern side",
+  "id": "94cf6cd6-580e-4d9a-bd18-1a4b194bf238",
+  "oracleId": "579cbd92-797f-4cdf-91ed-fca7a523eae5",
+  "name": "Deep Analysis",
+  "set": "j25",
+  "cn": "304"
+ },
+ {
+  "tag": "older side",
+  "id": "98d13a98-e715-49a8-a59e-a2adfcdec70b",
+  "oracleId": "5a20113c-7ea8-4edf-af9f-148ccd326a88",
+  "name": "Nyx-Fleece Ram",
+  "set": "jou",
+  "cn": "18"
+ },
+ {
+  "tag": "modern side",
+  "id": "75fd3fea-158a-4575-84a8-879ee9404242",
+  "oracleId": "9b6d3dcf-aa5a-4516-bd48-a0723e86bfd1",
+  "name": "Door of Destinies",
+  "set": "c17",
+  "cn": "208"
+ },
+ {
+  "tag": "older side",
+  "id": "6a6932af-c7e7-49e9-963e-97e680a53da5",
+  "oracleId": "7d00fb28-ea6c-49a9-b4af-ffb38860a9a7",
+  "name": "Cancel",
+  "set": "m11",
+  "cn": "48"
+ },
+ {
+  "tag": "older side",
+  "id": "0e0b1613-e879-4c28-b27e-f3997b9ebccd",
+  "oracleId": "84de4fec-2f38-4293-93d3-b3882c5aac14",
+  "name": "Ambition's Cost",
+  "set": "ptk",
+  "cn": "67"
+ },
+ {
+  "tag": "modern side",
+  "id": "9d04689e-d673-40fd-93f0-d228d3bb338f",
+  "oracleId": "7f7049e8-49ed-46da-89f7-1e40aefb3b0c",
+  "name": "Collective Blessing",
+  "set": "scd",
+  "cn": "222"
+ },
+ {
+  "tag": "modern side",
+  "id": "54b9d8fa-2427-49fb-af69-3b2688dc8a8c",
+  "oracleId": "ba1d34ab-7529-4f47-a5e7-7d8f66d7b901",
+  "name": "Leveler",
+  "set": "tsr",
+  "cn": "397"
+ },
+ {
+  "tag": "modern side",
+  "id": "02df18c5-07b9-4e85-9c4b-58b63fa59437",
+  "oracleId": "b7505737-1fc8-4ee8-8b1d-5dde73b6a76d",
+  "name": "Borborygmos Enraged",
+  "set": "rvr",
+  "cn": "167"
+ },
+ {
+  "tag": "modern side",
+  "id": "3586c558-fb74-41ba-9ce0-0269154a9205",
+  "oracleId": "60dabe9e-4872-4aec-9e8e-35358b3b7dd5",
+  "name": "Riders of Gavony",
+  "set": "mic",
+  "cn": "93"
+ },
+ {
+  "tag": "older side",
+  "id": "2d2eee8b-cc55-4a65-983f-0a91d7e4494a",
+  "oracleId": "4ade4e30-4008-4931-b88e-605776a96b58",
+  "name": "Rivals' Duel",
+  "set": "mor",
+  "cn": "99"
+ },
+ {
+  "tag": "older side",
+  "id": "270f0e5b-2c46-4816-a195-cfce16570bde",
+  "oracleId": "cf890abd-b282-4dbb-ac86-9e7caec1c1b8",
+  "name": "Skittering Invasion",
+  "set": "roe",
+  "cn": "10"
+ },
+ {
+  "tag": "older side",
+  "id": "4e058447-7cee-4670-b86b-c95bd6b68144",
+  "oracleId": "30b533a3-afc3-4500-a8f0-54e84301988f",
+  "name": "Stolen Identity",
+  "set": "gtc",
+  "cn": "53"
+ },
+ {
+  "tag": "modern side",
+  "id": "c5aaf42f-aee0-4874-9408-3e9e5480a0ff",
+  "oracleId": "42b03dd7-e796-47c3-b596-87960d72818b",
+  "name": "Culling Dais",
+  "set": "mm2",
+  "cn": "207"
+ },
+ {
+  "tag": "older side",
+  "id": "fd880293-6277-4458-bd1e-bf14c235d0a1",
+  "oracleId": "9d277206-9156-4dc9-bdd2-9d9219787735",
+  "name": "Stonewood Invoker",
+  "set": "dd1",
+  "cn": "11"
+ },
+ {
+  "tag": "modern side",
+  "id": "ce0fae06-1a93-43ac-a349-f3719e60076e",
+  "oracleId": "e0bea449-7601-48ee-a522-f1bbe6905f6d",
+  "name": "Ravenous Trap",
+  "set": "2xm",
+  "cn": "103"
+ },
+ {
+  "tag": "modern side",
+  "id": "109a4596-552a-45dc-88a6-41810d078d66",
+  "oracleId": "26e75f0b-3a02-4989-8429-b6276e98ac33",
+  "name": "Pitfall Trap",
+  "set": "mm3",
+  "cn": "18"
+ },
+ {
+  "tag": "modern side",
+  "id": "27b78fc3-bfe8-4b92-bda9-fb9bffc2a93b",
+  "oracleId": "89f43e27-790b-4ca1-8ba7-0882b31e0783",
+  "name": "Temple of Enlightenment",
+  "set": "m3c",
+  "cn": "386"
+ }
+]

@@ -1,0 +1,242 @@
+[
+ {
+  "tag": "old core-set twin",
+  "id": "8abe7d62-6a99-4d1f-9b81-cff0485997a8",
+  "oracleId": "068b3692-411b-44d4-a7e9-005262760cfc",
+  "name": "Sacrifice",
+  "set": "leb",
+  "cn": "125"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "9e6b2704-685e-4c74-875a-25846175e5e4",
+  "oracleId": "013c42a4-d555-46c9-9d57-b50d6b59ae9e",
+  "name": "Heal",
+  "set": "ice",
+  "cn": "30"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "1eced352-d49c-4e91-a368-52904d77a69d",
+  "oracleId": "9456c5b6-946d-403a-8ed0-dff9f921d98c",
+  "name": "Black Knight",
+  "set": "leb",
+  "cn": "95"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "92808879-895f-4e65-854c-2c92f170a1e3",
+  "oracleId": "aeaccab9-3e2c-4a40-a483-52c4972b2014",
+  "name": "Vesuvan Doppelganger",
+  "set": "sum",
+  "cn": "88"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "65705a8d-6bb1-4289-b8b0-8546ccc478dc",
+  "oracleId": "d236b3fc-0d3f-4d99-875d-e32a33fe5767",
+  "name": "Goblin King",
+  "set": "leb",
+  "cn": "155"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "5ffb4de8-505e-4e83-8a8b-05c968a03f04",
+  "oracleId": "e9ec67e1-7064-44d4-a1ed-04b7893ffb15",
+  "name": "Iron Star",
+  "set": "3ed",
+  "cn": "252"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "485421e0-ee1c-425b-abe0-ec5a7e2c0042",
+  "oracleId": "f75f9006-217d-4ec8-9c35-ceefe1c5ae4e",
+  "name": "Frozen Shade",
+  "set": "2ed",
+  "cn": "110"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "aa598db8-c0c7-4a9a-bd89-6d3da0d3dfba",
+  "oracleId": "35d07ac9-b184-4b5f-8192-34b1db042f69",
+  "name": "Timber Wolves",
+  "set": "leb",
+  "cn": "220"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "d9907bbb-12aa-4826-9a65-b2ddda5fc1e2",
+  "oracleId": "7810915f-df4d-445a-8ba8-fe6ed3abf1ae",
+  "name": "Aladdin's Ring",
+  "set": "4ed",
+  "cn": "292"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "27cf53e3-76f6-4831-800e-1259394d779d",
+  "oracleId": "645571f1-a775-4834-8b79-8852d38c9587",
+  "name": "Yotian Soldier",
+  "set": "atq",
+  "cn": "79"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "866df71c-856c-451d-a11b-c2086c265868",
+  "oracleId": "10bc98b0-3fdc-46d1-8d3b-6d160e9dd62f",
+  "name": "Goblin Balloon Brigade",
+  "set": "4ed",
+  "cn": "197"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "c4fdfc5b-c2ab-4c4d-b120-301e17f3d9c6",
+  "oracleId": "f763d95e-87af-473f-9b1f-cf16221e5792",
+  "name": "Enervate",
+  "set": "ice",
+  "cn": "67"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "98ac9e72-603b-43cf-b959-03552c44ae22",
+  "oracleId": "156b2228-f7b2-4816-b894-c4953a32c05f",
+  "name": "Power Surge",
+  "set": "2ed",
+  "cn": "168"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "b2d51bdf-f118-4a1e-9060-bdf3c78697f2",
+  "oracleId": "9ed6f28f-a3db-48c5-9ab0-b90a7fba5f57",
+  "name": "Royal Assassin",
+  "set": "4ed",
+  "cn": "157"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "f1bafbb8-1c8c-4d39-8d86-5fde416ff6bb",
+  "oracleId": "6021c2d6-d098-4de2-9c7e-4c571f9238f6",
+  "name": "Soul Net",
+  "set": "sum",
+  "cn": "275"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "1d8b9830-2b79-44d1-a2f7-964194521d9e",
+  "oracleId": "860468b3-625a-4663-a5ae-336ae10fc7d0",
+  "name": "White Ward",
+  "set": "sum",
+  "cn": "45"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "b7ad5912-6d1e-4ad3-9911-0c768417d6d4",
+  "oracleId": "c6b3f924-806d-47d3-b044-72b48470196c",
+  "name": "Pirate Ship",
+  "set": "5ed",
+  "cn": "109"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "92df19c9-e127-42d9-8dd2-7fa5a7095428",
+  "oracleId": "5f46f86a-9779-4ed3-99cb-76a03d380598",
+  "name": "Circle of Protection: White",
+  "set": "lea",
+  "cn": "13"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "badc73ec-3728-4246-90c7-5f4eb7051ed5",
+  "oracleId": "e6e4a8bd-5c40-4654-8de1-0da9afed90fd",
+  "name": "Regrowth",
+  "set": "lea",
+  "cn": "214"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "239c8547-207b-41d1-a2be-8825bfc6ef7f",
+  "oracleId": "e8ad3a77-b293-4d69-b080-27ca9f95d443",
+  "name": "Word of Command",
+  "set": "2ed",
+  "cn": "137"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "b1466b4c-407d-4220-b5ee-474d7d8a24a7",
+  "oracleId": "51ca5965-ae39-4e51-8948-9a230a03f906",
+  "name": "Kudzu",
+  "set": "3ed",
+  "cn": "205"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "adf9bf49-6ec9-45dc-9d6f-0377260e2d01",
+  "oracleId": "d1b815d1-2848-40d4-a555-66822d1becbc",
+  "name": "Channel",
+  "set": "sum",
+  "cn": "188"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "22905294-4ba6-4567-a21f-f53b8317acda",
+  "oracleId": "7744bae4-a8b7-44a5-9b4c-0048ad4cc448",
+  "name": "Air Elemental",
+  "set": "3ed",
+  "cn": "47"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "aee815d6-ce79-42ff-9d18-b2f92671d1c4",
+  "oracleId": "8079007c-a07a-4d71-bb08-e1dd215297de",
+  "name": "Blessed Wine",
+  "set": "5ed",
+  "cn": "11"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "e3bb7271-634a-4612-9073-7a5438e8c2b8",
+  "oracleId": "45b94e3c-a905-435b-aee5-bec9239fd24c",
+  "name": "Bog Imp",
+  "set": "drk",
+  "cn": "41"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "823b637b-e089-479a-88c0-be014516429a",
+  "oracleId": "0e69e6c2-fdc5-4c1a-bd96-c4283b82743a",
+  "name": "Blood of the Martyr",
+  "set": "chr",
+  "cn": "4"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "a79e9236-a39e-471a-b18a-2c2ba16e7774",
+  "oracleId": "278b237e-9699-43eb-a03e-0b68eccc08b3",
+  "name": "Unstable Mutation",
+  "set": "arn",
+  "cn": "22"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "539809fc-fdeb-4345-a920-37fdb782fdd8",
+  "oracleId": "d7572f17-f85d-45c0-ac64-43aac760eafe",
+  "name": "Circle of Protection: Blue",
+  "set": "3ed",
+  "cn": "10"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "f6018459-d09b-489a-81be-933fd7d854c1",
+  "oracleId": "403cf6ae-48a9-4ea9-894e-7135cfca4e1b",
+  "name": "Howl from Beyond",
+  "set": "leb",
+  "cn": "112"
+ },
+ {
+  "tag": "old core-set twin",
+  "id": "42c5a793-a777-44f9-a977-d16d26d3f852",
+  "oracleId": "7131cdb6-15d0-407e-a7e2-b2a0deef9363",
+  "name": "An-Havva Constable",
+  "set": "hml",
+  "cn": "81"
+ }
+]

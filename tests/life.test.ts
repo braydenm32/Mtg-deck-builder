@@ -35,3 +35,44 @@ describe("life counter", () => {
     expect(gameNote(g)).toContain("Out to no life left.");
   });
 });
+
+describe("life counter extras", () => {
+  it("picks who goes first and counts your seat from them", async () => {
+    const { randomFirst, seatOf, setHolder, holdings } = await import("@/lib/deck/life");
+    let g = newGame(4);
+    expect(seatOf(g)).toBeUndefined();
+    g = randomFirst(g, () => 0.6); // player 3 of 4
+    expect(g.first).toBe(2);
+    // Round the table from player 3: 3, 4, you, 2: you're third.
+    expect(seatOf(g)).toBe(3);
+    expect(seatOf(setHolder(g, "first", 0))).toBe(1);
+    expect(seatOf(setHolder(g, "first", 1))).toBe(4);
+    expect(randomFirst(g, () => 0.9999).first).toBe(3);
+    expect(holdings(g, 2)).toEqual(["first"]);
+  });
+
+  it("passes the monarch and the initiative, one holder each", async () => {
+    const { setHolder, holdings } = await import("@/lib/deck/life");
+    let g = setHolder(newGame(3), "monarch", 1);
+    g = setHolder(g, "initiative", 1);
+    expect(holdings(g, 1)).toEqual(["monarch", "initiative"]);
+    g = setHolder(g, "monarch", 2);
+    expect(holdings(g, 1)).toEqual(["initiative"]);
+    expect(holdings(g, 2)).toEqual(["monarch"]);
+    g = setHolder(g, "initiative", undefined);
+    expect("initiative" in g).toBe(false);
+    expect(setHolder(g, "monarch", 9).monarch).toBeUndefined();
+  });
+
+  it("adds 2 commander tax a cast, never below 0, and a game saved before taxes still reads", async () => {
+    const { changeCasts, commanderTax } = await import("@/lib/deck/life");
+    let g = newGame(2);
+    expect(commanderTax(g.players[0])).toBe(0);
+    g = changeCasts(changeCasts(g, 0, 1), 0, 1);
+    expect(commanderTax(g.players[0])).toBe(4);
+    g = changeCasts(g, 1, -1);
+    expect(commanderTax(g.players[1])).toBe(0);
+    const old = { name: "You", life: 40, poison: 0, commander: [0, 0] };
+    expect(commanderTax(old)).toBe(0);
+  });
+});

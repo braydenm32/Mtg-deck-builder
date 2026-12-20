@@ -212,6 +212,21 @@ describe("the card page's stepper, through the outbox and the real routes", () =
     ]);
   });
 
+  it("tags a stack that copies moved into while offline, as this device's own change", async () => {
+    const other = (await addPrinting(db, { scryfallId: SOL, quantity: 1, location: "Box 2" }, { source: "manual" })).itemId;
+    const shown = (await db.select().from(collectionItems).where(eq(collectionItems.id, other)))[0].updatedAt!;
+    offline = true;
+    await outbox.sendOrQueue({ label: "Move", url: `/api/collection/items/${id}`, method: "PATCH", body: { location: "Box 2" } });
+    await new Promise((r) => setTimeout(r, 2));
+    await outbox.sendOrQueue({ label: "Tag", url: `/api/collection/items/${other}`, method: "PATCH", body: { tags: ["cube"], seen: shown } });
+    await outbox.flushCollectionOutbox();
+    offline = false;
+    expect(await outbox.flushCollectionOutbox()).toBe(2);
+    expect(outbox.useCollectionOutbox().failed).toEqual([]);
+    const [row] = await db.select().from(collectionItems).where(eq(collectionItems.id, other));
+    expect(row).toMatchObject({ quantity: 3, tags: ["cube"] });
+  });
+
   it("doesn't add a copy twice when the answer to a scan is lost", async () => {
     lose = (url) => url === "/api/collection/items";
     const r = await outbox.sendOrQueue({ label: "Add Sol Ring", url: "/api/collection/items", method: "POST", body: scanned });

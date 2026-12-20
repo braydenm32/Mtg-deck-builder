@@ -12,6 +12,7 @@ const TIPS: [string, string][] = [
   ["is:foil", "Also is:commander, is:proxy, is:gamechanger, is:nohome"],
   ["is:free", "Has a copy no deck is using (is:indeck: a deck has one)"],
   ["deck:krenko", "Copies a deck is using, by part of its name"],
+  ["otag:removal", "Does a job, by Scryfall’s tags: otag:ramp, otag:mass-bounce (also when adding to a deck)"],
   ["-t:land", "A minus sign leaves matches out"],
 ];
 

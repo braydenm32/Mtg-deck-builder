@@ -1,0 +1,82 @@
+[
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "8ceb9356-b7b1-4b86-ace2-39bc726a9155",
+  "oracleId": "594f6881-c059-46f8-aa4e-7151d502de73",
+  "name": "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+  "set": "plst",
+  "cn": "ori-60"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "02d6d693-f1f3-4317-bcc0-c21fa8490d38",
+  "oracleId": "594f6881-c059-46f8-aa4e-7151d502de73",
+  "name": "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+  "set": "ori",
+  "cn": "60"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "753434b3-8a58-4b4b-94f8-1b33c0ce92bf",
+  "oracleId": "07beecfd-1720-42a1-93f8-f06604c3c228",
+  "name": "Lace with Moonglove",
+  "set": "cn2",
+  "cn": "184"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "32f209d6-c194-4208-864d-f8a44b88997f",
+  "oracleId": "07beecfd-1720-42a1-93f8-f06604c3c228",
+  "name": "Lace with Moonglove",
+  "set": "lrw",
+  "cn": "225"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "15b1c8da-604a-42f0-8658-82580700dd31",
+  "oracleId": "f4bd26d5-4448-451f-9909-b6dea1551af7",
+  "name": "Implement of Combustion",
+  "set": "aer",
+  "cn": "155"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "2cb8eb0c-d7fa-4229-ae65-1890c77b2c7c",
+  "oracleId": "a71b2ffb-6a62-4239-987f-ec82a358927f",
+  "name": "Implement of Improvement",
+  "set": "aer",
+  "cn": "158"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "4b0e0482-d1e6-420f-9a8a-a675345fc09b",
+  "oracleId": "40d45c02-6416-4e19-8fe3-0ddadf5ba627",
+  "name": "Blinkmoth Nexus",
+  "set": "mma",
+  "cn": "220"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "3ac535c1-9ef3-45b5-8959-7e79589d47ad",
+  "oracleId": "40d45c02-6416-4e19-8fe3-0ddadf5ba627",
+  "name": "Blinkmoth Nexus",
+  "set": "2xm",
+  "cn": "311"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "fc81a99a-0380-456f-8e81-753add511dbe",
+  "oracleId": "bddd6b93-7c69-427a-97ee-0c1f9f950f09",
+  "name": "Bird Maiden",
+  "set": "4ed",
+  "cn": "177"
+ },
+ {
+  "tag": "seen wrong, 20 Dec",
+  "id": "02750f36-d9d3-4c50-adbf-dadab46e92fd",
+  "oracleId": "bddd6b93-7c69-427a-97ee-0c1f9f950f09",
+  "name": "Bird Maiden",
+  "set": "5ed",
+  "cn": "211"
+ }
+]

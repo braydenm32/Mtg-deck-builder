@@ -230,7 +230,9 @@ async function sendAll(): Promise<number> {
     try {
       const res = await fetch(req.url, {
         method: req.method,
-        headers: req.body === undefined ? undefined : { "Content-Type": "application/json" },
+        // The edit's own key, the same on every try: a route that runs through once() (src/lib/idempotency.ts),
+        // the game log's, answers a repeat as before instead of doing it twice.
+        headers: { "Idempotency-Key": next.key, ...(req.body === undefined ? {} : { "Content-Type": "application/json" }) },
         body: req.body === undefined ? undefined : JSON.stringify(req.body),
       });
       status = res.status;
@@ -284,6 +286,12 @@ function setState(s: OutboxState) {
   if (state === s) return;
   state = s;
   changed();
+}
+
+/** Where an edit is: still on this device, turned down by the server, or sent (or undone). */
+export function editStatus(key: string): "waiting" | "failed" | "sent" {
+  if (read().some((e) => e.key === key)) return "waiting";
+  return failed.some((e) => e.key === key) ? "failed" : "sent";
 }
 
 /** Edits waiting to send (any deck). */

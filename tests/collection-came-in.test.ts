@@ -40,6 +40,7 @@ describe("what just came in", () => {
     // Scanned yesterday (by its stamp), then a session today.
     const [old] = (await addCards(db, [{ identity: { name: "Lightning Bolt" }, quantity: 1, finish: "nonfoil" }], { source: "scanner" })).added;
     await db.run(sql`UPDATE collection_items SET updated_at = '2026-01-01T00:00:00.000Z' WHERE id = ${old.itemId}`);
+    await db.run(sql`UPDATE collection_events SET at = '2026-01-01T00:00:00.000Z'`);
     const start = new Date(Date.now() - 1000).toISOString();
     await addCards(db, [{ identity: { scryfallId: SOL }, quantity: 1, finish: "nonfoil" }], { source: "scanner" });
     await addCards(db, [{ identity: { name: "Viscera Seer" }, quantity: 1, finish: "nonfoil" }], { source: "scanner" });
@@ -52,6 +53,9 @@ describe("what just came in", () => {
     const inBox = await db.select({ id: collectionItems.id }).from(collectionItems).where(eq(collectionItems.location, "Box 3"));
     expect(inBox.map((r) => r.id).sort()).toEqual([...ids].sort());
     // Still the session's cards after the move.
+    expect(await names({ scanned: start })).toEqual(["Sol Ring", "Viscera Seer"]);
+    // A scanner card from before, only moved during the session, didn't come in.
+    await applyBulk(db, [old.itemId], { kind: "update", patch: { location: "Box 4" } });
     expect(await names({ scanned: start })).toEqual(["Sol Ring", "Viscera Seer"]);
   });
 

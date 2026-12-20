@@ -107,8 +107,18 @@ export interface ScanResult {
   detection?: CardDetection;
   /** What the picture said: the best match's similarity, and its lead over the best other card. */
   art?: { name: string; similarity: number; margin: number; sure: boolean };
+  /**
+   * Why a card the scanner knows still asks which printing it is: another printing looks the same
+   * and nothing on this card told them apart (see `editionCheck`).
+   *   list: its copy from The List (the original with a small mark bottom left);
+   *   promo: a promo copy (the same card with a stamp on the art);
+   *   edition: a reprint with the same art, and the set or year didn't read.
+   */
+  ask?: AskReason;
   timingsMs: Record<string, number>;
 }
+
+export type AskReason = 'list' | 'promo' | 'edition';
 
 const NAME_WHITELIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ',-.!?&:/àáâäéèêëíîïóôöúûüñçæÆ";
 const COLLECTOR_WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/•*.- ';
@@ -387,8 +397,16 @@ export async function rankPrintings(
     artSimilarity: art?.sims.get(printing.scryfallId),
   }));
   if (art) {
-    const top = Math.max(0, ...scored.map((c) => c.artSimilarity ?? 0));
-    for (const c of scored) c.score = c.collectorScore + artFit(c.artSimilarity, top) + reprintPrior(c.printing);
+    // Printings that share an artwork look alike to the picture index whatever their edition: which of
+    // them it put first is noise (each frame crops the art a little differently), so they share their best.
+    const shared = new Map<string, number>();
+    for (const c of scored) {
+      const ill = c.printing.illustrationId;
+      if (ill && c.artSimilarity !== undefined) shared.set(ill, Math.max(shared.get(ill) ?? -1, c.artSimilarity));
+    }
+    const sim = (c: CandidateScore) => (c.printing.illustrationId ? shared.get(c.printing.illustrationId) : undefined) ?? c.artSimilarity;
+    const top = Math.max(0, ...scored.map((c) => sim(c) ?? 0));
+    for (const c of scored) c.score = c.collectorScore + artFit(sim(c), top) + reprintPrior(c.printing);
     return scored.sort((a, b) => b.score - a.score);
   }
   const photo = imageHashes(read.card);
@@ -685,14 +703,17 @@ async function identifyByArt(card: RGBAImage, art: ArtEvidence, deps: Recognizer
   const lang = cardLanguage(read, best.printing);
   const confirmed = collectorAgrees || verySure || titleAgrees;
   const name: NameMatch = { name: best.printing.name, matchedFace: frontFace(best.printing.name), score: confirmed ? 1 : 0.7 };
+  // Last: is the edition told apart from the card's other printings with this art?
+  const edition = lang && confirmed ? await editionCheck(best, candidates, read, deps, art, true) : { settled: true };
   return {
-    status: clearPrinting && lang && confirmed ? 'matched' : 'uncertain',
+    status: clearPrinting && lang && confirmed && edition.settled ? 'matched' : 'uncertain',
     best,
     candidates,
     name,
     lang,
     read: withoutCard(read),
     art: artSummary(art),
+    ...(edition.ask ? { ask: edition.ask } : {}),
     timingsMs,
   };
 }
@@ -727,6 +748,139 @@ function lookAlikes(printings: Printing[], art: ArtEvidence): Printing[] {
   const top = art.names[0]?.similarity ?? 0;
   return printings.filter((p) => artFit(art.sims.get(p.scryfallId), top) > 0);
 }
+
+/**
+ * What a printing's collector line shows, as "SET NUMBER". The List's copies ("ori-60") and the promo
+ * copies of a set ("pori" 60s, 60p: prerelease and promo pack) print the original's set code and number:
+ * only a small mark (bottom left) or a stamp on the art tells them from it.
+ */
+export function printedLine(p: Printing, family: readonly Printing[]): string {
+  const list = /^([a-z0-9]{3,5})-(\d+[a-z]?)$/i.exec(p.collectorNumber);
+  const n = plainNumber(p.collectorNumber);
+  if (list) return `${list[1]} ${n}`.toUpperCase();
+  const base = /^p([a-z0-9]{3,4})$/i.exec(p.set)?.[1]?.toLowerCase();
+  if (base && family.some((q) => q.set.toLowerCase() === base && plainNumber(q.collectorNumber) === n)) return `${base} ${n}`.toUpperCase();
+  return `${p.set} ${n}`.toUpperCase();
+}
+
+/**
+ * Whether two printings have different artwork. By Scryfall's artwork id when both have one (the card
+ * database), else by the picture: one of them unlike the photo. Else `unknown`.
+ */
+function differentArt(a: Printing, b: Printing, art: ArtEvidence | undefined, unknown = true): boolean {
+  if (a.illustrationId && b.illustrationId) return a.illustrationId !== b.illustrationId;
+  if (a.uniqueArt || b.uniqueArt) return true;
+  // (A printing outside the closest pictures, of a card with very many, is unknown too.)
+  const [sa, sb] = [art?.sims.get(a.scryfallId), art?.sims.get(b.scryfallId)];
+  if (!art || sa === undefined || sb === undefined) return unknown;
+  const top = art.names[0]?.similarity ?? 0;
+  return !(artFit(sa, top) > 0 && artFit(sb, top) > 0);
+}
+
+/** The printings of the same card (in the same language) that print the same collector line as `best` and share its art. */
+function lineTwins(best: Printing, printings: readonly Printing[], art?: ArtEvidence): Printing[] {
+  const line = printedLine(best, printings);
+  const face = frontFace(best.name);
+  return printings.filter(
+    (t) => t.scryfallId !== best.scryfallId && t.lang === best.lang && frontFace(t.name) === face && printedLine(t, printings) === line && !differentArt(best, t, art, false),
+  );
+}
+
+const twinReason = (best: Printing, twin: Printing): AskReason => (best.set === 'plst' || twin.set === 'plst' ? 'list' : 'promo');
+
+/**
+ * Whether a card with a List or promo copy that prints the same line asks which one it is. The owner's
+ * bar is no wrong printing added without asking, so both ask (about 1 card in 12 has a List copy, and
+ * most rares since 2015 have prerelease and promo pack copies). Turning one off adds the regular
+ * printing by rule instead, and a List or promo copy scanned is then saved as the regular printing.
+ */
+const ASK_ABOUT_TWINS: Record<'list' | 'promo', boolean> = { list: true, promo: true };
+
+/**
+ * How unlike two card images are, for telling same-art printings apart by their frame and border:
+ * the whole card's and the art box's hashes, and the whole card's colour layout (white or black border).
+ */
+export function lookDistance(a: ImageHashes, b: ImageHashes): number {
+  return (hammingHex(a.card, b.card) + hammingHex(a.art, b.art)) / 2 + LOOK_COLOR * colorDiff(a.cardColor, b.cardColor);
+}
+/** The colour layout's weight in lookDistance (as in rankPrintings: 3 points of score against 28 bits). */
+const LOOK_COLOR = 84;
+/**
+ * Two printings whose pictures on Scryfall are closer than this look the same in a photo (scans of the
+ * same frame and border differ this much): the photo can't choose between them.
+ */
+export const LOOK_APART = 12;
+/** ...and when they do look different, the photo must be this much nearer one of them. */
+export const LOOK_LEAD = 6;
+/** More same-art printings than this to tell apart by looks alone: ask. */
+const LOOK_MAX_TWINS = 12;
+
+/** The edition is told from every printing that shares the card's art, or the scan asks (`ask`). */
+interface EditionCheck {
+  settled: boolean;
+  ask?: AskReason;
+}
+
+/**
+ * Whether anything on the card tells `best` from each other printing of the card with the same art
+ * (the picture can't: it matches them all). For each one, any of:
+ *   - the collector line (or an older card's number) reads as `best`'s and not as the other's;
+ *   - a modern collector line with `best`'s set code is there, and the other is older than such lines;
+ *   - on a card from before collector lines, the copyright line's year fits `best`'s release and not the other's;
+ *   - on the server, the two look different (frame, border colour) on Scryfall's pictures, and the
+ *     photo is clearly nearer `best` (`looks`).
+ * The List's copies and promo copies print the same line: nothing read can tell them apart, so they
+ * always ask, with the original first.
+ */
+async function editionCheck(
+  best: CandidateScore,
+  candidates: readonly CandidateScore[],
+  read: ReadResult,
+  deps: RecognizerDeps,
+  art: ArtEvidence | undefined,
+  looks: boolean,
+): Promise<EditionCheck> {
+  const family = candidates.map((c) => c.printing);
+  const b = best.printing;
+  // The List was printed in English only: a card that reads as another language isn't its List copy.
+  const ruledOut = (t: Printing) => foreign(read.collector.lang) && (t.set === 'plst') !== (b.set === 'plst');
+  const sameLine = lineTwins(b, family, art);
+  const twins = sameLine.filter((t) => !ruledOut(t) && ASK_ABOUT_TWINS[twinReason(b, t) as 'list' | 'promo']);
+  if (twins.length) return { settled: false, ask: twinReason(b, twins[0]) };
+  const face = frontFace(b.name);
+  const { collector, copyright } = read;
+  const year = copyright?.year;
+  // A modern line was read, with (nearly) this printing's set code: so not a printing from before such lines.
+  const bSet = printedLine(b, family).split(' ')[0];
+  const modernLine = !!collector.setCode && !!collector.lang && editDistance(collector.setCode, bSet) <= 1 && hasCollectorLine(b);
+  const open: CandidateScore[] = [];
+  for (const t of candidates) {
+    // (The same printing in another language is the same edition.)
+    if (t === best || t.printing.lang !== b.lang || frontFace(t.printing.name) !== face || ruledOut(t.printing) || sameLine.includes(t.printing)) continue;
+    if (differentArt(b, t.printing, art)) continue;
+    if (best.collectorScore - t.collectorScore >= 0.45) continue;
+    if (modernLine && !hasCollectorLine(t.printing)) continue;
+    // (Older cards only: some later reprints keep the first printing's year, Mystery Booster playtest cards for one.
+    // One misread digit names another year, so not when the picture clearly matched the other printing better.)
+    if (year && !hasCollectorLine(b) && nearYear(b, year) && !nearYear(t.printing, year) && !pictureLeans(t.printing, b, art)) continue;
+    open.push(t);
+  }
+  if (!open.length) return { settled: true };
+  if (!looks || open.length > LOOK_MAX_TWINS) return { settled: false, ask: 'edition' };
+  const [mine, ...theirs] = await Promise.all([b, ...open.map((t) => t.printing)].map((x) => hashFor(x, deps)));
+  if (!mine) return { settled: false, ask: 'edition' };
+  const photo = imageHashes(read.card);
+  const mineToPhoto = lookDistance(mine, photo);
+  const apart = theirs.every((h) => !!h && lookDistance(mine, h) >= LOOK_APART && lookDistance(h, photo) - mineToPhoto >= LOOK_LEAD);
+  return apart ? { settled: true } : { settled: false, ask: 'edition' };
+}
+
+/** The picture matched `a`'s artwork clearly better than `b`'s (Legends' black border against Anthologies' white, say). */
+const pictureLeans = (a: Printing, b: Printing, art: ArtEvidence | undefined) => {
+  const sa = art?.sims.get(a.scryfallId);
+  const sb = art?.sims.get(b.scryfallId);
+  return sa !== undefined && sb !== undefined && sa - sb >= ART_MARGIN;
+};
 
 export interface QuickOutcome {
   /** Settled: the picture named the card and its collector line named one of that card's printings. */
@@ -834,7 +988,16 @@ export async function identifyQuick(
   const best = candidates[0];
   if (best.printing.scryfallId !== byCollector.scryfallId) return { why: 'disagrees', art, timingsMs };
   const name: NameMatch = { name: best.printing.name, matchedFace: frontFace(best.printing.name), score: 1 };
-  return { result: { status: 'matched', best, candidates, name, lang, read: withoutCard(read), art, timingsMs }, art, timingsMs };
+  return { result: await settledOrAsk({ status: 'matched', best, candidates, name, lang, read: withoutCard(read), art, timingsMs }, read, deps, evidence), art, timingsMs };
+}
+
+/**
+ * The phone's answer: added without asking when the edition is told from every same-art printing,
+ * else asked here and now (the server could tell no more: a List or promo copy prints the same line).
+ */
+async function settledOrAsk(result: ScanResult, read: ReadResult, deps: RecognizerDeps, evidence: ArtEvidence): Promise<ScanResult> {
+  const edition = await editionCheck(result.best!, result.candidates, read, deps, evidence, false);
+  return edition.settled ? result : { ...result, status: 'uncertain', ask: edition.ask };
 }
 
 /** A unique artwork's printing must beat every other printing of the card by this much in the picture. */
@@ -931,6 +1094,8 @@ async function quickOldFrame(
   const candidates = await rankPrintings(read, english, deps, printing, evidence);
   if (candidates[0]?.printing.scryfallId !== printing.scryfallId) return leave;
   const name: NameMatch = { name: printing.name, matchedFace: frontFace(printing.name), score: 1 };
+  // Nothing settled after all (a twin nothing read tells apart): the server reads it in full.
+  if (!(await editionCheck(candidates[0], candidates, read, deps, evidence, false)).settled) return leave;
   return { result: { status: 'matched', best: candidates[0], candidates, name, lang: 'en', read: withoutCard(read), art, timingsMs }, art, timingsMs };
 }
 
@@ -998,7 +1163,7 @@ async function quickByTitle(
   const best = candidates[0];
   if (best.printing.scryfallId !== byCollector.scryfallId) return { why: 'disagrees', art, timingsMs };
   const name: NameMatch = { name: best.printing.name, matchedFace: frontFace(best.printing.name), score: 1 };
-  return { result: { status: 'matched', best, candidates, name, lang, read: withoutCard(read), art, timingsMs }, art, timingsMs };
+  return { result: await settledOrAsk({ status: 'matched', best, candidates, name, lang, read: withoutCard(read), art, timingsMs }, read, deps, evidence), art, timingsMs };
 }
 
 /** Reading the card: the title, then the collector line, with the picture (if any) as a second opinion. */
@@ -1031,13 +1196,30 @@ async function identifyByReading(cardImg: RGBAImage, deps: RecognizerDeps, art?:
     }
   }
   let collectorAgrees = false;
+  /** The title and the collector line read clearly as two different cards: only the picture can settle which. */
+  let disagree: { pictureBacks: boolean } | undefined;
   if (byCollector) {
     // How well does the collector line's card fit what we read in the title bar?
     const face = byCollector.name.split(' // ')[0];
     const fit = Math.max(similarity(normalizeName(face), normalizeName(read.nameText)), similarity(normalizeName(byCollector.name), normalizeName(read.nameText)));
     const sameAsName = name && name.name === byCollector.name;
     if (sameAsName) collectorAgrees = true;
-    else if (byNumber && (!name || name.score < GOOD_NAME)) {
+    else if (name && name.score >= GOOD_NAME && frontFace(name.name) !== face && fit < name.score) {
+      // The title reads as one card, and better than as the collector line's card: one misread digit
+      // names another card in the set ("158" for "155": Implement of Improvement for Implement of
+      // Combustion), and names that share words fit each other well enough to look like a shaky read.
+      // Go by whichever card the picture shows, and add it without asking only when the picture is clear.
+      const seen = (f: string) => art?.names.find((n) => n.face === f)?.similarity ?? -1;
+      const [byTitle, byLine] = [seen(frontFace(name.name)), seen(face)];
+      if (byLine >= ART_LOOKS_LIKE && byLine - byTitle >= ART_MARGIN) {
+        name = { name: byCollector.name, matchedFace: face, score: Math.max(fit, 0.6) };
+        disagree = { pictureBacks: byLine >= ART_SURE };
+      } else {
+        disagree = { pictureBacks: byTitle >= ART_SURE && byTitle - byLine >= ART_MARGIN };
+        byCollector = null;
+        pinned = undefined;
+      }
+    } else if (byNumber && (!name || name.score < GOOD_NAME)) {
       // Number, set size and year agree, and the picture matches (`pinned`
       // when clearly). A shaky title read doesn't outvote that.
       name = { name: byCollector.name, matchedFace: face, score: Math.max(fit, 0.6) };
@@ -1091,9 +1273,11 @@ async function identifyByReading(cardImg: RGBAImage, deps: RecognizerDeps, art?:
       if (h && imageDistance(h, imageHashes(read.card)) > 28) goodName = false;
     }
   }
+  if (disagree && !disagree.pictureBacks) goodName = false;
   const lang = cardLanguage(read, best.printing);
-  const status: ScanResult['status'] = goodName && clearPrinting && lang ? 'matched' : 'uncertain';
-  return { status, best, candidates, name, lang, read: readOut, timingsMs };
+  const edition = goodName && lang ? await editionCheck(best, candidates, read, deps, art, true) : { settled: true };
+  const status: ScanResult['status'] = goodName && clearPrinting && lang && edition.settled ? 'matched' : 'uncertain';
+  return { status, best, candidates, name, lang, read: readOut, ...(edition.ask ? { ask: edition.ask } : {}), timingsMs };
 }
 
 /**

@@ -7,7 +7,7 @@ import { CardsView } from "@/components/deck/CardsView";
 import { MissingView } from "@/components/deck/MissingView";
 import { OverviewView } from "@/components/deck/OverviewView";
 import { UpgradesView } from "@/components/deck/UpgradesView";
-import { finishAnalysis, inputsFor } from "@/lib/deck/analysis";
+import { comboPoolOf, finishAnalysis, inputsFor } from "@/lib/deck/analysis";
 import type { DeviceDeck } from "@/lib/offline/deck-model";
 import type { DeckSnapshot } from "@/lib/offline/deck-snapshot";
 import type { DeviceTab } from "./DeviceDeck";
@@ -31,7 +31,7 @@ export function DeviceTabs({ v: model, snap, tab, group }: DeviceTabsProps) {
     case "missing":
       return <MissingView v={v} pv={snap.pv} />;
     case "upgrades":
-      return <UpgradesView v={v} pv={snap.pv} />;
+      return <UpgradesView v={v} pv={snap.pv} combos={comboPoolOf(snap.inputs)} />;
   }
 }
 
