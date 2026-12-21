@@ -13,6 +13,7 @@ import { cardUpserts, printingUpserts } from "./store";
 import { clearMatchCaches } from "./match";
 import { recountCatalog } from "./name-cache";
 import { readMeta } from "@/lib/meta";
+import { bulkWrite } from "@/lib/versions";
 
 /**
  * Bulk files we load:
@@ -193,7 +194,8 @@ async function loadInto<Row>(
     let buffer: Row[] = [];
     const write = async () => {
       const done = count + buffer.length;
-      const items = statements(writer, buffer);
+      // One move of the collection's version for the batch, not one a row (bulkWrite).
+      const items = bulkWrite(writer, statements(writer, buffer));
       if (opts.checkpoint) items.push(checkpointStatement(writer, opts.checkpoint(done)));
       await runBatch(writer, items, remote);
       count = done;
@@ -259,14 +261,13 @@ export type SyncResult = Partial<Record<BulkType, number | "fresh">> & {
 
 /** The finishing pass goes through the cards in 16 slices (by the first character of their ID). */
 const FINISH_SLICES = 16;
-function slice(i: number) {
+function sliceOf(table: string, i: number): string {
   const lo = i === 0 ? undefined : i.toString(16);
   const hi = i === FINISH_SLICES - 1 ? undefined : (i + 1).toString(16);
-  return sql.join(
-    [lo === undefined ? sql`1` : sql`cards.oracle_id >= ${lo}`, hi === undefined ? sql`1` : sql`cards.oracle_id < ${hi}`],
-    sql` AND `,
-  );
+  // Fixed text (a hex digit), not user input.
+  return [lo === undefined ? "1" : `${table}.oracle_id >= '${lo}'`, hi === undefined ? "1" : `${table}.oracle_id < '${hi}'`].join(" AND ");
 }
+const slice = (i: number) => sql.raw(sliceOf("cards", i));
 
 export async function syncCards(db: Db, opts: SyncOptions = {}): Promise<SyncResult> {
   const progress = opts.progress ?? (() => {});
@@ -363,25 +364,24 @@ export async function syncCards(db: Db, opts: SyncOptions = {}): Promise<SyncRes
   // reading its printings. A slice of the cards at a time, so a run can stop between slices.
   for (let i = finishFrom; i < FINISH_SLICES; i++) {
     if (results.worked && outOfTime(control)) return { ...results, paused: true };
-    await runBatch(
-      db,
-      [
-        db.run(sql`UPDATE cards SET paper = EXISTS (SELECT 1 FROM printings p WHERE p.oracle_id = cards.oracle_id) WHERE ${slice(i)}`),
-        db.run(sql`
-          UPDATE cards SET
-            price_usd = (
-              SELECT MIN(COALESCE(p.price_usd, p.price_usd_foil, p.price_usd_etched))
-              FROM printings p WHERE p.oracle_id = cards.oracle_id
-            ),
-            looks = COALESCE((
-              SELECT json_group_array(DISTINCT j.value)
-              FROM printings p, json_each(p.looks) j WHERE p.oracle_id = cards.oracle_id
-            ), '[]')
-          WHERE ${slice(i)} AND EXISTS (SELECT 1 FROM printings p WHERE p.oracle_id = cards.oracle_id)`),
-        checkpointStatement(db, { stage: "finish", updatedAt: "", rows: i + 1 }),
-      ],
-      remote,
-    );
+    // One move of the collection's version for the slice, not one for each price that changed (bulkWrite).
+    const writes = bulkWrite(db, [
+      // Each only where the answer differs from what the card holds: an unchanged card isn't written.
+      db.run(sql`
+        UPDATE cards SET paper = EXISTS (SELECT 1 FROM printings p WHERE p.oracle_id = cards.oracle_id)
+        WHERE ${slice(i)} AND paper IS NOT EXISTS (SELECT 1 FROM printings p WHERE p.oracle_id = cards.oracle_id)`),
+      db.run(sql`
+        UPDATE cards SET price_usd = d.price, looks = d.looks
+        FROM (
+          SELECT c.oracle_id AS id,
+            (SELECT MIN(COALESCE(p.price_usd, p.price_usd_foil, p.price_usd_etched)) FROM printings p WHERE p.oracle_id = c.oracle_id) AS price,
+            COALESCE((SELECT json_group_array(DISTINCT j.value) FROM printings p, json_each(p.looks) j WHERE p.oracle_id = c.oracle_id), '[]') AS looks
+          FROM cards c
+          WHERE ${sql.raw(sliceOf("c", i))} AND EXISTS (SELECT 1 FROM printings p WHERE p.oracle_id = c.oracle_id)
+        ) AS d
+        WHERE cards.oracle_id = d.id AND (cards.price_usd IS NOT d.price OR cards.looks IS NOT d.looks)`),
+    ]);
+    await runBatch(db, [...writes, checkpointStatement(db, { stage: "finish", updatedAt: "", rows: i + 1 })], remote);
     results.worked = true;
     await control?.beat?.();
   }
