@@ -19,6 +19,7 @@ import { collectionTotals } from "@/lib/collection/query";
 import { fetchCollection, type ScryfallCard } from "@/lib/scryfall/client";
 import { fireAlerts } from "./alerts";
 import { readMeta } from "@/lib/meta";
+import { bulkWrite } from "@/lib/versions";
 
 const DONE = "prices:done";
 const CURSOR = "prices:cursor";
@@ -192,8 +193,8 @@ export async function refreshPrices(
             .onConflictDoUpdate({ target: [priceHistory.printingId, priceHistory.date], set: row }),
         );
       }
-      statements.push(setMeta(db, CURSOR, chunk[chunk.length - 1]));
-      const [first, ...rest] = statements;
+      // One move of the collection's version for the chunk, not one for each price that changed.
+      const [first, ...rest] = [...bulkWrite(db, statements), setMeta(db, CURSOR, chunk[chunk.length - 1])];
       await db.batch([first, ...rest]);
     }
 

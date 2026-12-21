@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { formatDate } from "@/lib/format";
 import { readMeta } from "@/lib/meta";
@@ -14,6 +16,33 @@ import { readMeta } from "@/lib/meta";
  */
 export const COLLECTION_VERSION = "version:collection";
 export const DATA_VERSION = "version:data";
+
+/**
+ * While this row is in `meta`, the card and printing triggers don't move version:collection for
+ * every row they fire on: they mark the row once (a "!" on the end) and `bulkWrite` moves the
+ * version once (drizzle/0029_version_hold.sql).
+ */
+const VERSION_HOLD = "version:hold";
+
+type Runner = { run: Db["run"] };
+
+/**
+ * Statements that write many cards or printings, wrapped so the database moves version:collection
+ * once for all of them instead of once a row (the free plan counts every row written, and a card
+ * download changes tens of thousands of prices). Run what comes back as ONE batch or inside ONE
+ * transaction, in order: the hold it sets must not outlive the writes.
+ */
+export function bulkWrite(db: Runner, items: BatchItem<"sqlite">[]): BatchItem<"sqlite">[] {
+  return [
+    db.run(sql`INSERT INTO meta (key, value) VALUES (${VERSION_HOLD}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value`),
+    ...items,
+    db.run(sql`INSERT INTO meta (key, value) SELECT ${COLLECTION_VERSION}, lower(hex(randomblob(8)))
+      WHERE EXISTS (SELECT 1 FROM meta WHERE key = ${VERSION_HOLD} AND value LIKE '%!')
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value`),
+    db.run(sql`DELETE FROM meta WHERE key = ${VERSION_HOLD}`),
+  ];
+}
 
 /** What a key holds before anything has changed it (a database from before the triggers). */
 export const NO_VERSION = "-";
