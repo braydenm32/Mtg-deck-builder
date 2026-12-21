@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db/client";
-import { safeEqual } from "@/lib/auth";
+import { fromScheduler } from "@/lib/cron";
 import { newSets, releasedSince, scryfallSets } from "@/lib/cards/new-sets";
 import { checkFormatLists } from "@/lib/cards/format-lists";
 import { cardDataState, needsRefresh, refreshCardData } from "@/lib/cards/refresh";
@@ -24,9 +24,7 @@ export const maxDuration = 300;
  * weekly download.
  */
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  const allowed = secret ? safeEqual(req.headers.get("authorization") ?? "", `Bearer ${secret}`) : (req.headers.get("user-agent") ?? "").startsWith("vercel-cron/");
-  if (!allowed) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
+  if (!fromScheduler(req)) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   const db = await getDb();
   const state = await cardDataState(db);
   if (!state.lastSync) return NextResponse.json({ skipped: "No card data yet: the first download starts from Today." });

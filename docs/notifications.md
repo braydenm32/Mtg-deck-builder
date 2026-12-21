@@ -16,8 +16,9 @@ printings a waiting alert watches, and after each weekly card download. Code: `s
 - Once a day from Vercel's scheduler (`vercel.json` › `crons`, 21:00 UTC, about 7–8am in eastern
   Australia), so alerts go off on days you don't open the app. The call goes to `/api/cron/prices`,
   which the password lock lets through. It can only start a price check (at most once a day) and
-  shows no data. To lock it to Vercel's scheduler only, add a `CRON_SECRET` environment variable
-  (any long random text) in Vercel; Vercel then sends it with each call.
+  shows no data. It needs the `CRON_SECRET` environment variable (any long random text) in Vercel:
+  Vercel sends it with each call, and a call without it is turned away. Without `CRON_SECRET` the
+  scheduled check doesn't run, and prices are checked only when you open Today.
 
 ## Phone notifications (optional)
 

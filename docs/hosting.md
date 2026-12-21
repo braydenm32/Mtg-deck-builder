@@ -62,7 +62,7 @@ Anywhere that runs Node 22 works: `npm ci && npm run build && npm start` with `A
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | On Vercel | Set by Vercel's Turso integration. |
 | `DATABASE_URL`, `DATABASE_AUTH_TOKEN` | Optional | Any libSQL database (`libsql://…`) or file (`file:…`); wins over the Turso pair. |
 | `AUTH_SECRET` | Recommended | Extra secret mixed into the session signature, so it isn't made from the password alone; changing it signs every device out. Settings › Two-step sign-in reminds you while it's missing. |
-| `CRON_SECRET` | Recommended | The nightly jobs' key. Needed for the [nightly backup](#nightly-backup). |
+| `CRON_SECRET` | Recommended | The nightly jobs' key: the daily price check, the card check for new sets and the [nightly backup](#nightly-backup) answer only a call that carries it. Without it they don't run, and the app checks prices and card data only when you open it. |
 | `PREVIEW_DATABASE_URL`, `PREVIEW_DATABASE_AUTH_TOKEN` | Optional | A separate database for Vercel previews. Previews never use the live one; without these they say they have no database. |
 
 ## Two-step sign-in (optional)
