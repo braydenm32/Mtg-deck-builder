@@ -123,6 +123,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/decks/shared": () => ["/api/decks/shared"],
   "/api/decks/themes": (s) => ["/api/decks/themes", `/api/decks/themes?commander=${s.oracleId}`],
   "/api/decks/partners": (s) => [`/api/decks/partners?commander=${s.oracleId}`, `/api/decks/partners?commander=${s.oracleId}&q=a`],
+  "/api/menu": (s) => ["/api/menu?path=/collection", "/api/menu?path=/decks/play", `/api/menu?path=/decks/${s.decks[0].id}/cards`],
   "/api/import/[id]": (s) => [`/api/import/${s.batch}`],
   "/api/import/[id]/undo": (s) => [`/api/import/${s.batch}/undo`],
   "/api/offline/version": () => ["/api/offline/version"],

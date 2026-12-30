@@ -14,6 +14,7 @@ import { cardsNeedingAHome, type NeedsAHome } from "@/lib/collection/needs-home"
 import { wholeCollectionTotals } from "@/lib/collection/summary";
 import { todayStats } from "@/lib/collection/stats";
 import { sharedCards } from "@/lib/deck/allocate";
+import { playLines, type PlayLine } from "@/lib/deck/games";
 import { listDecks, STATUS_LABEL } from "@/lib/deck/store";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getPriceView } from "@/lib/settings";
@@ -63,7 +64,7 @@ export default async function Today() {
   const db = await getDb();
   // Everything the page shows, asked for together (the settings and bookkeeping in one read of
   // `meta`, see readMeta): it used to be one round of reads to decide what to show, then the rest.
-  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news] = await Promise.all([
+  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news, played] = await Promise.all([
     todayStats(db),
     cardDataState(db),
     priceState(db),
@@ -78,6 +79,8 @@ export default async function Today() {
     lastBackup(db),
     // Read with the rest of `meta`: no query of its own (src/lib/today/news.ts).
     readTodayNews(db),
+    // Each played deck's record, for its tile: one small grouped read.
+    playLines(db),
   ]);
   const noCardData = stats.cards === 0;
   // Card data older than a week refreshes itself in the background (new sets, prices). The very
@@ -302,7 +305,7 @@ export default async function Today() {
               <ul className="space-y-2">
                 {shownDecks.map((d) => (
                   <li key={d.id}>
-                    <DeckTile deck={d} />
+                    <DeckTile deck={d} played={played.get(d.id)} />
                   </li>
                 ))}
               </ul>
@@ -591,7 +594,7 @@ type DeckSummary = Awaited<ReturnType<typeof listDecks>>[number];
 
 const STATUS_TONE = { idea: "muted", building: "muted", built: "ok", retired: "muted" } as const;
 
-function DeckTile({ deck: d }: { deck: DeckSummary }) {
+function DeckTile({ deck: d, played }: { deck: DeckSummary; played?: PlayLine }) {
   const cmd = d.commanders[0];
   return (
     <Link href={`/decks/${d.id}`} className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-panel p-3 hover:border-accent">
@@ -611,6 +614,7 @@ function DeckTile({ deck: d }: { deck: DeckSummary }) {
             <Progress value={d.progress.placed} max={d.progress.of} label={`${d.name}: ${d.progress.placed} of ${d.progress.of} in hand`} />
             <span className="block text-xs text-muted tabular-nums">
               {d.progress.placed} of {d.progress.of} in hand
+              {played ? ` · ${played.wins} ${plural(played.wins, "win", "wins")} of ${played.played}` : ""}
             </span>
           </>
         )}

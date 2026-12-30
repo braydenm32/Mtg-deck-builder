@@ -327,7 +327,8 @@ async function warm(extra) {
     if (asked.redirected) return;
     const version = asked.ok ? ((await asked.json().catch(() => ({}))).version ?? undefined) : undefined;
     knownVersion = version;
-    const base = ["/", "/decks", "/collection", ...extra.filter((p) => typeof p === "string" && p.startsWith("/"))];
+    // Play is kept too, so starting a game works at a table with no signal.
+    const base = ["/", "/decks", "/decks/play", "/collection", ...extra.filter((p) => typeof p === "string" && p.startsWith("/"))];
     const fetchOne = async (path) => {
       const key = origin + path;
       const saved = await cache.match(key);

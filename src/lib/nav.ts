@@ -58,6 +58,11 @@ export type MenuPage = {
   scope?: "deck";
   /** Extra words ⌘K matches on. */
   keywords?: string[];
+  /**
+   * One line under the label in a More sheet, saying what's inside. Every `more` page has one
+   * (tests/nav.test.ts); the sheet swaps it for a live line when there is one (src/lib/menu-details.ts).
+   */
+  hint?: string;
 };
 
 export const PAGES: MenuPage[] = [
@@ -120,6 +125,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/collection/trade",
     label: "Trades",
+    hint: "Your for-trade list, and a calculator for a fair swap",
     area: "collection",
     place: "more",
     keywords: ["trade", "for trade", "trade binder", "swap", "calculator", "even", "cash"],
@@ -127,6 +133,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/collection/alerts",
     label: "Price alerts",
+    hint: "Hear when a card passes a price you set",
     area: "collection",
     place: "more",
     keywords: ["alert", "price alert", "notify", "notification", "push", "watch", "drop", "below", "above"],
@@ -134,6 +141,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/collection/sets",
     label: "Set completion",
+    hint: "How much of each set you own, and what's missing",
     area: "collection",
     place: "more",
     keywords: ["sets", "complete", "collector", "missing from set", "master set"],
@@ -142,6 +150,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/collection/activity",
     label: "Activity",
+    hint: "What came in, moved or left, newest first",
     area: "collection",
     place: "more",
     keywords: ["history", "log", "added", "removed", "sold", "sales", "moved", "changes", "recent"],
@@ -149,6 +158,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/settings",
     label: "Settings",
+    hint: "Prices, currency, theme and backups",
     area: "collection",
     place: "more",
     keywords: ["prices", "currency", "aud", "usd", "hide prices", "preferences", "theme", "light", "dark", "kitchen table", "colours"],
@@ -159,6 +169,24 @@ export const PAGES: MenuPage[] = [
   { route: "/decks/new", label: "New deck", area: "decks", place: "child", parent: "/decks", keywords: ["build", "create", "commander"] },
   // A deck's read-only link, seen without the menu (src/components/shell/AppShell.tsx).
   { route: "/s/[token]", label: "Shared deck", area: "decks", place: "child", parent: "/decks" },
+  // Playing: one tab for starting a game, logging one and packing for the night. The game log and
+  // the packing list are its pages (they used to sit in More).
+  {
+    route: "/decks/play",
+    label: "Play",
+    area: "decks",
+    place: "tab",
+    keywords: ["play", "game", "life counter", "log a game", "record", "wins", "tonight", "game night"],
+  },
+  { route: "/decks/games", label: "Game log", area: "decks", place: "child", parent: "/decks/play", keywords: ["games", "win rate", "wins", "record", "played"] },
+  {
+    route: "/decks/game-night",
+    label: "Game night",
+    area: "decks",
+    place: "child",
+    parent: "/decks/play",
+    keywords: ["pack", "bring", "tokens", "counters", "dice", "markers", "monarch", "initiative", "tonight", "sleeves", "deck box", "playmat"],
+  },
   {
     route: "/decks/shared",
     label: "Shared cards",
@@ -176,6 +204,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/look",
     label: "Start from a look",
+    hint: "Pick a vibe, an artist or a card style, then a commander",
     area: "decks",
     place: "more",
     keywords: ["look", "vibe", "aesthetic", "art", "artwork", "full art", "artist", "style", "pretty", "gothic", "cozy", "cosmic", "commander by look", "new deck"],
@@ -183,27 +212,15 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/import",
     label: "Import a decklist",
+    hint: "Paste a list from Moxfield, Archidekt or Arena",
     area: "decks",
     place: "more",
     keywords: ["paste", "decklist", "moxfield", "archidekt", "mtgo", "arena"],
   },
   {
-    route: "/decks/games",
-    label: "Game log",
-    area: "decks",
-    place: "more",
-    keywords: ["games", "win rate", "wins", "record", "played"],
-  },
-  {
-    route: "/decks/game-night",
-    label: "Game night",
-    area: "decks",
-    place: "more",
-    keywords: ["pack", "bring", "tokens", "counters", "dice", "markers", "monarch", "initiative", "tonight", "play"],
-  },
-  {
     route: "/decks/compare",
     label: "Compare two decks",
+    hint: "Side by side: what they share and where they differ",
     area: "decks",
     place: "more",
     keywords: ["compare", "side by side", "difference", "versus", "vs", "overlap"],
@@ -211,6 +228,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/packages",
     label: "Card packages",
+    hint: "Groups of cards you add to a deck in one go",
     area: "decks",
     place: "more",
     keywords: ["package", "suite", "bundle", "group of cards", "removal suite", "land pack", "combo"],
@@ -219,6 +237,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/vibes",
     label: "Vibes",
+    hint: "Looks you've saved, to build a deck's art around",
     area: "decks",
     place: "more",
     keywords: ["vibe", "aesthetic", "art", "artwork", "mood", "sexy", "thirst", "cute", "creepy", "cozy", "look", "style"],
@@ -227,6 +246,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/custom",
     label: "Your own cards",
+    hint: "Cards you've made up, for playtesting",
     area: "decks",
     place: "more",
     keywords: ["custom", "playtest", "homebrew", "house card", "spoiler", "make a card"],
@@ -234,6 +254,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/precons",
     label: "Import a precon",
+    hint: "Bring in a precon and see how much of it you own",
     area: "decks",
     place: "more",
     keywords: ["precon", "preconstructed", "commander deck", "upgrade", "mtgjson"],
@@ -256,6 +277,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/look",
     label: "Look",
+    hint: "The art style this deck's cards lean towards",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -265,6 +287,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/playtest",
     label: "Playtest",
+    hint: "Draw sample hands and play out the first turns",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -274,6 +297,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/board",
     label: "Playtest board",
+    hint: "Lay the deck out on a table and play it through",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -283,6 +307,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/games",
     label: "Games",
+    hint: "Log a game and see this deck's record",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -292,6 +317,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/play",
     label: "Life counter",
+    hint: "Life, commander damage and poison for the table",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -301,6 +327,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/proxies",
     label: "Proxy sheet",
+    hint: "Print stand-ins for the cards you don't have yet",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -310,6 +337,7 @@ export const PAGES: MenuPage[] = [
   {
     route: "/decks/[id]/history",
     label: "History",
+    hint: "Every change to this deck, with a way back",
     title: "Deck",
     area: "decks",
     place: "more",
@@ -369,7 +397,7 @@ export function hrefFor(route: string, params: Record<string, string>): string {
   return "/" + out.join("/");
 }
 
-export type Tab = { label: string; href: string; route: string; active: boolean };
+export type Tab = { label: string; href: string; route: string; active: boolean; hint?: string };
 export type TopBarModel = {
   area: Area;
   shortcuts: typeof SHORTCUTS;
@@ -398,6 +426,7 @@ export function topBar(pathname: string): TopBarModel {
     href: hrefFor(p.route, params),
     route: p.route,
     active: p.route === anchor.route,
+    ...(p.hint ? { hint: p.hint } : {}),
   });
   const tabs = siblings.filter((p) => p.place === "tab").map(toTab);
   const more = siblings.filter((p) => p.place === "more").map(toTab);
@@ -484,7 +513,10 @@ export type PaletteEntry = { label: string; hint: string; href: string; keywords
 
 /** The pages and actions ⌘K can find without asking the server. */
 export function paletteEntries(): PaletteEntry[] {
-  const pages = PAGES.filter((p) => p.place !== "child" && p.scope !== "deck").map((p) => {
+  // Every page that needs nothing filled in: tabs, More entries, and child pages with no [param]
+  // (the game log, box labels), unless an action below already goes there.
+  const taken = new Set(ACTIONS.map((a) => a.href));
+  const pages = PAGES.filter((p) => p.scope !== "deck" && !p.route.includes("[") && !(p.place === "child" && taken.has(p.route))).map((p) => {
     const area = areaById(p.area);
     return {
       label: p.label,

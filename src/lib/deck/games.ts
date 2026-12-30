@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { decks, games } from "@/db/schema";
@@ -121,4 +121,42 @@ export async function deckRecords(db: Db): Promise<{ deckId: number; name: strin
   return [...byDeck.entries()]
     .map(([deckId, list]) => ({ deckId, name: names.find((n) => n.id === deckId)?.name ?? "Deleted deck", record: recordOf(list) }))
     .sort((a, b) => b.record.played - a.record.played || a.name.localeCompare(b.name));
+}
+
+/** A deck's games in one line: how many, how many won, and the day of the last one (YYYY-MM-DD). */
+export type PlayLine = { played: number; wins: number; lastPlayed: string };
+
+/**
+ * Every played deck's line, for the deck tiles and the Play page: one grouped read of `games`
+ * (a few rows a deck), where deckRecords() reads every game.
+ */
+export async function playLines(db: Db): Promise<Map<number, PlayLine>> {
+  const rows = await db
+    .select({ deckId: games.deckId, played: count(), wins: sql<number>`coalesce(sum(${games.result} = 'win'), 0)`, lastPlayed: max(games.playedAt) })
+    .from(games)
+    .groupBy(games.deckId);
+  return new Map(rows.map((r) => [r.deckId, { played: r.played, wins: Number(r.wins), lastPlayed: r.lastPlayed ?? "" }]));
+}
+
+/** The two halves of a deck's record line: "5 wins of 12" and "played 12 Dec 2026" ("" with no date). */
+export function playParts(line: PlayLine, day: (iso: string) => string): [string, string] {
+  const record = `${line.wins} ${line.wins === 1 ? "win" : "wins"} of ${line.played}`;
+  return [record, line.lastPlayed ? `played ${day(line.lastPlayed)}` : ""];
+}
+
+/** "5 wins of 12 · played 12 Dec 2026". `day` formats the date (formatDate on the server). */
+export function playWords(line: PlayLine, day: (iso: string) => string): string {
+  return playParts(line, day).filter(Boolean).join(" · ");
+}
+
+/** Everything played, in one line: "12 games · 5 wins · 42%". Null with no games. */
+export function playTotal(lines: Iterable<PlayLine>): string | null {
+  let played = 0;
+  let wins = 0;
+  for (const l of lines) {
+    played += l.played;
+    wins += l.wins;
+  }
+  if (!played) return null;
+  return `${played} ${played === 1 ? "game" : "games"} · ${wins} ${wins === 1 ? "win" : "wins"} · ${Math.round((wins / played) * 100)}%`;
 }

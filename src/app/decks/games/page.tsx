@@ -16,9 +16,9 @@ export default async function GameLogPage() {
     return (
       <section className="mx-auto max-w-md space-y-3 rounded-2xl border border-line bg-panel p-6 text-center">
         <h2 className="text-xl font-semibold">No games logged yet</h2>
-        <p className="text-sm text-muted">Open a deck, then More › Games to log a game after you play it. Each deck&rsquo;s win rate shows up here.</p>
-        <Link href="/decks" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
-          Your decks
+        <p className="text-sm text-muted">Log a game from Play after you&rsquo;ve played it, or start one there to count life. Each deck&rsquo;s win rate shows up here.</p>
+        <Link href="/decks/play" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">
+          Play
         </Link>
       </section>
     );

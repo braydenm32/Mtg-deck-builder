@@ -25,7 +25,40 @@ export type BuildSettings = {
   cut?: string[];
   /** What the last build did and why, shown on the Overview (written by rebuildDeck). */
   lastBuild?: BuildNote;
+  /** What the deck is carried in: its sleeves, deck box and playmat. Not a build setting, but it's the deck's own and travels with it. */
+  kit?: DeckKit;
 };
+
+/** What a deck is sleeved and carried in, in your own words ("Matte green Dragon Shields"). */
+export type DeckKit = { sleeves?: string; box?: string; playmat?: string };
+export const KIT_FIELDS: { key: keyof DeckKit; label: string; placeholder: string }[] = [
+  { key: "sleeves", label: "Sleeves", placeholder: "Matte green" },
+  { key: "box", label: "Deck box", placeholder: "Green 100+" },
+  { key: "playmat", label: "Playmat", placeholder: "Forest" },
+];
+/** Longest a kit entry can be. */
+export const KIT_MAX = 60;
+
+/** The deck's kit with blanks dropped, or undefined when nothing is noted. */
+export function kitOf(settings: unknown): DeckKit | undefined {
+  const kit = (settings as BuildSettings | null)?.kit;
+  if (!kit) return undefined;
+  const out: DeckKit = {};
+  for (const { key } of KIT_FIELDS) {
+    const v = typeof kit[key] === "string" ? kit[key].trim() : "";
+    if (v) out[key] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** "Sleeves: Matte green · Deck box: Green 100+", or "" when nothing is noted. */
+export function kitLine(settings: unknown): string {
+  const kit = kitOf(settings);
+  if (!kit) return "";
+  return KIT_FIELDS.filter((f) => kit[f.key])
+    .map((f) => `${f.label}: ${kit[f.key]}`)
+    .join(" · ");
+}
 
 /** The builder's notes on its last build of a deck. */
 export type BuildNote = {
@@ -71,4 +104,11 @@ export function withoutCut(settings: unknown, oracleIds: Iterable<string>): Buil
   const drop = new Set(oracleIds);
   const kept = cut.filter((id) => !drop.has(id));
   return kept.length === cut.length ? undefined : { ...((settings as BuildSettings | null) ?? {}), cut: kept };
+}
+
+/** Settings without the kit: a copied deck starts unsleeved. */
+export function withoutKit(settings: unknown): BuildSettings {
+  const { kit: _kit, ...rest } = (settings as BuildSettings | null) ?? {};
+  void _kit;
+  return rest;
 }

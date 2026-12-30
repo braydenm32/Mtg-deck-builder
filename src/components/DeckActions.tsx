@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BRACKETS, type Bracket } from "@/lib/deck/bracket";
-import { CLAIMING } from "@/lib/deck/status";
+import { CLAIMING, KIT_FIELDS, KIT_MAX, type DeckKit } from "@/lib/deck/status";
 import { currencySymbol, DEFAULT_PRICE_VIEW, convert, toUsd, type PriceView } from "@/lib/money";
 import { showDeckToast } from "./deck/DeckRowActions";
 import { dropPutBack, readTicks, savePutBack, writeTicks, type PullRow } from "./deck/pull-list";
@@ -40,6 +40,7 @@ export function DeckActions({
   pull = [],
   targets,
   landGuess = 36,
+  kit,
 }: {
   deckId: number;
   name: string;
@@ -64,6 +65,8 @@ export function DeckActions({
   /** The deck's own role targets (unset ones use the usual template), and the curve's land count for Auto. */
   targets?: Partial<Targets>;
   landGuess?: number;
+  /** What the deck is carried in: sleeves, deck box, playmat. */
+  kit?: DeckKit;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string>();
@@ -73,6 +76,8 @@ export function DeckActions({
   const [rebuilt, setRebuilt] = useState(false);
   const [newName, setNewName] = useState(name);
   const [newFolder, setNewFolder] = useState(folder ?? "");
+  const [newKit, setNewKit] = useState<DeckKit>(kit ?? {});
+  const kitChanged = KIT_FIELDS.some((f) => (newKit[f.key] ?? "").trim() !== (kit?.[f.key] ?? ""));
   const [buy, setBuy] = useState(suggestUnowned);
   const [price, setPrice] = useState(maxPrice ? String(Math.round(convert(maxPrice, prices) * 100) / 100) : "");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -320,6 +325,34 @@ export function DeckActions({
         >
           <input className="h-11 min-w-0 flex-1 rounded-md border border-line bg-panel px-3" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="Deck name" />
           <Button variant="secondary" className="min-h-11" disabled={!!busy || newName === name}>
+            Save
+          </Button>
+        </form>
+      </section>
+
+      <section className="space-y-2" id="deck-kit">
+        <h2 className="font-semibold">Sleeves and box</h2>
+        <p className="text-sm text-muted">What this deck is carried in, so you grab the right one. Game night lists it with what to pack.</p>
+        <form
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (kitChanged) patch({ kit: Object.fromEntries(KIT_FIELDS.map((f) => [f.key, (newKit[f.key] ?? "").trim()])) }, "Saved what it's carried in");
+          }}
+        >
+          {KIT_FIELDS.map((f) => (
+            <label key={f.key} className="flex items-center gap-3 text-sm">
+              <span className="w-20 shrink-0 text-muted">{f.label}</span>
+              <input
+                className="h-11 min-w-0 flex-1 rounded-md border border-line bg-panel px-3 text-base"
+                value={newKit[f.key] ?? ""}
+                onChange={(e) => setNewKit({ ...newKit, [f.key]: e.target.value })}
+                placeholder={f.placeholder}
+                maxLength={KIT_MAX}
+              />
+            </label>
+          ))}
+          <Button variant="secondary" className="min-h-11" disabled={!!busy || !kitChanged}>
             Save
           </Button>
         </form>
