@@ -15,6 +15,8 @@ import { wholeCollectionTotals } from "@/lib/collection/summary";
 import { todayStats } from "@/lib/collection/stats";
 import { sharedCards } from "@/lib/deck/allocate";
 import { refreshInBackground } from "@/lib/background";
+import { keptMilestones, recentMilestones, refreshMilestones } from "@/lib/milestones";
+import { recapJustDone } from "@/lib/recap";
 import { listGames, playLines, type PlayLine } from "@/lib/deck/games";
 import { keptReady, refreshReady } from "@/lib/deck/ready";
 import { listDecks, STATUS_LABEL } from "@/lib/deck/store";
@@ -74,7 +76,7 @@ export default async function Today() {
   // that need reads of their own start as soon as it's known, alongside everything else.
   const settings = getSettings(db);
   const whenOn = <T,>(key: HomeSection, read: () => Promise<T>) => settings.then((st) => (homeShows(st.today, key) ? read() : undefined));
-  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news, played, { today: choice }, ready, week, recent, lastGames] = await Promise.all([
+  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news, played, { today: choice }, ready, week, firsts, recent, lastGames] = await Promise.all([
     todayStats(db),
     cardDataState(db),
     priceState(db),
@@ -92,9 +94,10 @@ export default async function Today() {
     // Each played deck's record, for its tile: one small grouped read.
     playLines(db),
     settings,
-    // Kept rows, read with the rest of `meta`: the commanders ready to build, and EDHREC's week.
+    // Kept rows, read with the rest of `meta`: the commanders ready to build, EDHREC's week, and the milestones reached.
     keptReady(db),
     readWeek(db),
+    keptMilestones(db),
     whenOn("lately", () => lately(db)),
     whenOn("lately", () => listGames(db, { limit: 1 })),
   ]);
@@ -119,6 +122,8 @@ export default async function Today() {
   // The kept rows are brought up to date after the page has gone: it never waits on them, or on EDHREC.
   if (on("boxes") && ready.due) refreshReady(db);
   if (on("week") && weekDue(week, news.collectionVersion, now)) refreshInBackground("today:week", () => refreshWeek(db, news.collectionVersion));
+  // Milestones are worked out again once the cards, decks or games have changed; "Lately" shows the week's.
+  if (on("lately") && firsts.due) refreshInBackground("milestones", () => refreshMilestones(db));
 
   /* ---------- Needs you, in the order you'd do them: cards in, then plan, then build ---------- */
 
@@ -381,7 +386,7 @@ export default async function Today() {
           </div>
 
           {boxPick && <FromYourBoxes commander={boxPick} />}
-          {recent && <LatelySection lately={recent} lastGame={lastGames?.[0]} pv={pv} />}
+          {recent && <LatelySection lately={recent} lastGame={lastGames?.[0]} pv={pv} firsts={recentMilestones(firsts.reached, day)} recap={recapJustDone(day)} />}
         </div>
 
         {(thisWeek || nextSet) && (

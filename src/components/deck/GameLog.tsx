@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui";
 import type { GameRecord, GameResult, GameWithDeck, Pod } from "@/lib/deck/games";
+import { gameSummary } from "@/lib/deck/table";
 import { formatDate } from "@/lib/format";
 import { showDeckToast } from "./DeckRowActions";
+import { GameSummaryView } from "./GameSummary";
 import { logGameFromDevice } from "./log-game";
 import { PodFields, podToSend } from "./PodFields";
+import { Sheet } from "./Sheet";
 
 const RESULT: Record<GameResult, { label: string; tone: "ok" | "danger" | "muted" }> = {
   win: { label: "Win", tone: "ok" },
@@ -160,10 +163,15 @@ export function LogGameForm({ deckId }: { deckId: number }) {
   );
 }
 
-/** Games, newest first. `showDeck` names the deck on each (the all-decks log). */
+/**
+ * Games, newest first. `showDeck` names the deck on each (the all-decks log). A game the life
+ * counter counted opens its summary: who won, who went out when, the commander damage.
+ */
 export function GameList({ games, showDeck }: { games: GameWithDeck[]; showDeck?: boolean }) {
   const router = useRouter();
   const [gone, setGone] = useState<Set<number>>(new Set());
+  const [open, setOpen] = useState<GameWithDeck>();
+  const openSummary = open && gameSummary(open);
 
   async function remove(g: GameWithDeck) {
     const res = await fetch(`/api/games/${g.id}`, { method: "DELETE" }).catch(() => undefined);
@@ -186,34 +194,48 @@ export function GameList({ games, showDeck }: { games: GameWithDeck[]; showDeck?
   const shown = games.filter((g) => !gone.has(g.id));
   if (!shown.length) return null;
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-      {shown.map((g) => (
-        <li key={g.id} className="flex min-h-14 items-center gap-3 py-2 pr-1 pl-3">
-          <Badge tone={RESULT[g.result].tone} className="w-12 justify-center">
-            {RESULT[g.result].label}
-          </Badge>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px]">
-              {showDeck ? (
-                <Link href={`/decks/${g.deckId}/games`} className="font-medium hover:underline">
-                  {g.deckName}
-                </Link>
-              ) : (
-                formatDate(g.playedAt)
+    <>
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+        {shown.map((g) => (
+          <li key={g.id} className="flex min-h-14 items-center gap-3 py-2 pr-1 pl-3">
+            <Badge tone={RESULT[g.result].tone} className="w-12 justify-center">
+              {RESULT[g.result].label}
+            </Badge>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px]">
+                {showDeck ? (
+                  <Link href={`/decks/${g.deckId}/games`} className="font-medium hover:underline">
+                    {g.deckName}
+                  </Link>
+                ) : (
+                  formatDate(g.playedAt)
+                )}
+              </span>
+              <span className="block truncate text-xs text-muted">
+                {[showDeck ? formatDate(g.playedAt) : null, `${g.players} players`, g.pod?.seat ? `seat ${g.pod.seat}` : null, g.turns ? `${g.turns} ${g.turns === 1 ? "turn" : "turns"}` : null, g.notes || null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              {g.pod?.opponents?.length ? <span className="block truncate text-xs text-muted">Against {g.pod.opponents.join(", ")}</span> : null}
+              {g.pod?.end && (
+                <button type="button" onClick={() => setOpen(g)} className="-mb-2 inline-flex min-h-11 items-center text-xs font-medium text-accent" aria-label={`How the ${formatDate(g.playedAt)} game went`}>
+                  How it went
+                </button>
               )}
             </span>
-            <span className="block truncate text-xs text-muted">
-              {[showDeck ? formatDate(g.playedAt) : null, `${g.players} players`, g.pod?.seat ? `seat ${g.pod.seat}` : null, g.turns ? `${g.turns} ${g.turns === 1 ? "turn" : "turns"}` : null, g.notes || null]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            {g.pod?.opponents?.length ? <span className="block truncate text-xs text-muted">Against {g.pod.opponents.join(", ")}</span> : null}
-          </span>
-          <button type="button" onClick={() => void remove(g)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm text-muted hover:text-foreground" aria-label={`Remove the ${formatDate(g.playedAt)} game`}>
-            Remove
-          </button>
-        </li>
-      ))}
-    </ul>
+            <button type="button" onClick={() => void remove(g)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 text-sm text-muted hover:text-foreground" aria-label={`Remove the ${formatDate(g.playedAt)} game`}>
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open && openSummary && (
+        <Sheet title={openSummary.headline} sub={`${open.deckName} · ${formatDate(open.playedAt)}`} onClose={() => setOpen(undefined)}>
+          <div className="px-3 pb-2">
+            <GameSummaryView summary={openSummary} />
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }

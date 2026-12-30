@@ -8,6 +8,8 @@ import type { ReadyCommander } from "@/lib/deck/ready";
 import { STATUS_LABEL } from "@/lib/deck/store";
 import { formatDate } from "@/lib/format";
 import { formatMoney, type PriceView } from "@/lib/money";
+import type { Milestone } from "@/lib/milestones";
+import type { RecapPeriod } from "@/lib/recap";
 import type { ComingUp, Lately, ResumeDeck, ResumeStep, WeekCard, WeekNews } from "@/lib/today/home";
 
 /*
@@ -234,9 +236,23 @@ function Sparkline({ points }: { points: { date: string; usd: number }[] }) {
 }
 
 /** What's happened lately: cards in this week, your last game, and what the collection is worth over the month. */
-export function LatelySection({ lately, lastGame, pv }: { lately: Lately; lastGame?: GameWithDeck; pv: PriceView }) {
+export function LatelySection({
+  lately,
+  lastGame,
+  pv,
+  firsts = [],
+  recap,
+}: {
+  lately: Lately;
+  lastGame?: GameWithDeck;
+  pv: PriceView;
+  /** Milestones reached in the last week (src/lib/milestones.ts). */
+  firsts?: Milestone[];
+  /** The month that just finished, in the first week of the next one. */
+  recap?: RecapPeriod;
+}) {
   const chart = !pv.hide && lately.value.length >= 2 ? lately.value : null;
-  if (!lately.added && !lastGame && !chart) return null;
+  if (!lately.added && !lastGame && !chart && !firsts.length && !recap) return null;
   const first = chart?.[0];
   const last = chart?.[chart.length - 1];
   const change = first && last ? last.usd - first.usd : 0;
@@ -247,6 +263,35 @@ export function LatelySection({ lately, lastGame, pv }: { lately: Lately; lastGa
         Lately
       </h2>
       <ul className={`${PANEL} divide-y divide-line`}>
+        {firsts.length > 0 && (
+          <li>
+            <Link href="/collection/milestones" className={ROW}>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium leading-snug">{firsts.length === 1 ? firsts[0].title : `${firsts.length} milestones reached`}</p>
+                <p className="truncate text-sm text-muted">
+                  {firsts.length === 1
+                    ? `A milestone, ${formatDate(`${firsts[0].at}T12:00:00Z`)}`
+                    : someNames(
+                        firsts.map((m) => m.title),
+                        firsts.length,
+                      )}
+                </p>
+              </div>
+              <ChevronIcon />
+            </Link>
+          </li>
+        )}
+        {recap && (
+          <li>
+            <Link href={`/collection/recap?p=${recap.key}`} className={ROW}>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium leading-snug">{recap.label.split(" ")[0]} in cards</p>
+                <p className="truncate text-sm text-muted">Your month, to look back on or share</p>
+              </div>
+              <ChevronIcon />
+            </Link>
+          </li>
+        )}
         {lately.added > 0 && (
           <li>
             <Link href="/collection/activity" className={ROW}>

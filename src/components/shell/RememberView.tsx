@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { savedView, VIEWS, type Screen } from "@/lib/view-pref";
+import { rememberView, savedView, VIEWS, type Screen } from "@/lib/view-pref";
 
 /**
  * Remembers how this screen is being shown (rows or pictures) on this device, so it opens the same
@@ -12,9 +12,8 @@ import { savedView, VIEWS, type Screen } from "@/lib/view-pref";
 export function RememberView({ screen, view }: { screen: Screen; view: string }) {
   const router = useRouter();
   useEffect(() => {
-    const { cookie, fallback } = VIEWS[screen];
-    if ((savedView(screen, document.cookie) ?? fallback) === view) return;
-    document.cookie = `${cookie}=${view}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+    if ((savedView(screen, document.cookie) ?? VIEWS[screen].fallback) === view) return;
+    rememberView(screen, view);
     // Offline there's nothing to fetch again (a deck's tabs are drawn on the device): the choice is still kept.
     if (navigator.onLine !== false) router.refresh();
   }, [screen, view, router]);

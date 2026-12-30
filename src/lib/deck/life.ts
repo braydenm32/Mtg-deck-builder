@@ -4,6 +4,7 @@
  * 21 damage from one commander. Commander damage is life loss too, so adding it lowers life as well.
  * Pure state changes, so the page can keep a game in the browser and these can be tested.
  */
+import type { GameEnd, OutCause } from "./pod";
 
 export type LifePlayer = {
   name: string;
@@ -13,6 +14,8 @@ export type LifePlayer = {
   commander: number[];
   /** Times their commander was cast from the command zone (each adds {2} to the next): commander tax. */
   casts?: number;
+  /** The turn they went out on, kept while they're out (cleared if a correction brings them back). */
+  outAt?: number;
 };
 
 /** Things one player holds at a time: who went first, the monarch, the initiative (a player's index). */
@@ -33,7 +36,19 @@ export function newGame(count: number, names: string[] = [], now = new Date()): 
   };
 }
 
-const update = (g: LifeGame, i: number, f: (p: LifePlayer) => LifePlayer): LifeGame => ({ ...g, players: g.players.map((p, j) => (j === i ? f(p) : p)) });
+/** Note the turn a player goes out on, and forget it when a correction brings them back in. */
+function settle(p: LifePlayer, turn: number): LifePlayer {
+  const out = outCause(p) !== null;
+  if (out && p.outAt === undefined) return { ...p, outAt: turn };
+  if (!out && p.outAt !== undefined) {
+    const back = { ...p };
+    delete back.outAt;
+    return back;
+  }
+  return p;
+}
+
+const update = (g: LifeGame, i: number, f: (p: LifePlayer) => LifePlayer): LifeGame => ({ ...g, players: g.players.map((p, j) => (j === i ? settle(f(p), g.turn) : p)) });
 
 export const changeLife = (g: LifeGame, i: number, by: number) => update(g, i, (p) => ({ ...p, life: p.life + by }));
 
@@ -82,12 +97,19 @@ export function holdings(g: LifeGame, i: number): Holder[] {
 
 export const nextTurn = (g: LifeGame, by = 1): LifeGame => ({ ...g, turn: Math.max(1, g.turn + by) });
 
+/** What took a player out, or null while they're still in. */
+export function outCause(p: LifePlayer): OutCause | null {
+  if (p.life <= 0) return "life";
+  if (p.poison >= POISON_LETHAL) return "poison";
+  return p.commander.some((d) => d >= COMMANDER_LETHAL) ? "commander" : null;
+}
+
+const OUT_WORDS: Record<OutCause, string> = { life: "No life left", poison: "10 poison", commander: "21 commander damage" };
+
 /** Why a player is out, or null while they're still in. */
 export function outReason(p: LifePlayer): string | null {
-  if (p.life <= 0) return "No life left";
-  if (p.poison >= POISON_LETHAL) return "10 poison";
-  const i = p.commander.findIndex((d) => d >= COMMANDER_LETHAL);
-  return i >= 0 ? "21 commander damage" : null;
+  const cause = outCause(p);
+  return cause && OUT_WORDS[cause];
 }
 
 /** "Win" when everyone else is out, "loss" when you are; undefined while it's open. */
@@ -105,4 +127,34 @@ export function gameNote(g: LifeGame): string {
   if (worst > 0 && you.commander[worst] > 0) parts.push(`${you.commander[worst]} commander damage from ${g.players[worst].name}`);
   const reason = outReason(you);
   return `${parts.join(", ")}.${reason ? ` Out to ${reason.toLowerCase()}.` : ""} (Life counter)`;
+}
+
+/** The most commander damage lines kept with a game. */
+const DAMAGE_KEPT = 12;
+
+/**
+ * How the game stands, to keep with it in the log: each player's life and poison, the turn anyone
+ * went out on and why, and the commander damage dealt (biggest first). `commanders` names the other
+ * players' commanders by tile (index 0 is you and is ignored), blanks left out.
+ */
+export function gameEnd(g: LifeGame, commanders: readonly (string | undefined)[] = []): GameEnd {
+  const players = g.players.map((p, i) => {
+    const why = outCause(p);
+    const commander = i > 0 ? commanders[i]?.trim() : undefined;
+    return {
+      name: p.name.slice(0, 60),
+      life: Math.round(p.life),
+      ...(p.poison > 0 ? { poison: p.poison } : {}),
+      ...(why ? { out: Math.max(1, p.outAt ?? g.turn), why } : {}),
+      ...(commander ? { commander } : {}),
+    };
+  });
+  const damage: [number, number, number][] = [];
+  g.players.forEach((p, to) =>
+    p.commander.forEach((d, from) => {
+      if (d > 0 && from !== to && from < g.players.length) damage.push([to, from, d]);
+    }),
+  );
+  damage.sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1]);
+  return { players, ...(damage.length ? { damage: damage.slice(0, DAMAGE_KEPT) } : {}) };
 }

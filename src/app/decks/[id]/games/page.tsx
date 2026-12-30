@@ -2,6 +2,8 @@ import Link from "next/link";
 import { getDb } from "@/db/client";
 import { DeckToast } from "@/components/deck/DeckRowActions";
 import { GameList, LogGameForm, RecordPanel } from "@/components/deck/GameLog";
+import { TableStatsPanel } from "@/components/deck/GameSummary";
+import { tableStats } from "@/lib/deck/table";
 import { listGames, recordOf } from "@/lib/deck/games";
 import { snapshotRows } from "@/lib/deck/history";
 import { lastChange, recordWords, sinceChange } from "@/lib/deck/since-change";
@@ -43,6 +45,7 @@ export default async function DeckGames({ params }: { params: Promise<{ id: stri
                   : `No games yet since you changed ${since.change.cards} ${since.change.cards === 1 ? "card" : "cards"} on ${formatDate(since.change.at)}.`}
               </p>
             )}
+            <TableStatsPanel stats={tableStats(games)} />
             <GameList games={games} />
           </>
         ) : (

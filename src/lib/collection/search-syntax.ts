@@ -91,6 +91,9 @@ function rarity(op: Op, v: string): SQL | undefined {
   return pick.length ? sql`p.rarity IN (${sql.join(pick.map((x) => sql`${x}`), sql`, `)})` : sql`0 = 1`;
 }
 
+/** "This stack is on the favourites shelf" (tagged "favourite", either spelling): the shelf reads by it too. */
+export const FAVOURITE_STACK = sql`EXISTS (SELECT 1 FROM json_each(COALESCE(ci.tags, '[]')) WHERE lower(json_each.value) IN ('favourite', 'favorite'))`;
+
 const IS: Record<string, SQL> = {
   commander: sql`c.can_be_commander = 1`,
   foil: sql`ci.finish != 'nonfoil'`,
@@ -103,6 +106,10 @@ const IS: Record<string, SQL> = {
   guessed: sql`ci.printing_confidence = 'guessed'`,
   banned: sql`c.legal_commander = 'banned'`,
   trade: sql`EXISTS (SELECT 1 FROM json_each(COALESCE(ci.tags, '[]')) WHERE lower(json_each.value) = 'trade')`,
+  // On the favourites shelf (tagged "favourite").
+  favourite: FAVOURITE_STACK,
+  favorite: FAVOURITE_STACK,
+  fav: FAVOURITE_STACK,
   // Copies a deck holds (deck_cards.collection_item_id, set only while the deck claims copies). Each
   // is one lookup over the held deck cards (deck_cards_item_idx), made once for the whole search.
   indeck: sql`ci.id IN (SELECT dc.collection_item_id FROM deck_cards dc WHERE dc.collection_item_id IS NOT NULL)`,

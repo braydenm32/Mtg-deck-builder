@@ -9,7 +9,7 @@ const TIPS: [string, string][] = [
   ["s:mh3", "From one set, by its code"],
   ["usd>10", "Worth over US$10 a copy"],
   ["loc:binder", "In a box or binder whose name has “binder”"],
-  ["is:foil", "Also is:commander, is:proxy, is:gamechanger, is:nohome"],
+  ["is:foil", "Also is:commander, is:proxy, is:gamechanger, is:nohome, is:favourite"],
   ["is:free", "Has a copy no deck is using (is:indeck: a deck has one)"],
   ["deck:krenko", "Copies a deck is using, by part of its name"],
   ["otag:removal", "Does a job, by Scryfall’s tags: otag:ramp, otag:mass-bounce (also when adding to a deck)"],

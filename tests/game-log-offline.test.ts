@@ -93,6 +93,26 @@ describe("logging a game from the outbox", () => {
     expect(await db.select().from(games)).toHaveLength(2);
   });
 
+  it("keeps how the game ended with it, and still logs a game whose ending doesn't fit", async () => {
+    const end = {
+      players: [
+        { name: "You", life: 12 },
+        { name: "Player 2", life: 0, out: 6, why: "life" as const, commander: "Atraxa, Praetors' Voice" },
+        { name: "Player 3", life: 19, out: 8, why: "commander" as const },
+        { name: "Player 4", life: -3, out: 8, why: "life" as const },
+      ],
+      damage: [[2, 0, 21]] as [number, number, number][],
+    };
+    const base = edit();
+    const sent = await send({ ...base, game: { ...base.game, pod: { seat: 2, end } } });
+    expect(sent.res.status).toBe(201);
+    expect((await listGames(db, { deckId }))[0].pod).toEqual({ seat: 2, end });
+    // An ending the server can't read is left out; the game isn't turned down (the outbox would drop it).
+    const odd = await send({ ...base, key: "lzz1-2-ijkl", game: { ...base.game, pod: { seat: 3, end: { players: [] } as never } } });
+    expect(odd.res.status).toBe(201);
+    expect((await listGames(db, { deckId }))[0].pod).toEqual({ seat: 3 });
+  });
+
   it("drops a game for a deck that's gone instead of trying again forever", async () => {
     await deleteDeck(db, deckId);
     const { res, outcome } = await send(edit());

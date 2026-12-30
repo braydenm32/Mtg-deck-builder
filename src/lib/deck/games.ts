@@ -1,21 +1,43 @@
-import { count, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { count, desc, eq, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { decks, games } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
 import type { Claim } from "@/lib/idempotency";
+import type { Pod } from "./pod";
 
 /** The game log: games played with each deck, and its win rate against an even share of the pod. */
 
 export type Game = typeof games.$inferSelect;
 export type GameResult = Game["result"];
 
-/** Who was at the table: your seat (1 went first) and the other players' commanders, by name. */
-export type Pod = { seat?: number; opponents?: string[] };
+export type { GameEnd, Pod } from "./pod";
+
+/**
+ * How a game ended, from the life counter. Read forgivingly: a summary that doesn't fit is left out
+ * and the game is still logged (the device's outbox drops a game the server answers 400).
+ */
+const endSchema = z.object({
+  players: z
+    .array(
+      z.object({
+        name: z.string().trim().max(60),
+        life: z.number().int(),
+        poison: z.number().int().min(0).optional(),
+        out: z.number().int().min(1).optional(),
+        why: z.enum(["life", "poison", "commander"]).optional(),
+        commander: z.string().trim().max(141).optional(),
+      }),
+    )
+    .min(2)
+    .max(8),
+  damage: z.array(z.tuple([z.number().int().min(0).max(7), z.number().int().min(0).max(7), z.number().int().min(1)])).max(56).optional(),
+});
 
 export const podSchema = z.object({
   seat: z.number().int().min(1).max(8).optional(),
   opponents: z.array(z.string().trim().max(141)).max(7).optional(),
+  end: endSchema.optional().catch(undefined),
 });
 
 export const logGameSchema = z.object({
@@ -30,7 +52,8 @@ export type LogGame = z.input<typeof logGameSchema>;
 
 /**
  * The pod as it's kept: a seat inside the pod, the commanders named (blanks dropped, at most one per
- * other player), or null when nothing was noted.
+ * other player), how the game ended when the life counter said (one entry a player), or null when
+ * nothing was noted.
  */
 export function cleanPod(pod: Pod | null | undefined, players: number): Pod | null {
   if (!pod) return null;
@@ -38,6 +61,10 @@ export function cleanPod(pod: Pod | null | undefined, players: number): Pod | nu
   if (pod.seat && pod.seat >= 1 && pod.seat <= players) out.seat = pod.seat;
   const opponents = (pod.opponents ?? []).map((o) => o.trim()).filter(Boolean).slice(0, Math.max(0, players - 1));
   if (opponents.length) out.opponents = opponents;
+  if (pod.end && pod.end.players.length === players) {
+    const damage = (pod.end.damage ?? []).filter(([to, from]) => to < players && from < players && to !== from);
+    out.end = { players: pod.end.players.map(({ commander, ...p }) => (commander ? { ...p, commander } : p)), ...(damage.length ? { damage } : {}) };
+  }
   return Object.keys(out).length ? out : null;
 }
 
@@ -112,15 +139,20 @@ export function recordOf(list: readonly Pick<Game, "result" | "players">[]): Gam
   };
 }
 
-/** Each deck's record, most played first (decks with no games left out). */
-export async function deckRecords(db: Db): Promise<{ deckId: number; name: string; record: GameRecord }[]> {
-  const all = await listGames(db, { limit: 5000 });
+export type DeckRecord = { deckId: number; name: string; record: GameRecord };
+
+/** Each deck's record from games already read (newest first), most played first. */
+export function recordsByDeck(all: readonly GameWithDeck[]): DeckRecord[] {
   const byDeck = new Map<number, GameWithDeck[]>();
   for (const g of all) byDeck.set(g.deckId, [...(byDeck.get(g.deckId) ?? []), g]);
-  const names = byDeck.size ? await db.select({ id: decks.id, name: decks.name }).from(decks).where(inArray(decks.id, [...byDeck.keys()])) : [];
   return [...byDeck.entries()]
-    .map(([deckId, list]) => ({ deckId, name: names.find((n) => n.id === deckId)?.name ?? "Deleted deck", record: recordOf(list) }))
+    .map(([deckId, list]) => ({ deckId, name: list[0].deckName, record: recordOf(list) }))
     .sort((a, b) => b.record.played - a.record.played || a.name.localeCompare(b.name));
+}
+
+/** Each deck's record, most played first (decks with no games left out). */
+export async function deckRecords(db: Db): Promise<DeckRecord[]> {
+  return recordsByDeck(await listGames(db, { limit: 5000 }));
 }
 
 /** A deck's games in one line: how many, how many won, and the day of the last one (YYYY-MM-DD). */

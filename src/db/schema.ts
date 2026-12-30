@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { Pod } from "@/lib/deck/pod";
 
 /**
  * One row per gameplay card (Scryfall "oracle" card). Deckbuilding works at this level:
@@ -526,8 +527,8 @@ export const games = sqliteTable(
     players: integer("players").notNull().default(4),
     turns: integer("turns"),
     notes: text("notes").notNull().default(""),
-    /** The pod, when noted: your seat (1 goes first) and the other players' commanders, by name. */
-    pod: text("pod", { mode: "json" }).$type<{ seat?: number; opponents?: string[] }>(),
+    /** The pod, when noted: your seat (1 goes first), the other players' commanders by name, and how the game ended. */
+    pod: text("pod", { mode: "json" }).$type<Pod>(),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("games_deck_idx").on(t.deckId)],

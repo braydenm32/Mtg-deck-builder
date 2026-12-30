@@ -19,6 +19,7 @@ import type { PriceView } from "@/lib/money";
 import { BuildNote } from "./BuildNote";
 import { DeckNextButton } from "./DeckNextButton";
 import { DeckNotes } from "./DeckNotes";
+import { HowItPlays } from "./HowItPlays";
 import { ManaBaseHelper } from "./ManaBaseHelper";
 import { Rule0Card } from "./Rule0Card";
 import { DeckTokens } from "./DeckTokens";
@@ -596,6 +597,7 @@ export function OverviewView({
         <div className="min-w-0 space-y-4">
           <ToDo a={a} deckId={v.deck.id} />
           <Health a={a} typical={typical} commander={v.commanders[0]?.name ?? ""} target={target} />
+          <HowItPlays v={v} a={a} synergy={synergy} />
           {synergy && <SynergyPanel deckId={v.deck.id} report={synergy} />}
         </div>
         <div className="min-w-0 space-y-4">
