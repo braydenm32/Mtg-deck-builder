@@ -12,8 +12,8 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
 
 /**
  * Every box and binder: how many cards, how many different ones, and what they're worth. A row opens
- * the collection filtered to that place (where you can also select cards to move or change); ⋯
- * renames it or merges it into another.
+ * the collection filtered to that place (where you can also select cards to move or change); Pages
+ * flips through it nine cards at a time; ⋯ renames it or merges it into another.
  */
 export default async function PlacesPage() {
   const db = await getDb();
@@ -65,13 +65,20 @@ export default async function PlacesPage() {
                 </span>
                 {value && <span className="shrink-0 text-sm font-semibold tabular-nums">{value}</span>}
               </Link>
+              <Link
+                href={`/collection/places/pages?loc=${encodeURIComponent(p.location)}`}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-2 text-sm font-medium text-accent hover:bg-(--panel-2)"
+                aria-label={`Flip through ${p.location} as pages`}
+              >
+                Pages
+              </Link>
               <PlaceMenu name={p.location} places={menuPlaces} />
             </li>
           );
         })}
       </ul>
       <p className="px-1 text-[13px] text-muted">
-        Open a box or binder to see its cards, then tap Select to move or change several at once.{" "}
+        Open a box or binder to see its cards, then tap Select to move or change several at once. Pages flips through it like the real thing.{" "}
         <Link href="/collection/places/labels" className="font-medium text-accent">
           Labels and NFC tags
         </Link>{" "}

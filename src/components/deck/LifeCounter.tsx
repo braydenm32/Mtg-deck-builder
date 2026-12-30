@@ -12,6 +12,7 @@ import {
   changePoison,
   COMMANDER_LETHAL,
   commanderTax,
+  gameEnd,
   gameNote,
   type Holder,
   holdings,
@@ -24,7 +25,9 @@ import {
   setHolder,
   suggestedResult,
 } from "@/lib/deck/life";
+import { gameSummary, type GameSummary } from "@/lib/deck/table";
 import { showDeckToast } from "./DeckRowActions";
+import { GameSummaryView } from "./GameSummary";
 import { logGameFromDevice } from "./log-game";
 import { PodFields, podToSend } from "./PodFields";
 import { Sheet } from "./Sheet";
@@ -33,8 +36,10 @@ import { Sheet } from "./Sheet";
  * The life counter for a game with this deck: a tile per player (life, with taps for ±1 and ±5),
  * commander damage and poison behind each tile's "Damage" button, and a turn count. The game is kept
  * in this browser, so a reload or a locked phone doesn't lose it. "Log this game" saves it to the
- * deck's game log with the players, turns and a note of how you ended, and who was at the table when
- * you note it. With no signal the game is kept on this phone and sent later (src/lib/offline/outbox.ts).
+ * deck's game log with the players, turns and a note of how you ended, who was at the table when
+ * you note it, and how everyone finished; the summary of that (who won, who went out when, commander
+ * damage) then takes the counter's place until the next game. With no signal the game is kept on
+ * this phone and sent later (src/lib/offline/outbox.ts).
  * Who went first, the monarch and the initiative sit on one line under the tiles; commander tax is in
  * each player's Damage sheet.
  */
@@ -65,6 +70,8 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
   const [busy, setBusy] = useState(false);
   const [holderFor, setHolderFor] = useState<Holder>();
   const [pod, setPod] = useState<Pod>({});
+  // The game just logged: its summary shows until the next game starts.
+  const [over, setOver] = useState<{ summary: GameSummary; waiting: boolean }>();
 
   // A game in progress comes back after a reload (read after the first render, so it matches the server's).
   useEffect(() => {
@@ -106,25 +113,53 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
   async function log(result: "win" | "loss" | "draw") {
     if (!game) return;
     setBusy(true);
-    const sent = await logGameFromDevice(deckId, {
+    // How everyone finished goes with the game; the commanders keep their tiles (a blank isn't closed up).
+    const logged = {
       result,
       playedAt: today(),
       players: game.players.length,
       turns: game.turn,
       notes: gameNote(game).slice(0, 500),
-      pod: podToSend(pod) ?? null,
-    });
+      pod: { ...podToSend(pod), end: gameEnd(game, [undefined, ...(pod.opponents ?? [])]) },
+    };
+    const sent = await logGameFromDevice(deckId, logged);
     setBusy(false);
     if (sent.status === "failed") return showDeckToast({ message: sent.message, error: true });
+    const summary = gameSummary(logged);
     setEnding(false);
     setGame(undefined);
     setPod({});
     showDeckToast({ message: sent.message });
-    // With no signal the game log can't open; the game waits on this phone (listed above the tabs).
-    if (sent.status === "sent") router.push(`/decks/${deckId}/games`);
+    // The summary takes the counter's place. With no signal the game waits on this phone (listed above the tabs).
+    if (summary) setOver({ summary, waiting: sent.status !== "sent" });
+    else if (sent.status === "sent") router.push(`/decks/${deckId}/games`);
   }
 
   if (!loaded) return <div className="h-64 rounded-2xl border border-line bg-panel" aria-busy />;
+
+  if (!game && over) {
+    return (
+      <section className="mx-auto max-w-md space-y-4 rounded-2xl border border-line bg-panel p-5" aria-labelledby="over-h">
+        <div>
+          <p className="text-sm text-muted">Game over</p>
+          <h2 id="over-h" className="font-[family-name:var(--font-sora)] text-2xl font-bold">
+            {over.summary.headline}
+          </h2>
+        </div>
+        <GameSummaryView summary={over.summary} />
+        <button type="button" className="h-12 w-full rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg" onClick={() => setOver(undefined)}>
+          Play again
+        </button>
+        {over.waiting ? (
+          <p className="text-center text-sm text-muted">It goes in the game log when you&rsquo;re back online.</p>
+        ) : (
+          <Link href={`/decks/${deckId}/games`} className="flex min-h-11 items-center justify-center text-sm text-muted hover:text-foreground">
+            This deck&rsquo;s game log
+          </Link>
+        )}
+      </section>
+    );
+  }
 
   if (!game) {
     return (

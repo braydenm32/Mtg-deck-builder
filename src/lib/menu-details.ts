@@ -4,6 +4,7 @@ import { collectionEvents, deckCards, decks, deckSnapshots, games, packages, pri
 import { aestheticLabel, hasAesthetic } from "@/lib/aesthetic/settings";
 import type { BuildSettings } from "@/lib/deck/status";
 import { formatDate } from "@/lib/format";
+import { keptMilestones, shownMilestones } from "@/lib/milestones";
 import { findPage } from "@/lib/nav";
 
 /*
@@ -59,13 +60,20 @@ async function deckDetails(db: Db, deckId: number): Promise<MenuDetails> {
 }
 
 async function collectionDetails(db: Db): Promise<MenuDetails> {
-  const [[alerts], [last]] = await db.batch([
-    db.select({ n: count(), fired: count(priceAlerts.firedAt) }).from(priceAlerts),
-    db.select({ at: collectionEvents.at }).from(collectionEvents).orderBy(desc(collectionEvents.id)).limit(1),
+  const [[[alerts], [last]], firsts] = await Promise.all([
+    db.batch([
+      db.select({ n: count(), fired: count(priceAlerts.firedAt) }).from(priceAlerts),
+      db.select({ at: collectionEvents.at }).from(collectionEvents).orderBy(desc(collectionEvents.id)).limit(1),
+    ]),
+    // The milestones as last worked out: one kept row.
+    keptMilestones(db),
   ]);
   const out: MenuDetails = {};
   if (alerts?.n) out["/collection/alerts"] = `${alerts.n} set${alerts.fired ? ` · ${alerts.fired} went off` : ""}`;
   if (last) out["/collection/activity"] = `Last change ${formatDate(last.at)}`;
+  const reached = shownMilestones(firsts.reached);
+  const latest = reached.find((m) => m.at);
+  if (reached.length) out["/collection/milestones"] = `${reached.length} reached${latest ? ` · latest: ${latest.title}` : ""}`;
   return out;
 }
 

@@ -435,6 +435,13 @@ export function CollectionSearch({
           ))}
           {f.loc && !f.nohome && (
             <li>
+              <Link href={`/collection/places/pages?loc=${encodeURIComponent(f.loc)}`} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-accent">
+                Flip through its pages
+              </Link>
+            </li>
+          )}
+          {f.loc && !f.nohome && (
+            <li>
               <Link href={`/scan?loc=${encodeURIComponent(f.loc)}`} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-accent">
                 Scan cards into this box
               </Link>

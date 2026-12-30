@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { FAVOURITE, isFavouriteTag } from "@/lib/collection/binder";
 import { TAG_MAX_LENGTH, TAGS_PER_STACK } from "@/lib/collection/limits";
 import { readdRequest } from "@/lib/collection/readd";
 import type { Place } from "@/lib/collection/locations";
@@ -32,13 +33,18 @@ export type Stack = {
   source: string;
   printingConfidence: string;
   matchNote: string;
-  /** Your own labels; "trade" puts the stack on the for-trade list. */
+  /** Your own labels; "trade" puts the stack on the for-trade list, "favourite" on the favourites shelf. */
   tags?: string[];
   /** When the stack last changed (null on a database from before that was kept): sent with each change, see save(). */
   updatedAt?: string | null;
 };
 
 const FINISH: Record<string, string> = { nonfoil: "Non-foil", foil: "Foil", etched: "Etched" };
+
+const isTradeTag = (t: string) => t.trim().toLowerCase() === "trade";
+/** The two tags with a line of their own in a stack's menu (the for-trade list, the favourites shelf). */
+const isListTag = (t: string) => isTradeTag(t) || isFavouriteTag(t);
+const tagLabel = (t: string) => (isTradeTag(t) ? "For trade" : isFavouriteTag(t) ? "Favourite" : t);
 
 /**
  * Edit quantities of owned stacks. Removing a stack can be undone.
@@ -262,16 +268,26 @@ export function StackEditor({
     if (r.queued) return setSaved(WAIT_NOTE);
     if (turnedDown(r)) return (setError(CHANGED), router.refresh());
     if (!r.ok) return setError("Couldn't save the tags. Try again.");
-    const wasTrade = (s.tags ?? []).some((t) => t.toLowerCase() === "trade");
-    const isTrade = tags.some((t) => t.toLowerCase() === "trade");
+    // A tap on "for trade" or "favourite" changes that one tag: say what it did, not the whole list.
+    const before = s.tags ?? [];
+    const own = (list: string[]) => list.filter((t) => !isListTag(t)).join();
+    const wasTrade = before.some(isTradeTag);
+    const isTrade = tags.some(isTradeTag);
+    const wasFavourite = before.some(isFavouriteTag);
+    const isFavourite = tags.some(isFavouriteTag);
+    const onlyLists = own(tags) === own(before);
     setSaved(
-      isTrade !== wasTrade && tags.filter((t) => t.toLowerCase() !== "trade").join() === (s.tags ?? []).filter((t) => t.toLowerCase() !== "trade").join()
+      onlyLists && isTrade !== wasTrade
         ? isTrade
           ? "On your for-trade list."
           : "Off your for-trade list."
-        : tags.length
-          ? `Tagged ${tags.join(", ")}.`
-          : "Tags cleared.",
+        : onlyLists && isFavourite !== wasFavourite
+          ? isFavourite
+            ? "Added to your favourites."
+            : "Taken off your favourites."
+          : tags.length
+            ? `Tagged ${tags.map(tagLabel).join(", ")}.`
+            : "Tags cleared.",
     );
     router.refresh();
   }
@@ -415,7 +431,7 @@ export function StackEditor({
                   <div className="mt-1 flex flex-wrap gap-1">
                     {s.tags!.map((t) => (
                       <span key={t} className="rounded-md bg-(--panel-2) px-1.5 py-0.5 text-xs font-medium">
-                        {t.toLowerCase() === "trade" ? "For trade" : t}
+                        {tagLabel(t)}
                       </span>
                     ))}
                   </div>
@@ -528,7 +544,7 @@ export function StackEditor({
               className="sheet-link"
               onClick={() => {
                 setMenu(undefined);
-                setTagText((menu.tags ?? []).filter((t) => t.toLowerCase() !== "trade").join(", "));
+                setTagText((menu.tags ?? []).filter((t) => !isListTag(t)).join(", "));
                 setTagProblem(undefined);
                 setTagging(menu);
               }}
@@ -539,12 +555,23 @@ export function StackEditor({
               type="button"
               className="sheet-link"
               onClick={() => {
-                const has = (menu.tags ?? []).some((t) => t.toLowerCase() === "trade");
-                void saveTags(menu, has ? (menu.tags ?? []).filter((t) => t.toLowerCase() !== "trade") : [...(menu.tags ?? []), "trade"]);
+                const has = (menu.tags ?? []).some(isFavouriteTag);
+                void saveTags(menu, has ? (menu.tags ?? []).filter((t) => !isFavouriteTag(t)) : [...(menu.tags ?? []), FAVOURITE]);
                 setMenu(undefined);
               }}
             >
-              {(menu.tags ?? []).some((t) => t.toLowerCase() === "trade") ? "Take off the for-trade list" : "Put on the for-trade list"}
+              {(menu.tags ?? []).some(isFavouriteTag) ? "Take off your favourites" : "Add to favourites"}
+            </button>
+            <button
+              type="button"
+              className="sheet-link"
+              onClick={() => {
+                const has = (menu.tags ?? []).some(isTradeTag);
+                void saveTags(menu, has ? (menu.tags ?? []).filter((t) => !isTradeTag(t)) : [...(menu.tags ?? []), "trade"]);
+                setMenu(undefined);
+              }}
+            >
+              {(menu.tags ?? []).some(isTradeTag) ? "Take off the for-trade list" : "Put on the for-trade list"}
             </button>
             <button
               type="button"
@@ -577,12 +604,13 @@ export function StackEditor({
               className="space-y-3 px-3 pb-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                const trade = (tagging.tags ?? []).filter((t) => t.toLowerCase() === "trade");
+                // "For trade" and "favourite" have their own lines in the menu: they stay as they are.
+                const lists = (tagging.tags ?? []).filter(isListTag);
                 const typed = [...new Set(tagText.split(",").map((t) => t.trim()).filter(Boolean))];
                 const long = typed.find((t) => t.length > TAG_MAX_LENGTH);
                 if (long) return setTagProblem(`A tag can be up to ${TAG_MAX_LENGTH} letters long. Shorten “${long.length > 24 ? `${long.slice(0, 24)}…` : long}”.`);
-                if (typed.length + trade.length > TAGS_PER_STACK) return setTagProblem(`Copies can have up to ${TAGS_PER_STACK} tags.`);
-                void saveTags(tagging, [...typed, ...trade]);
+                if (typed.length + lists.length > TAGS_PER_STACK) return setTagProblem(`Copies can have up to ${TAGS_PER_STACK} tags.`);
+                void saveTags(tagging, [...typed, ...lists]);
               }}
             >
               <p className="text-sm text-muted">Your own labels for these copies, like &ldquo;cube&rdquo; or &ldquo;lent to Sam&rdquo;. Separate them with commas. Search finds them with tag:cube.</p>

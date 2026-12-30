@@ -4,6 +4,8 @@
  * redrawn, what it says in a list, and what undoes it. See docs/speed.md, stage 3.
  */
 
+import type { Pod } from "@/lib/deck/pod";
+
 export type Board = "main" | "maybe";
 export type Acquire = "buy" | "proxy" | null;
 
@@ -19,7 +21,7 @@ export type RemovedRow = { id: number; deckId: number; oracleId: string; board: 
 /**
  * A game for the deck's game log (POST /api/decks/:id/games), logged at the table: it waits here when
  * there's no signal, and its key goes with it as the Idempotency-Key, so a send whose answer was lost
- * never logs it twice. `pod`: your seat and the other players' commanders, when noted.
+ * never logs it twice. `pod`: your seat, the other players' commanders and how it ended, when noted.
  */
 export type GameLogBody = {
   result: "win" | "loss" | "draw";
@@ -27,7 +29,7 @@ export type GameLogBody = {
   players: number;
   turns?: number | null;
   notes?: string;
-  pod?: { seat?: number; opponents?: string[] } | null;
+  pod?: Pod | null;
 };
 
 /** `tries`: how many times the server failed (5xx) on this edit; after MAX_SERVER_TRIES it's given up as not saved. */

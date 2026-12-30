@@ -2,16 +2,26 @@ import Link from "next/link";
 import { getDb } from "@/db/client";
 import { DeckToast } from "@/components/deck/DeckRowActions";
 import { GameList } from "@/components/deck/GameLog";
-import { deckRecords, listGames } from "@/lib/deck/games";
+import { TableStatsPanel } from "@/components/deck/GameSummary";
+import { listGames, recordsByDeck } from "@/lib/deck/games";
+import { tableStats } from "@/lib/deck/table";
 
 export const dynamic = "force-dynamic";
 
 const pct = (n: number | null) => (n == null ? "—" : `${Math.round(n * 100)}%`);
 
-/** Every deck's record side by side, and the games newest first. Games are logged from each deck. */
+/** Games listed here; the records and the table's numbers count every game. */
+const LISTED = 100;
+
+/**
+ * Every deck's record side by side, how you do from each seat and against each commander, and the
+ * games newest first. Games are logged from each deck. One read of the games serves all three.
+ */
 export default async function GameLogPage() {
   const db = await getDb();
-  const [records, games] = await Promise.all([deckRecords(db), listGames(db, { limit: 100 })]);
+  const all = await listGames(db, { limit: 5000 });
+  const records = recordsByDeck(all);
+  const games = all.slice(0, LISTED);
   if (!records.length) {
     return (
       <section className="mx-auto max-w-md space-y-3 rounded-2xl border border-line bg-panel p-6 text-center">
@@ -51,6 +61,7 @@ export default async function GameLogPage() {
           </tbody>
         </table>
       </section>
+      <TableStatsPanel stats={tableStats(all)} />
       <section className="space-y-2">
         <h2 className="px-1 text-lg font-semibold">Recent games</h2>
         <GameList games={games} showDeck />

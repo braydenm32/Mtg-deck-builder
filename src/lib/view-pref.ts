@@ -10,6 +10,8 @@ export const VIEWS = {
   deck: { cookie: "view-deck", options: ["list", "stacks"], fallback: "list" },
   /** My decks: art tiles, or the smaller rows. */
   decks: { cookie: "view-decks", options: ["tiles", "rows"], fallback: "tiles" },
+  /** A binder's pages: the order its cards sit in (src/lib/collection/binder.ts). */
+  binder: { cookie: "view-binder", options: ["colour", "set", "name", "value"], fallback: "colour" },
 } as const;
 
 export type Screen = keyof typeof VIEWS;
@@ -30,4 +32,9 @@ export function savedView(screen: Screen, cookies: string): string | undefined {
     if (k === name) return v.join("=");
   }
   return undefined;
+}
+
+/** Keep the view this device is using for a screen (a cookie for a year, like the theme's). */
+export function rememberView(screen: Screen, view: string) {
+  document.cookie = `${VIEWS[screen].cookie}=${view}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
 }

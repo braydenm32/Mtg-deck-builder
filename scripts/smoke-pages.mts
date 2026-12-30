@@ -86,6 +86,12 @@ const EXTRA_PAGES = (s: Seeded) => [
   "/collection?q=sol",
   "/decks/commanders?theme=tokens",
   `/decks/compare?a=${s.decks[0].id}&b=${s.decks[1].id}`,
+  // A binder as pages, the favourites search, and a month's and a year's recap.
+  "/collection/places/pages?loc=Trade%20binder",
+  "/collection/places/pages?loc=Trade%20binder&sort=set",
+  "/collection?q=is:favourite",
+  "/collection/recap?p=2026-12",
+  "/collection/recap?p=2026",
 ];
 
 /* ------------------------------------------------------------------------------------------------
@@ -128,6 +134,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/import/[id]/undo": (s) => [`/api/import/${s.batch}/undo`],
   "/api/offline/version": () => ["/api/offline/version"],
   "/api/push": () => ["/api/push"],
+  "/api/recap/picture": () => ["/api/recap/picture?p=2026-12", "/api/recap/picture?p=2026"],
   "/api/push/notice": () => ["/api/push/notice"],
   "/api/scan/owned": (s) => [`/api/scan/owned?oracleId=${s.oracleId}`],
   "/api/search": () => ["/api/search?q=sol"],
@@ -232,12 +239,34 @@ async function seed(file: string): Promise<Seeded> {
   if (!held) throw new Error("seed: no deck holds a copy");
 
   const [{ oracleId }] = await db.select({ oracleId: collectionItems.oracleId }).from(collectionItems).where(eq(collectionItems.location, "Trade binder")).limit(1);
+  // One card on the favourites shelf.
+  await db.update(collectionItems).set({ tags: ["favourite"] }).where(eq(collectionItems.oracleId, oracleId));
   const setCode = String((await db.$client.execute({ sql: "SELECT set_code FROM printings WHERE oracle_id = ?", args: [oracleId] })).rows[0].set_code);
   const token = await setDeckShared(db, decks[0].id, true);
   if (!token) throw new Error("seed: no share link");
   const ids = (await db.$client.execute("SELECT oracle_id FROM cards ORDER BY name LIMIT 6")).rows.map((r) => String(r.oracle_id));
   const pkg = await createPackage(db, { name: "Ramp package", notes: "Smoke test", oracleIds: ids });
-  await logGame(db, decks[0].id, { playedAt: "2026-12-01", result: "win", players: 4, turns: 9, notes: "" });
+  // One game as the life counter logs it: a seat, the commanders across the table and how it ended.
+  await logGame(db, decks[0].id, {
+    playedAt: "2026-12-01",
+    result: "win",
+    players: 4,
+    turns: 9,
+    notes: "",
+    pod: {
+      seat: 1,
+      opponents: ["Krenko, Mob Boss", "Meren of Clan Nel Toth"],
+      end: {
+        players: [
+          { name: "You", life: 22 },
+          { name: "Player 2", life: 0, out: 7, why: "life", commander: "Krenko, Mob Boss" },
+          { name: "Player 3", life: 19, out: 9, why: "commander", commander: "Meren of Clan Nel Toth" },
+          { name: "Player 4", life: -4, out: 8, why: "life" },
+        ],
+        damage: [[2, 0, 21]],
+      },
+    },
+  });
   await logGame(db, decks[0].id, { playedAt: "2026-12-02", result: "loss", players: 4, turns: null, notes: "Close one" });
   const unowned = String((await db.$client.execute("SELECT oracle_id FROM cards WHERE oracle_id NOT IN (SELECT oracle_id FROM collection_items) ORDER BY name LIMIT 1")).rows[0].oracle_id);
   await addWant(db, unowned, 1);
