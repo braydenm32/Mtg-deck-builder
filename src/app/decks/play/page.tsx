@@ -3,8 +3,11 @@ import Link from "next/link";
 import { getDb } from "@/db/client";
 import { DeckToast } from "@/components/deck/DeckRowActions";
 import { GameList } from "@/components/deck/GameLog";
-import { ChevronIcon, PRIMARY, SECONDARY } from "@/components/decks/bits";
+import { ChevronIcon, PRIMARY, SECONDARY, joinAnd } from "@/components/decks/bits";
 import { StartGame } from "@/components/decks/StartGame";
+import { WhichDeck } from "@/components/decks/WhichDeck";
+import { artCrop } from "@/components/deck/slots";
+import { friendsOf } from "@/lib/deck/friends";
 import { listGames, playLines, playParts, playTotal, playWords, type PlayLine } from "@/lib/deck/games";
 import { listDecks } from "@/lib/deck/store";
 import { formatDate } from "@/lib/format";
@@ -13,6 +16,8 @@ export const dynamic = "force-dynamic";
 
 /** Recent games shown here; the game log has them all. */
 const RECENT = 5;
+/** Games read for the Friends line (the same read as the recent games; Friends itself reads them all). */
+const FOR_FRIENDS = 200;
 
 /**
  * Play: everything for the table in one place. Start a game (the deck's life counter), log one you
@@ -21,7 +26,9 @@ const RECENT = 5;
  */
 export default async function PlayPage() {
   const db = await getDb();
-  const [all, lines, recent] = await Promise.all([listDecks(db), playLines(db), listGames(db, { limit: RECENT })]);
+  const [all, lines, latest] = await Promise.all([listDecks(db), playLines(db), listGames(db, { limit: FOR_FRIENDS })]);
+  const recent = latest.slice(0, RECENT);
+  const friends = friendsOf(latest);
   // The decks you could take to a game: the one you played last first, then the rest as My decks orders them.
   const decks = all
     .filter((d) => d.status !== "retired")
@@ -83,10 +90,33 @@ export default async function PlayPage() {
         <h2 id="play-tonight" className="text-lg font-semibold">
           Tonight
         </h2>
+        <WhichDeck
+          decks={decks.map(({ d, line }) => ({
+            id: d.id,
+            status: d.status,
+            lastPlayed: line?.lastPlayed,
+            name: d.name,
+            art: artCrop(d.commanders[0]?.imageNormal),
+            line: line ? playWords(line, formatDate) : "Not played yet",
+          }))}
+        />
         <Link href="/decks/game-night" className="flex min-h-16 items-center gap-3 rounded-xl border border-line bg-panel p-3 hover:bg-background">
           <span className="min-w-0 flex-1">
             <span className="block font-medium">Game night</span>
             <span className="block text-sm text-muted">Pick the decks you&rsquo;re taking and see what to pack.</span>
+          </span>
+          <ChevronIcon />
+        </Link>
+        <Link href="/decks/friends" className="flex min-h-16 items-center gap-3 rounded-xl border border-line bg-panel p-3 hover:bg-background">
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Friends</span>
+            <span className="block truncate text-sm text-muted">
+              {friends.length
+                ? friends.length > 3
+                  ? `${friends.slice(0, 3).map((f) => f.name).join(", ")} and ${friends.length - 3} more`
+                  : joinAnd(friends.map((f) => f.name))
+                : "Who you play with, what they play and your record against them."}
+            </span>
           </span>
           <ChevronIcon />
         </Link>

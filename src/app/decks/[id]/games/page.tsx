@@ -4,6 +4,7 @@ import { DeckToast } from "@/components/deck/DeckRowActions";
 import { GameList, LogGameForm, RecordPanel } from "@/components/deck/GameLog";
 import { TableStatsPanel } from "@/components/deck/GameSummary";
 import { tableStats } from "@/lib/deck/table";
+import { knownFriends } from "@/lib/deck/friends";
 import { listGames, recordOf } from "@/lib/deck/games";
 import { snapshotRows } from "@/lib/deck/history";
 import { lastChange, recordWords, sinceChange } from "@/lib/deck/since-change";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function DeckGames({ params }: { params: Promise<{ id: string }> }) {
   const v = await loadDeck((await params).id);
   const db = await getDb();
-  const [games, change] = await Promise.all([listGames(db, { deckId: v.deck.id }), lastChange(db, v.deck.id, snapshotRows(v.cards))]);
+  const [games, change, friends] = await Promise.all([listGames(db, { deckId: v.deck.id }), lastChange(db, v.deck.id, snapshotRows(v.cards)), knownFriends(db)]);
   // How the deck has done since its last change, when there were games before it too.
   const since = sinceChange(games, change);
   return (
@@ -32,7 +33,7 @@ export default async function DeckGames({ params }: { params: Promise<{ id: stri
           </span>
           <span className="shrink-0 text-sm font-medium text-accent">Play</span>
         </Link>
-        <LogGameForm deckId={v.deck.id} />
+        <LogGameForm deckId={v.deck.id} friends={friends} />
       </div>
       <div className="min-w-0 space-y-3">
         {games.length > 0 ? (

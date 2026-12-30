@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui";
 import type { GameRecord, GameResult, GameWithDeck, Pod } from "@/lib/deck/games";
-import { gameSummary } from "@/lib/deck/table";
+import { against, gameSummary } from "@/lib/deck/table";
 import { formatDate } from "@/lib/format";
 import { showDeckToast } from "./DeckRowActions";
 import { GameSummaryView } from "./GameSummary";
@@ -55,7 +55,7 @@ const today = () => {
 };
 
 /** "Log a game": the result, the day, the pod size, and optionally the turns and a note. */
-export function LogGameForm({ deckId }: { deckId: number }) {
+export function LogGameForm({ deckId, friends }: { deckId: number; friends?: string[] }) {
   const router = useRouter();
   const [result, setResult] = useState<GameResult>();
   const [busy, setBusy] = useState(false);
@@ -153,7 +153,7 @@ export function LogGameForm({ deckId }: { deckId: number }) {
           <span className="text-muted">Optional</span>
         </summary>
         <div className="px-3 pb-3">
-          <PodFields players={players} pod={pod} onChange={setPod} />
+          <PodFields players={players} pod={pod} onChange={setPod} friends={friends} />
         </div>
       </details>
       <button type="submit" disabled={!result || busy} className="h-12 w-full rounded-xl bg-accent px-4 text-base font-semibold text-accent-fg disabled:opacity-50">
@@ -216,7 +216,7 @@ export function GameList({ games, showDeck }: { games: GameWithDeck[]; showDeck?
                   .filter(Boolean)
                   .join(" · ")}
               </span>
-              {g.pod?.opponents?.length ? <span className="block truncate text-xs text-muted">Against {g.pod.opponents.join(", ")}</span> : null}
+              {against(g.pod) && <span className="block truncate text-xs text-muted">Against {against(g.pod)}</span>}
               {g.pod?.end && (
                 <button type="button" onClick={() => setOpen(g)} className="-mb-2 inline-flex min-h-11 items-center text-xs font-medium text-accent" aria-label={`How the ${formatDate(g.playedAt)} game went`}>
                   How it went

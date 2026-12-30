@@ -101,6 +101,11 @@ export function FromYourBoxes({ commander: c }: { commander: ReadyCommander }) {
           </div>
         </div>
       </div>
+      {/* The day's small game, also from your boxes: one line, and nothing to read for it here. */}
+      <Link href="/collection/guess" className="inline-flex min-h-11 items-center gap-1 px-1 text-sm text-muted hover:text-foreground">
+        Name today&rsquo;s card from its art
+        <ChevronIcon />
+      </Link>
     </section>
   );
 }

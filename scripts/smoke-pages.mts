@@ -92,6 +92,10 @@ const EXTRA_PAGES = (s: Seeded) => [
   "/collection?q=is:favourite",
   "/collection/recap?p=2026-12",
   "/collection/recap?p=2026",
+  // A friend's page, one nobody has, and a further round of Name the card.
+  "/decks/friends?who=Sam",
+  "/decks/friends?who=Nobody",
+  "/collection/guess?n=3",
 ];
 
 /* ------------------------------------------------------------------------------------------------
@@ -116,6 +120,7 @@ const API_GETS: Record<string, (s: Seeded) => string[]> = {
   "/api/collection/owned": () => ["/api/collection/owned"],
   "/api/collection/sets": () => ["/api/collection/sets"],
   "/api/collection/trade": (s) => [`/api/collection/trade?cards=${s.oracleId}`],
+  "/api/commanders/random": () => ["/api/commanders/random"],
   "/api/commanders/suggest": () => ["/api/commanders/suggest?theme=tokens"],
   "/api/decks": () => ["/api/decks", "/api/decks?names=1"],
   "/api/decks/[id]": (s) => s.decks.map((d) => `/api/decks/${d.id}`),
@@ -246,7 +251,7 @@ async function seed(file: string): Promise<Seeded> {
   if (!token) throw new Error("seed: no share link");
   const ids = (await db.$client.execute("SELECT oracle_id FROM cards ORDER BY name LIMIT 6")).rows.map((r) => String(r.oracle_id));
   const pkg = await createPackage(db, { name: "Ramp package", notes: "Smoke test", oracleIds: ids });
-  // One game as the life counter logs it: a seat, the commanders across the table and how it ended.
+  // One game as the life counter logs it: a seat, the people and commanders across the table and how it ended.
   await logGame(db, decks[0].id, {
     playedAt: "2026-12-01",
     result: "win",
@@ -255,11 +260,12 @@ async function seed(file: string): Promise<Seeded> {
     notes: "",
     pod: {
       seat: 1,
-      opponents: ["Krenko, Mob Boss", "Meren of Clan Nel Toth"],
+      opponents: ["Krenko, Mob Boss", "Meren of Clan Nel Toth", ""],
+      who: ["Sam", "", "Alex"],
       end: {
         players: [
           { name: "You", life: 22 },
-          { name: "Player 2", life: 0, out: 7, why: "life", commander: "Krenko, Mob Boss" },
+          { name: "Sam", life: 0, out: 7, why: "life", commander: "Krenko, Mob Boss" },
           { name: "Player 3", life: 19, out: 9, why: "commander", commander: "Meren of Clan Nel Toth" },
           { name: "Player 4", life: -4, out: 8, why: "life" },
         ],

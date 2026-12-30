@@ -3,7 +3,7 @@
 import type { GameLogBody } from "@/lib/offline/deck-edits";
 import { describeGame } from "@/lib/offline/deck-edits";
 import { editStatus, flushOutbox, queueDeckEdit } from "@/lib/offline/outbox";
-import { rememberOpponents } from "./PodFields";
+import { rememberFriends, rememberOpponents } from "./PodFields";
 
 /**
  * Log a game through the device's outbox (src/lib/offline/outbox.ts), so a game logged at the table
@@ -12,6 +12,7 @@ import { rememberOpponents } from "./PodFields";
  */
 export async function logGameFromDevice(deckId: number, game: GameLogBody): Promise<{ status: "sent" | "waiting" | "failed"; message: string }> {
   rememberOpponents(game.pod?.opponents);
+  rememberFriends(game.pod?.who);
   const key = queueDeckEdit({ kind: "game", deckId, game });
   await flushOutbox();
   const status = editStatus(key);
