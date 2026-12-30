@@ -17,19 +17,23 @@ import {
   type Holder,
   holdings,
   type LifeGame,
+  namedPlayers,
   newGame,
   nextTurn,
   outReason,
   randomFirst,
+  renamePlayer,
   seatOf,
   setHolder,
   suggestedResult,
+  tileName,
 } from "@/lib/deck/life";
+import { NAME_MAX } from "@/lib/deck/pod";
 import { gameSummary, type GameSummary } from "@/lib/deck/table";
 import { showDeckToast } from "./DeckRowActions";
 import { GameSummaryView } from "./GameSummary";
 import { logGameFromDevice } from "./log-game";
-import { PodFields, podToSend } from "./PodFields";
+import { PodFields, podToSend, useFriends } from "./PodFields";
 import { Sheet } from "./Sheet";
 
 /**
@@ -60,7 +64,7 @@ const today = () => {
 const STEP = "inline-flex min-h-14 min-w-14 items-center justify-center rounded-xl border border-line text-xl font-semibold hover:bg-background disabled:opacity-40";
 const SMALL = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line px-2 text-sm font-medium hover:bg-background";
 
-export function LifeCounter({ deckId, commander }: { deckId: number; commander: string }) {
+export function LifeCounter({ deckId, commander, friends }: { deckId: number; commander: string; friends?: string[] }) {
   const router = useRouter();
   const [game, setGame] = useState<LifeGame>();
   const [loaded, setLoaded] = useState(false);
@@ -70,6 +74,9 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
   const [busy, setBusy] = useState(false);
   const [holderFor, setHolderFor] = useState<Holder>();
   const [pod, setPod] = useState<Pod>({});
+  // The tile being named, and what's typed for it so far.
+  const [naming, setNaming] = useState<{ i: number; name: string }>();
+  const offered = useFriends(friends);
   // The game just logged: its summary shows until the next game starts.
   const [over, setOver] = useState<{ summary: GameSummary; waiting: boolean }>();
 
@@ -106,8 +113,18 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
   }, [game]);
 
   function endGame() {
-    setPod((p) => ({ ...p, seat: p.seat ?? (game ? seatOf(game) : undefined) }));
+    // The seat comes from who went first, and the people from the names on the tiles.
+    setPod((p) => {
+      const named = game ? namedPlayers(game) : [];
+      return { ...p, seat: p.seat ?? (game ? seatOf(game) : undefined), ...(p.who || !named.some(Boolean) ? {} : { who: named }) };
+    });
     setEnding(true);
+  }
+
+  function saveName() {
+    if (!game || !naming) return;
+    setGame(renamePlayer(game, naming.i, naming.name));
+    setNaming(undefined);
   }
 
   async function log(result: "win" | "loss" | "draw") {
@@ -120,7 +137,7 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
       players: game.players.length,
       turns: game.turn,
       notes: gameNote(game).slice(0, 500),
-      pod: { ...podToSend(pod), end: gameEnd(game, [undefined, ...(pod.opponents ?? [])]) },
+      pod: { ...podToSend(pod), end: gameEnd(game, [undefined, ...(pod.opponents ?? [])], [undefined, ...(pod.who ?? [])]) },
     };
     const sent = await logGameFromDevice(deckId, logged);
     setBusy(false);
@@ -167,7 +184,7 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         <h2 id="life-h" className="text-xl font-semibold">
           New game
         </h2>
-        <p className="text-sm text-muted">Everyone starts on 40. You&rsquo;re the first player, playing {commander}. When it&rsquo;s over, log it to this deck&rsquo;s games in one tap.</p>
+        <p className="text-sm text-muted">Everyone starts on 40. You&rsquo;re the first player, playing {commander}. Tap a player&rsquo;s name to say who they are. When it&rsquo;s over, log it to this deck&rsquo;s games in one tap.</p>
         <fieldset className="space-y-1">
           <legend className="text-sm font-medium">Players</legend>
           <div className="flex gap-2">
@@ -220,7 +237,20 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
           return (
             <li key={i} className={`space-y-2 rounded-2xl border bg-panel p-3 ${i === 0 ? "border-accent" : "border-line"} ${out ? "opacity-60" : ""}`}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-sm font-semibold">{p.name}</span>
+                {i === 0 ? (
+                  <span className="truncate text-sm font-semibold">{p.name}</span>
+                ) : (
+                  // A tall tap area without making the tile taller.
+                  <button
+                    type="button"
+                    className="-my-3 inline-flex min-h-11 min-w-0 items-center text-left text-sm font-semibold"
+                    aria-label={`${p.name}: say who this is`}
+                    aria-haspopup="dialog"
+                    onClick={() => setNaming({ i, name: p.name === tileName(i) ? "" : p.name })}
+                  >
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                )}
                 {out && <span className="shrink-0 rounded-md bg-danger-bg px-1.5 py-0.5 text-[11px] font-semibold text-danger">Out</span>}
               </div>
               {marks.length > 0 && (
@@ -381,15 +411,59 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
         </Sheet>
       )}
 
+      {naming && (
+        <Sheet title={`Who is ${tileName(naming.i)}?`} sub="Their name goes on the tile and with the game, so your record against them builds up under Friends." onClose={() => setNaming(undefined)}>
+          <form
+            className="space-y-3 px-3 pb-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveName();
+            }}
+          >
+            <input
+              className="h-12 w-full rounded-xl border border-line bg-panel px-3 text-base"
+              placeholder="Their name"
+              aria-label="Their name"
+              value={naming.name}
+              onChange={(e) => setNaming({ ...naming, name: e.target.value })}
+              maxLength={NAME_MAX}
+              autoComplete="off"
+              autoFocus
+            />
+            {offered.length > 0 && (
+              <ul className="flex flex-wrap gap-2" aria-label="People you've played with">
+                {offered.slice(0, 8).map((n) => (
+                  <li key={n}>
+                    <button
+                      type="button"
+                      className="inline-flex min-h-11 items-center rounded-full border border-line bg-panel px-4 text-sm hover:border-accent"
+                      onClick={() => {
+                        setGame(renamePlayer(game, naming.i, n));
+                        setNaming(undefined);
+                      }}
+                    >
+                      {n}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="submit" className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-line text-sm font-semibold hover:bg-background">
+              {naming.name.trim() ? "Save" : `Leave as ${tileName(naming.i)}`}
+            </button>
+          </form>
+        </Sheet>
+      )}
+
       {ending && (
         <Sheet title="Log this game" sub={`${game.players.length} players, turn ${game.turn}. ${gameNote(game).replace(" (Life counter)", "")}`} onClose={() => setEnding(false)}>
           <details className="group mx-3 mb-3 rounded-xl border border-line">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm [&::-webkit-details-marker]:hidden">
-              <span className="font-medium">Who was at the table</span>
+              <span className="shrink-0 font-medium">Who was at the table</span>
               <span className="truncate text-muted">{podSummary(pod) || "Optional"}</span>
             </summary>
             <div className="px-3 pb-3">
-              <PodFields players={game.players.length} pod={pod} onChange={setPod} names={game.players.map((p) => p.name)} />
+              <PodFields players={game.players.length} pod={pod} onChange={setPod} names={game.players.map((_, i) => tileName(i))} friends={friends} />
             </div>
           </details>
           <div className="grid grid-cols-3 gap-2 px-3 pb-2">
@@ -411,8 +485,9 @@ export function LifeCounter({ deckId, commander }: { deckId: number; commander: 
   );
 }
 
-/** "Seat 2 · 3 commanders", for the folded pod line. */
+/** "Seat 2 · Sam, Alex · 3 commanders", for the folded pod line. */
 function podSummary(pod: Pod): string {
   const named = (pod.opponents ?? []).filter((o) => o.trim()).length;
-  return [pod.seat ? `Seat ${pod.seat}` : "", named ? `${named} ${named === 1 ? "commander" : "commanders"}` : ""].filter(Boolean).join(" · ");
+  const people = (pod.who ?? []).map((w) => w.trim()).filter(Boolean);
+  return [pod.seat ? `Seat ${pod.seat}` : "", people.join(", "), named ? `${named} ${named === 1 ? "commander" : "commanders"}` : ""].filter(Boolean).join(" · ");
 }

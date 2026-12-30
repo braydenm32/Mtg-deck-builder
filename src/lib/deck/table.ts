@@ -4,7 +4,14 @@
  * and against each commander. Pure, over what the game log keeps (games.pod): the life counter and
  * the game log both draw from it, with or without a signal.
  */
-import type { GameEnd, OutCause, Pod } from "./pod";
+import { tablePairs, type GameEnd, type OutCause, type Pod } from "./pod";
+
+/** "Sam (Krenko, Mob Boss), Atraxa, Praetors' Voice, Alex": the others at the table, for a game's row. Empty when nobody was noted. */
+export function against(pod: Pod | null | undefined): string {
+  return tablePairs(pod)
+    .map((p) => (p.who && p.commander ? `${p.who} (${p.commander})` : p.who || p.commander))
+    .join(", ");
+}
 
 type Logged = { result: "win" | "loss" | "draw"; turns?: number | null; players: number; pod?: Pod | null };
 

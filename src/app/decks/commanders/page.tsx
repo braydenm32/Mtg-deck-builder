@@ -8,6 +8,7 @@ import { colorsParam, parseColors } from "@/lib/cards/normalize";
 import { ChevronIcon, fmt } from "@/components/decks/bits";
 import { CommanderSuggestionSection } from "@/components/decks/CommanderSuggestions";
 import { LookFinder } from "@/components/decks/LookFinder";
+import { RandomCommander } from "@/components/decks/RandomCommander";
 import { ReadyToBuild } from "@/components/decks/ReadyToBuild";
 import { readyToBuild } from "@/lib/deck/ready";
 import { commandersForLook } from "@/lib/aesthetic/commanders";
@@ -171,6 +172,7 @@ export default async function CommanderFinder({ searchParams }: { searchParams: 
       )}
 
       {!result && ready && <ReadyToBuild list={ready.list} waiting={ready.waiting} />}
+      {!result && <RandomCommander />}
       {!result ? (
         <section aria-labelledby="themes" className="space-y-4">
           <div className="space-y-3">

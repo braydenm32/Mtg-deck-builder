@@ -4,7 +4,7 @@ import type { Db } from "@/db/client";
 import { decks, games } from "@/db/schema";
 import { NotFoundError } from "@/lib/errors";
 import type { Claim } from "@/lib/idempotency";
-import type { Pod } from "./pod";
+import { NAME_MAX, pairsToPod, tablePairs, type Pod } from "./pod";
 
 /** The game log: games played with each deck, and its win rate against an even share of the pod. */
 
@@ -37,6 +37,8 @@ const endSchema = z.object({
 export const podSchema = z.object({
   seat: z.number().int().min(1).max(8).optional(),
   opponents: z.array(z.string().trim().max(141)).max(7).optional(),
+  // Who was playing them. Read as forgivingly as the ending: names that don't fit are left out.
+  who: z.array(z.string().trim().max(NAME_MAX)).max(7).optional().catch(undefined),
   end: endSchema.optional().catch(undefined),
 });
 
@@ -51,16 +53,15 @@ export const logGameSchema = z.object({
 export type LogGame = z.input<typeof logGameSchema>;
 
 /**
- * The pod as it's kept: a seat inside the pod, the commanders named (blanks dropped, at most one per
- * other player), how the game ended when the life counter said (one entry a player), or null when
- * nothing was noted.
+ * The pod as it's kept: a seat inside the pod, the other players' commanders and names (a place with
+ * neither is dropped, at most one per other player), how the game ended when the life counter said
+ * (one entry a player), or null when nothing was noted.
  */
 export function cleanPod(pod: Pod | null | undefined, players: number): Pod | null {
   if (!pod) return null;
   const out: Pod = {};
   if (pod.seat && pod.seat >= 1 && pod.seat <= players) out.seat = pod.seat;
-  const opponents = (pod.opponents ?? []).map((o) => o.trim()).filter(Boolean).slice(0, Math.max(0, players - 1));
-  if (opponents.length) out.opponents = opponents;
+  Object.assign(out, pairsToPod(tablePairs(pod, players - 1)));
   if (pod.end && pod.end.players.length === players) {
     const damage = (pod.end.damage ?? []).filter(([to, from]) => to < players && from < players && to !== from);
     out.end = { players: pod.end.players.map(({ commander, ...p }) => (commander ? { ...p, commander } : p)), ...(damage.length ? { damage } : {}) };

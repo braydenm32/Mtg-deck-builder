@@ -4,7 +4,7 @@
  * 21 damage from one commander. Commander damage is life loss too, so adding it lowers life as well.
  * Pure state changes, so the page can keep a game in the browser and these can be tested.
  */
-import type { GameEnd, OutCause } from "./pod";
+import { NAME_MAX, type GameEnd, type OutCause } from "./pod";
 
 export type LifePlayer = {
   name: string;
@@ -27,10 +27,24 @@ export const START_LIFE = 40;
 export const COMMANDER_LETHAL = 21;
 export const POISON_LETHAL = 10;
 
+/** What a tile is called until you say who it is. */
+export const tileName = (i: number) => (i === 0 ? "You" : `Player ${i + 1}`);
+
+/** Say who a player is (a blank name goes back to "Player 3"). Your own tile keeps "You". */
+export function renamePlayer(g: LifeGame, i: number, name: string): LifeGame {
+  if (i <= 0 || i >= g.players.length) return g;
+  return { ...g, players: g.players.map((p, j) => (j === i ? { ...p, name: name.trim().slice(0, NAME_MAX) || tileName(i) } : p)) };
+}
+
+/** The other players you've named, tile by tile (a blank where a tile still says "Player 3"). */
+export function namedPlayers(g: LifeGame): string[] {
+  return g.players.slice(1).map((p, i) => (p.name === tileName(i + 1) ? "" : p.name));
+}
+
 export function newGame(count: number, names: string[] = [], now = new Date()): LifeGame {
   const n = Math.min(6, Math.max(2, Math.round(count)));
   return {
-    players: Array.from({ length: n }, (_, i) => ({ name: names[i]?.trim() || (i === 0 ? "You" : `Player ${i + 1}`), life: START_LIFE, poison: 0, commander: Array(n).fill(0) })),
+    players: Array.from({ length: n }, (_, i) => ({ name: names[i]?.trim() || tileName(i), life: START_LIFE, poison: 0, commander: Array(n).fill(0) })),
     turn: 1,
     startedAt: now.toISOString(),
   };
@@ -135,14 +149,15 @@ const DAMAGE_KEPT = 12;
 /**
  * How the game stands, to keep with it in the log: each player's life and poison, the turn anyone
  * went out on and why, and the commander damage dealt (biggest first). `commanders` names the other
- * players' commanders by tile (index 0 is you and is ignored), blanks left out.
+ * players' commanders by tile (index 0 is you and is ignored), blanks left out; `who` likewise names
+ * the players themselves, when that was said as the game was logged rather than on the tiles.
  */
-export function gameEnd(g: LifeGame, commanders: readonly (string | undefined)[] = []): GameEnd {
+export function gameEnd(g: LifeGame, commanders: readonly (string | undefined)[] = [], who: readonly (string | undefined)[] = []): GameEnd {
   const players = g.players.map((p, i) => {
     const why = outCause(p);
     const commander = i > 0 ? commanders[i]?.trim() : undefined;
     return {
-      name: p.name.slice(0, 60),
+      name: ((i > 0 && who[i]?.trim()) || p.name).slice(0, 60),
       life: Math.round(p.life),
       ...(p.poison > 0 ? { poison: p.poison } : {}),
       ...(why ? { out: Math.max(1, p.outAt ?? g.turn), why } : {}),

@@ -180,6 +180,14 @@ export const PAGES: MenuPage[] = [
     keywords: ["recap", "month", "year", "wrapped", "review", "look back", "share", "picture", "summary"],
   },
   {
+    route: "/collection/guess",
+    label: "Name the card",
+    hint: "One of your cards a day, from its art alone",
+    area: "collection",
+    place: "more",
+    keywords: ["game", "guess", "quiz", "art", "daily", "name the card", "fun"],
+  },
+  {
     route: "/collection/activity",
     label: "Activity",
     hint: "What came in, moved or left, newest first",
@@ -211,6 +219,7 @@ export const PAGES: MenuPage[] = [
     keywords: ["play", "game", "life counter", "log a game", "record", "wins", "tonight", "game night"],
   },
   { route: "/decks/games", label: "Game log", area: "decks", place: "child", parent: "/decks/play", keywords: ["games", "win rate", "wins", "record", "played"] },
+  { route: "/decks/friends", label: "Friends", area: "decks", place: "child", parent: "/decks/play", keywords: ["friends", "pod", "playgroup", "opponents", "people", "record against"] },
   {
     route: "/decks/game-night",
     label: "Game night",

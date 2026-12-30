@@ -2,17 +2,54 @@
 
 import { useEffect, useState } from "react";
 import type { Pod } from "@/lib/deck/games";
+import { NAME_MAX, pairsToPod, tablePairs } from "@/lib/deck/pod";
 import { cardIndex, refreshCardIndex, searchCardIndex, type IndexCard } from "@/lib/offline/card-index";
 
 /**
- * "Who was at the table", for a game in the log: your seat (1 went first) and the other players'
- * commanders. All of it optional. The names come from the card list on this device (possible
- * commanders only), so it works at the table with no signal; without that list it asks the server.
- * Commanders you've noted before come up first when a field is empty.
+ * "Who was at the table", for a game in the log: your seat (1 went first), and for each other
+ * player who they were and their commander. All of it optional. The commanders' names come from the
+ * card list on this device (possible commanders only), so it works at the table with no signal;
+ * without that list it asks the server. Commanders you've noted before come up first when a field
+ * is empty, and the people you've played with are offered as you type a name.
  */
 
 const RECENT = "game-log.recent-commanders";
 const RECENT_KEEP = 12;
+const FRIENDS = "game-log.friends";
+const FRIENDS_KEEP = 24;
+
+/** People named in games logged from this device, newest first. */
+function recentFriends(): string[] {
+  try {
+    return (JSON.parse(window.localStorage.getItem(FRIENDS) ?? "[]") as string[]).filter((s) => typeof s === "string");
+  } catch {
+    return [];
+  }
+}
+
+/** Remember who was in a game just logged, so their names are offered next time (with no signal too). */
+export function rememberFriends(names: readonly string[] | undefined) {
+  const said = (names ?? []).map((n) => n.trim()).filter(Boolean);
+  if (!said.length) return;
+  try {
+    const seen = new Set<string>();
+    const next = [...said, ...recentFriends()].filter((n) => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, FRIENDS_KEEP);
+    window.localStorage.setItem(FRIENDS, JSON.stringify(next));
+  } catch {
+    // No storage: nothing to remember.
+  }
+}
+
+/** The people to offer for a name: the server's list first, then anyone named on this device since the page was saved. */
+export function useFriends(friends: readonly string[] = []): string[] {
+  const [offered, setOffered] = useState<string[]>([...friends]);
+  const key = friends.join("\n");
+  useEffect(() => {
+    const seen = new Set<string>();
+    setOffered([...key.split("\n"), ...recentFriends()].filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())));
+  }, [key]);
+  return offered;
+}
 
 /** Commanders you've noted lately, newest first. */
 function recent(): string[] {
@@ -24,8 +61,10 @@ function recent(): string[] {
 }
 
 /** Remember the commanders in a game just logged, so they're a tap away next time. */
-export function rememberOpponents(names: readonly string[] | undefined) {
-  if (!names?.length) return;
+export function rememberOpponents(all: readonly string[] | undefined) {
+  // A place where only the player was named holds a blank.
+  const names = (all ?? []).filter(Boolean);
+  if (!names.length) return;
   try {
     const next = [...new Set([...names, ...recent()])].slice(0, RECENT_KEEP);
     window.localStorage.setItem(RECENT, JSON.stringify(next));
@@ -34,24 +73,44 @@ export function rememberOpponents(names: readonly string[] | undefined) {
   }
 }
 
-/** The pod with blanks left out, or undefined when nothing was noted. */
+/** The pod with blanks left out (a player stays when their name or their commander was noted), or undefined when nothing was. */
 export function podToSend(pod: Pod): Pod | undefined {
-  const opponents = (pod.opponents ?? []).map((o) => o.trim()).filter(Boolean);
-  const out: Pod = { ...(pod.seat ? { seat: pod.seat } : {}), ...(opponents.length ? { opponents } : {}) };
+  const out: Pod = { ...(pod.seat ? { seat: pod.seat } : {}), ...pairsToPod(tablePairs(pod)) };
   return Object.keys(out).length ? out : undefined;
 }
 
 const CHIP = "inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-xl border text-sm font-semibold";
 const ON = "border-accent bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-foreground";
 
-export function PodFields({ players, pod, onChange, names }: { players: number; pod: Pod; onChange: (p: Pod) => void; names?: string[] }) {
+export function PodFields({
+  players,
+  pod,
+  onChange,
+  names,
+  friends = [],
+}: {
+  players: number;
+  pod: Pod;
+  onChange: (p: Pod) => void;
+  /** The life counter's names for the tiles (index 0 is you). */
+  names?: string[];
+  /** People you've played with, newest first, to offer as a name is typed. */
+  friends?: string[];
+}) {
   const others = Math.max(0, players - 1);
   const opponents = pod.opponents ?? [];
+  const who = pod.who ?? [];
   const setOpponent = (i: number, name: string) => {
     const next = Array.from({ length: others }, (_, j) => opponents[j] ?? "");
     next[i] = name;
     onChange({ ...pod, opponents: next });
   };
+  const setWho = (i: number, name: string) => {
+    const next = Array.from({ length: others }, (_, j) => who[j] ?? "");
+    next[i] = name;
+    onChange({ ...pod, who: next });
+  };
+  const offered = useFriends(friends);
   return (
     <div className="space-y-3">
       <fieldset className="space-y-1">
@@ -72,10 +131,33 @@ export function PodFields({ players, pod, onChange, names }: { players: number; 
       </fieldset>
       {others > 0 && (
         <div className="space-y-2">
-          <p className="text-sm text-muted">Their commanders</p>
-          {Array.from({ length: others }, (_, i) => (
-            <CommanderField key={i} label={names?.[i + 1] ? `${names[i + 1]}’s commander` : `Player ${i + 2}’s commander`} value={opponents[i] ?? ""} onChange={(v) => setOpponent(i, v)} />
-          ))}
+          <p className="text-sm text-muted">The others: who they were, and their commanders</p>
+          {Array.from({ length: others }, (_, i) => {
+            const tile = names?.[i + 1] ?? `Player ${i + 2}`;
+            const person = who[i]?.trim() || tile;
+            return (
+              <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-2">
+                <input
+                  className="h-11 w-full rounded-xl border border-line bg-panel px-3 text-base md:text-sm"
+                  placeholder={tile}
+                  aria-label={`Who ${tile} was`}
+                  value={who[i] ?? ""}
+                  onChange={(e) => setWho(i, e.target.value)}
+                  maxLength={NAME_MAX}
+                  list={offered.length ? "pod-friends" : undefined}
+                  autoComplete="off"
+                />
+                <CommanderField label={`${person}’s commander`} value={opponents[i] ?? ""} onChange={(v) => setOpponent(i, v)} />
+              </div>
+            );
+          })}
+          {offered.length > 0 && (
+            <datalist id="pod-friends">
+              {offered.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          )}
         </div>
       )}
     </div>

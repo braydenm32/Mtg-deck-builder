@@ -152,8 +152,8 @@ export function CommanderSuggestions({ list, theme, startQuery }: { list: Comman
   );
 }
 
-/** The commander's picture and rules text, with the button that starts the deck. */
-function CommanderPreview({ s, href, onClose }: { s: CommanderSuggestion; href: string; onClose: () => void }) {
+/** The commander's picture and rules text, with the button that starts the deck. `children` go under the buttons (Surprise me's Another). */
+export function CommanderPreview({ s, href, onClose, children }: { s: CommanderSuggestion; href: string; onClose: () => void; children?: React.ReactNode }) {
   // A two-faced card shows one face at a time; Turn over shows the other.
   const faces = s.faces?.filter((f) => f.imageNormal) ?? [];
   const [face, setFace] = useState(0);
@@ -206,6 +206,7 @@ function CommanderPreview({ s, href, onClose }: { s: CommanderSuggestion; href: 
             Open the card page
           </Link>
         )}
+        {children}
       </div>
     </Sheet>
   );
