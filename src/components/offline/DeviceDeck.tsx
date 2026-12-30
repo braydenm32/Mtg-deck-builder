@@ -155,7 +155,7 @@ export function DeviceDeck({
     <>
       <TopBar inPage title={title} counts={model ? tabCounts(model) : counts} actions={actions} />
       <DeckPendingEdits deckId={deckId} counted={!!model} />
-      {model && Tabs && tab && snap ? <Tabs v={model} snap={snap.data} tab={tab} group={search.get("group")} /> : children}
+      {model && Tabs && tab && snap ? <Tabs v={model} snap={snap.data} tab={tab} group={search.get("group")} view={search.get("view")} /> : children}
     </>
   );
 }

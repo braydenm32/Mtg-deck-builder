@@ -9,24 +9,27 @@ import { OverviewView } from "@/components/deck/OverviewView";
 import { UpgradesView } from "@/components/deck/UpgradesView";
 import { comboPoolOf, finishAnalysis, inputsFor } from "@/lib/deck/analysis";
 import type { DeviceDeck } from "@/lib/offline/deck-model";
+import { chooseView, savedView } from "@/lib/view-pref";
 import type { DeckSnapshot } from "@/lib/offline/deck-snapshot";
 import type { DeviceTab } from "./DeviceDeck";
 
-export type DeviceTabsProps = { v: DeviceDeck; snap: DeckSnapshot; tab: DeviceTab; group: string | null };
+export type DeviceTabsProps = { v: DeviceDeck; snap: DeckSnapshot; tab: DeviceTab; group: string | null; view?: string | null };
 
 /**
  * A deck tab drawn on the device (see DeviceDeck): the same views the server draws, from the device's
  * copy of the deck as its waiting edits leave it. The Overview's analysis is worked out here too, with
  * the combos found again among the ones Spellbook gave for the deck.
  */
-export function DeviceTabs({ v: model, snap, tab, group }: DeviceTabsProps) {
+export function DeviceTabs({ v: model, snap, tab, group, view }: DeviceTabsProps) {
   const v = model as LoadedDeck;
   switch (tab) {
     case "overview":
       return <Overview v={v} snap={snap} />;
     case "cards": {
       const g = groupOf(group ?? undefined);
-      return <CardsView v={v} groups={[...GROUPS]} group={g} keys={cardGroups(v, g)} label={(k) => groupLabel(k, g)} />;
+      // Rows or piles, as the server would choose: the address, else what this device used last.
+      const shown = chooseView("deck", view ?? undefined, typeof document === "undefined" ? undefined : savedView("deck", document.cookie));
+      return <CardsView v={v} groups={[...GROUPS]} group={g} keys={cardGroups(v, g)} label={(k) => groupLabel(k, g)} view={shown} />;
     }
     case "missing":
       return <MissingView v={v} pv={snap.pv} />;

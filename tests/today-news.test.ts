@@ -172,8 +172,9 @@ describe("new-set digest", () => {
         id: deckId,
         name: "Trinkets",
         picks: [
-          { oracleId: BOMB.oracle_id, name: "Set Bomb", out: "Weak Trinket" },
-          { oracleId: PREVIEW.oracle_id, name: "Green Preview", out: "Other Trinket" },
+          // Each pick carries its picture, for Today's Coming up.
+          { oracleId: BOMB.oracle_id, name: "Set Bomb", out: "Weak Trinket", image: "s.jpg" },
+          { oracleId: PREVIEW.oracle_id, name: "Green Preview", out: "Other Trinket", image: "s.jpg" },
         ],
       },
     ]);

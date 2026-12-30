@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { cardAvailability } from "@/lib/collection/availability";
@@ -7,6 +8,9 @@ import { CollectionList } from "@/components/CollectionList";
 import { CollectionSearch } from "@/components/CollectionSearch";
 import { BulkSelect } from "@/components/collection/BulkSelect";
 import { CollectionGrid } from "@/components/collection/CollectionGrid";
+import { CardPane } from "@/components/cards/CardPane";
+import { RememberView } from "@/components/shell/RememberView";
+import { chooseView, VIEWS } from "@/lib/view-pref";
 import { knownLocations } from "@/lib/collection/locations";
 import { viewTotals } from "@/lib/collection/summary";
 import { money } from "@/components/ui";
@@ -42,8 +46,10 @@ function sections(cards: CollectionCard[]) {
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
 
 export default async function CollectionPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
-  const f = parseFilters(sp);
+  const [sp, jar] = await Promise.all([searchParams, cookies()]);
+  // Rows or pictures: as the address says, else as this device last showed it.
+  const view = chooseView("collection", sp.view, jar.get(VIEWS.collection.cookie)?.value);
+  const f = { ...parseFilters(sp), view: view === "grid" ? ("grid" as const) : undefined };
   const db = await getDb();
   // The set list for the filters loads when they open (/api/collection/sets); here only the chosen set's name.
   const [result, pv, places, set, batch] = await Promise.all([
@@ -101,6 +107,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
 
   return (
     <CollectionSearch f={f} params={params} set={set} places={places.map((p) => p.location)} hidePrices={pv.hide} summary={summary} cameIn={cameIn}>
+      <RememberView screen="collection" view={view} />
       {unknown.length > 0 && (
         <p className="mb-3 text-[13px] text-muted">
           Left out of the search, as it isn&rsquo;t something it understands: {unknown.map((u) => `“${u}”`).join(", ")}. The filters button has search tips.
@@ -131,6 +138,8 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
         </div>
       ) : (
         <div className="space-y-4">
+          {/* On a wide laptop the card under the pointer stays in view, large, beside the rows. */}
+          <CardPane on={view === "list"}>
           <BulkSelect query={new URLSearchParams(params).toString()} total={totals.unique} places={places} current={f.loc}>
             {sections(cards).map((sec, i) => (
               <section key={`${sec.title}-${i}`} className={sec.title ? "space-y-2 pt-2 first:pt-0" : undefined} aria-label={sec.title || undefined}>
@@ -143,6 +152,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
               </section>
             ))}
           </BulkSelect>
+          </CardPane>
           {pages > 1 && (
             <nav aria-label="Pages" className="flex items-center justify-between gap-2">
               {page > 1 ? (

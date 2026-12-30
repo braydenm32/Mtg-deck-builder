@@ -8,11 +8,14 @@ import { meta } from "@/db/schema";
 import { DEFAULT_PRICE_VIEW, type Currency, type PriceView } from "./money";
 import { getUsdToAud } from "./prices/currency";
 import { readMeta } from "@/lib/meta";
+import type { HomeChoice } from "@/lib/today/sections";
 
 export type AppSettings = {
   /** Hide prices everywhere in the app. */
   hidePrices: boolean;
   currency: Currency;
+  /** Today's sections under "Needs you": only the ones switched off are kept, as `false`. */
+  today?: HomeChoice;
 };
 
 export const DEFAULT_SETTINGS: AppSettings = { hidePrices: false, currency: "USD" };
@@ -29,7 +32,9 @@ export async function getSettings(db: Db): Promise<AppSettings> {
 }
 
 export async function saveSettings(db: Db, patch: Partial<AppSettings>): Promise<AppSettings> {
-  const next = { ...(await getSettings(db)), ...patch };
+  const saved = await getSettings(db);
+  // Today's sections are switched one at a time: a change to one keeps the others.
+  const next = { ...saved, ...patch, ...(patch.today ? { today: { ...saved.today, ...patch.today } } : {}) };
   const value = JSON.stringify(next);
   await db.insert(meta).values({ key: KEY, value }).onConflictDoUpdate({ target: meta.key, set: { value } });
   return next;

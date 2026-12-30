@@ -3,6 +3,7 @@ import { passwordConfigured } from "@/lib/auth";
 import { backupAge, lastBackup } from "@/lib/backup";
 import { SettingsForm } from "@/components/SettingsForm";
 import { ThemeChoice } from "@/components/ThemeChoice";
+import { TodaySections } from "@/components/TodaySections";
 import { TwoStepSignIn } from "@/components/TwoStepSignIn";
 import { YourData } from "@/components/YourData";
 import { formatDate } from "@/lib/format";
@@ -25,11 +26,12 @@ export default async function SettingsPage() {
     lastBackup(db),
     locked ? recentFailures(db) : 0,
   ]);
-  // The top bar says "Settings", so the page is just the form: prices, this device's theme and Add button, then your data.
+  // The top bar says "Settings", so the page is just the form: prices, this device's theme, what Today shows, the Add button, then your data.
   return (
     <div className="max-w-xl space-y-3">
       <SettingsForm initial={settings} rate={{ audPerUsd: rate.rate, date: rate.date ? formatDate(rate.date) : null }} />
       <ThemeChoice initial={theme} />
+      <TodaySections initial={settings.today} />
       <AddTabChoice />
       <YourData lastBackup={last ? backupAge(last.at) : null} />
       {locked && <TwoStepSignIn on={totpConfigured()} wrongTries={wrongTries} authSecret={!!process.env.AUTH_SECRET} />}

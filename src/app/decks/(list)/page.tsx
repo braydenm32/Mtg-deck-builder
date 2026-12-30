@@ -1,7 +1,10 @@
 import Image from "next/image";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { getDb } from "@/db/client";
 import { DeckToast } from "@/components/deck/DeckRowActions";
+import { artCrop } from "@/components/deck/slots";
+import { RememberView } from "@/components/shell/RememberView";
 import { Badge, ColorPips, money, Progress } from "@/components/ui";
 import { Chip, fmt, joinAnd, plural, PRIMARY, SECONDARY, someNames } from "@/components/decks/bits";
 import { sharedCards } from "@/lib/deck/allocate";
@@ -12,6 +15,7 @@ import { themeLabel } from "@/lib/deck/themes";
 import { formatDate } from "@/lib/format";
 import { getPriceView } from "@/lib/settings";
 import type { PriceView } from "@/lib/money";
+import { chooseView, VIEWS } from "@/lib/view-pref";
 
 export const dynamic = "force-dynamic";
 
@@ -32,9 +36,12 @@ const STATUS_TONE = { idea: "muted", building: "muted", built: "ok", retired: "m
 
 type DeckSummary = Awaited<ReturnType<typeof listDecks>>[number];
 
-export default async function DecksPage({ searchParams }: { searchParams: Promise<{ folder?: string }> }) {
+export default async function DecksPage({ searchParams }: { searchParams: Promise<{ folder?: string; view?: string }> }) {
   const db = await getDb();
-  const [all, shared, pv, sp, played] = await Promise.all([listDecks(db), sharedCards(db), getPriceView(), searchParams, playLines(db)]);
+  const [all, shared, pv, sp, played, jar] = await Promise.all([listDecks(db), sharedCards(db), getPriceView(), searchParams, playLines(db), cookies()]);
+  // Art tiles or the smaller rows: as the address says, else as this device last showed them.
+  const view = chooseView("decks", sp.view, jar.get(VIEWS.decks.cookie)?.value);
+  const tiles = view === "tiles";
   // A folder (?folder=) shows only its decks; pinned decks lead either way.
   const folders = folderCounts(all);
   const folder = folders.some((f) => f.name === sp.folder) ? sp.folder : undefined;
@@ -70,11 +77,13 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
         <>
           {/* One quiet line, and the screen's one main button. */}
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted tabular-nums">{groups.map((g) => g.count(g.decks.length)).join(" · ")}</p>
+            <p className="min-w-0 flex-1 text-sm text-muted tabular-nums">{groups.map((g) => g.count(g.decks.length)).join(" · ")}</p>
+            <ViewToggle tiles={tiles} folder={folder} />
             <Link href="/decks/new" className={PRIMARY}>
               New deck
             </Link>
           </div>
+          <RememberView screen="decks" view={view} />
 
           {folders.length > 0 && <FolderChips folders={folders} current={folder} total={all.length} />}
 
@@ -98,7 +107,7 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
           )}
 
           {/* Building, then ideas, then built: each tile carries its status chip, so no group headings. */}
-          {active.length > 0 && <DeckGrid decks={active} pv={pv} played={played} label="Your decks" />}
+          {active.length > 0 && <DeckGrid decks={active} pv={pv} played={played} label="Your decks" tiles={tiles} />}
 
           {/* Retired decks stay, quietly, below the rest. */}
           {retired.length > 0 && (
@@ -138,25 +147,109 @@ function FolderChips({ folders, current, total }: { folders: { name: string; cou
   );
 }
 
-function DeckGrid({ decks, pv, played, label }: { decks: DeckSummary[]; pv: PriceView; played: Map<number, PlayLine>; label: string }) {
+function DeckGrid({ decks, pv, played, label, tiles = false }: { decks: DeckSummary[]; pv: PriceView; played: Map<number, PlayLine>; label: string; tiles?: boolean }) {
   return (
-    <ul aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <ul aria-label={label} className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${tiles ? "min-[1360px]:grid-cols-3" : ""}`}>
       {decks.map((d) => (
         <li key={d.id} className="min-w-0">
-          <DeckTile deck={d} pv={pv} played={played.get(d.id)} />
+          {tiles ? <ArtTile deck={d} pv={pv} played={played.get(d.id)} /> : <DeckTile deck={d} pv={pv} played={played.get(d.id)} />}
         </li>
       ))}
     </ul>
   );
 }
 
-/** A deck at a glance: commander art, status, how far along it is, what's left to get, and its record once it has games. */
-function DeckTile({ deck: d, pv, played }: { deck: DeckSummary; pv: PriceView; played?: PlayLine }) {
-  const cmd = d.commanders[0];
+/** Art tiles or rows: one quiet button, as on Collection. The choice is kept on this device. */
+function ViewToggle({ tiles, folder }: { tiles: boolean; folder?: string }) {
+  const label = tiles ? "Show as a list" : "Show as pictures";
+  return (
+    <Link
+      href={`/decks?${folder ? `folder=${encodeURIComponent(folder)}&` : ""}view=${tiles ? "rows" : "tiles"}`}
+      scroll={false}
+      aria-label={label}
+      title={label}
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-panel hover:text-foreground"
+    >
+      {tiles ? (
+        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+        </svg>
+      ) : (
+        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+          <rect x="4" y="4" width="6.5" height="7" rx="1" />
+          <rect x="13.5" y="4" width="6.5" height="7" rx="1" />
+          <rect x="4" y="13" width="6.5" height="7" rx="1" />
+          <rect x="13.5" y="13" width="6.5" height="7" rx="1" />
+        </svg>
+      )}
+    </Link>
+  );
+}
+
+/** What's under a deck's name on either kind of tile: who leads it, how far along it is, what's left to get, its record. */
+function TileFacts({ deck: d, pv, played }: { deck: DeckSummary; pv: PriceView; played?: PlayLine }) {
   const retired = d.status === "retired";
   const empty = d.progress.total <= d.commanders.length;
   const cost = d.toAcquire > 0 && d.costToFinish > 0 ? money(d.costToFinish, pv) : null;
   const theme = d.theme ? themeLabel(d.theme) : null;
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+        <span className="min-w-0 truncate">
+          {d.commanders.map((c) => c.name).join(" + ")}
+          {theme ? ` · ${theme}` : ""}
+        </span>
+        {d.colorIdentity && <ColorPips identity={d.colorIdentity} />}
+      </span>
+      {retired ? null : empty ? (
+        <span className="block text-xs text-muted">Nothing picked yet</span>
+      ) : (
+        <>
+          <Progress value={d.progress.placed} max={d.progress.of} label={`${d.name}: ${d.progress.placed} of ${d.progress.of} in hand`} />
+          <span className="flex flex-wrap justify-between gap-x-3 text-xs text-muted tabular-nums">
+            <span>
+              {d.progress.placed} of {d.progress.of} in hand
+            </span>
+            {d.toAcquire > 0 && (
+              <span>
+                {fmt(d.toAcquire)} to get{cost ? `, about ${cost}` : ""}
+              </span>
+            )}
+          </span>
+        </>
+      )}
+      {played && <span className="block truncate text-xs text-muted tabular-nums">{playWords(played, formatDate)}</span>}
+    </>
+  );
+}
+
+/** A deck as its commander's art, with its name over it (the deck page's own banner, smaller), then the same facts as a row. */
+function ArtTile({ deck: d, pv, played }: { deck: DeckSummary; pv: PriceView; played?: PlayLine }) {
+  const art = artCrop(d.commanders[0]?.imageNormal);
+  return (
+    <Link href={`/decks/${d.id}`} className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-panel hover:border-accent">
+      <span className="relative block h-28 bg-skeleton">
+        {art && <Image src={art} alt="" fill sizes="(min-width: 1360px) 320px, (min-width: 640px) 50vw, 100vw" className="object-cover" />}
+        <span className="absolute inset-0 bg-linear-to-t from-panel via-panel/40 to-transparent" />
+        <span className="absolute inset-x-0 bottom-0 flex items-center gap-2 px-3 pb-1.5">
+          {d.pinned && <PinIcon />}
+          <span className="min-w-0 flex-1 truncate text-lg font-semibold leading-tight [font-family:var(--font-sora)] [text-shadow:0_1px_8px_var(--art-shadow,rgb(0_0_0/0.6))]">{d.name}</span>
+          <Badge tone={STATUS_TONE[d.status]} className="bg-panel/80">
+            {STATUS_LABEL[d.status]}
+          </Badge>
+        </span>
+      </span>
+      <span className="min-w-0 flex-1 space-y-1.5 px-3 pt-1.5 pb-3">
+        <TileFacts deck={d} pv={pv} played={played} />
+      </span>
+    </Link>
+  );
+}
+
+/** A deck at a glance, as a row: commander card, status, how far along it is, what's left to get, and its record once it has games. */
+function DeckTile({ deck: d, pv, played }: { deck: DeckSummary; pv: PriceView; played?: PlayLine }) {
+  const cmd = d.commanders[0];
+  const retired = d.status === "retired";
   return (
     <Link
       href={`/decks/${d.id}`}
@@ -171,31 +264,7 @@ function DeckTile({ deck: d, pv, played }: { deck: DeckSummary; pv: PriceView; p
           <span className="min-w-0 flex-1 truncate font-medium">{d.name}</span>
           <Badge tone={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Badge>
         </span>
-        <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
-          <span className="min-w-0 truncate">
-            {d.commanders.map((c) => c.name).join(" + ")}
-            {theme ? ` · ${theme}` : ""}
-          </span>
-          {d.colorIdentity && <ColorPips identity={d.colorIdentity} />}
-        </span>
-        {retired ? null : empty ? (
-          <span className="block text-xs text-muted">Nothing picked yet</span>
-        ) : (
-          <>
-            <Progress value={d.progress.placed} max={d.progress.of} label={`${d.name}: ${d.progress.placed} of ${d.progress.of} in hand`} />
-            <span className="flex flex-wrap justify-between gap-x-3 text-xs text-muted tabular-nums">
-              <span>
-                {d.progress.placed} of {d.progress.of} in hand
-              </span>
-              {d.toAcquire > 0 && (
-                <span>
-                  {fmt(d.toAcquire)} to get{cost ? `, about ${cost}` : ""}
-                </span>
-              )}
-            </span>
-          </>
-        )}
-        {played && <span className="block truncate text-xs text-muted tabular-nums">{playWords(played, formatDate)}</span>}
+        <TileFacts deck={d} pv={pv} played={played} />
       </span>
     </Link>
   );

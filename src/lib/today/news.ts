@@ -49,11 +49,15 @@ const PER_DECK = 4;
 /** Decks the news looks at: the ones you play or are putting together. */
 const ACTIVE = ["building", "built"] as const;
 
-export type Pick = { oracleId: string; name: string; out: string };
+/** `image`: the card's small picture, on a new set's picks (Today's Coming up shows them). */
+export type Pick = { oracleId: string; name: string; out: string; image?: string | null };
 export type DeckPicks = { id: number; name: string; picks: Pick[] };
 
 export type NewCardsNews = { at: string; upTo: string; basedOn?: string; cards: number; decks: DeckPicks[]; dismissedAt?: string };
-export type NewSetNews = { at: string; basedOn?: string; set?: SetInfo; cards: number; decks: DeckPicks[]; dismissedAt?: string };
+/** `format`: bumped when what's kept changes shape, so the nightly check works it out again. */
+export type NewSetNews = { at: string; basedOn?: string; format?: number; set?: SetInfo; cards: number; decks: DeckPicks[]; dismissedAt?: string };
+/** 2: picks carry their pictures. */
+const SET_FORMAT = 2;
 export type FormatNews = {
   at: string;
   changes: FormatListChange[];
@@ -164,6 +168,15 @@ async function picksFor(db: Db, ids: readonly string[], opts: { pretend?: boolea
 
 const distinct = (decksList: DeckPicks[]) => new Set(decksList.flatMap((d) => d.picks.map((p) => p.oracleId))).size;
 
+/** The picks with each card's small picture: one read for all of them. */
+async function withPictures(db: Db, found: DeckPicks[]): Promise<DeckPicks[]> {
+  const ids = [...new Set(found.flatMap((d) => d.picks.map((p) => p.oracleId)))];
+  if (!ids.length) return found;
+  const rows = await db.select({ oracleId: cards.oracleId, image: cards.imageSmall }).from(cards).where(inArray(cards.oracleId, ids));
+  const image = new Map(rows.map((r) => [r.oracleId, r.image]));
+  return found.map((d) => ({ ...d, picks: d.picks.map((p) => ({ ...p, image: image.get(p.oracleId) ?? null })) }));
+}
+
 /* ---------------------------- new cards in ---------------------------- */
 
 /**
@@ -214,7 +227,7 @@ export function freshSets(list: readonly SetInfo[], now = Date.now()): SetInfo[]
 export async function refreshSetDigest(db: Db, list: readonly SetInfo[], now = new Date()): Promise<NewSetNews | undefined> {
   const [raw, cardData] = await Promise.all([readMeta(db, NEW_SET), readMeta(db, "bulk:default_cards:updated_at")]);
   const saved = parse<NewSetNews>(raw);
-  if (saved && cardData && saved.basedOn === cardData) return saved;
+  if (saved && cardData && saved.basedOn === cardData && saved.format === SET_FORMAT) return saved;
   const today = now.toISOString().slice(0, 10);
   for (const set of freshSets(list, now.getTime())) {
     const rows = await db
@@ -229,11 +242,12 @@ export async function refreshSetDigest(db: Db, list: readonly SetInfo[], now = n
     const ids = usable.map((r) => r.oracleId);
     if (!ids.length) continue;
     const previews = new Map(usable.filter((r) => r.legal !== "legal").map((r) => [r.oracleId, r.colorIdentity]));
-    const found = await picksFor(db, ids, { pretend: true, previews });
+    const found = await withPictures(db, await picksFor(db, ids, { pretend: true, previews }));
     const sameSet = saved?.set?.code === set.code;
     const next: NewSetNews = {
       at: sameSet && saved ? saved.at : now.toISOString(),
       basedOn: cardData,
+      format: SET_FORMAT,
       set,
       cards: distinct(found),
       decks: found,
@@ -243,7 +257,7 @@ export async function refreshSetDigest(db: Db, list: readonly SetInfo[], now = n
     await save(db, NEW_SET, next);
     return next;
   }
-  const none: NewSetNews = { at: now.toISOString(), basedOn: cardData, cards: 0, decks: [] };
+  const none: NewSetNews = { at: now.toISOString(), basedOn: cardData, format: SET_FORMAT, cards: 0, decks: [] };
   await save(db, NEW_SET, none);
   return none;
 }
