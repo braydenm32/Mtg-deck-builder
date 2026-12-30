@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { DeckRow, LoadedDeck } from "@/app/decks/[id]/data";
+import { CardPane } from "@/components/cards/CardPane";
 import { DeckAddCard } from "@/components/DeckAddCard";
+import { RememberView } from "@/components/shell/RememberView";
 import { DeckToast } from "./DeckRowActions";
 import { DeckRows, RowGroup } from "./DeckRows";
 import { DeckStacks } from "./DeckStacks";
@@ -24,7 +26,7 @@ export function CardsView({
   group: string;
   keys: [string, DeckRow[]][];
   label: (k: string) => string;
-  /** "stacks" shows the cards as piles of card images; the list is the default. */
+  /** "stacks" shows the cards as piles of card images. The page passes the view this device used last. */
   view?: "list" | "stacks";
 }) {
   const maybe = v.cards.filter((c) => c.board === "maybe");
@@ -40,7 +42,7 @@ export function CardsView({
           {groups.map((g) => (
             <Link
               key={g.key}
-              href={`?group=${g.key}${view === "stacks" ? "&view=stacks" : ""}`}
+              href={`?group=${g.key}&view=${view}`}
               aria-current={g.key === group ? "true" : undefined}
               className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm ${g.key === group ? "border-transparent bg-foreground font-semibold text-background" : "border-line text-muted hover:text-foreground"}`}
             >
@@ -53,7 +55,7 @@ export function CardsView({
           {(["list", "stacks"] as const).map((x) => (
             <Link
               key={x}
-              href={`?group=${group}${x === "stacks" ? "&view=stacks" : ""}`}
+              href={`?group=${group}&view=${x}`}
               aria-current={x === view ? "true" : undefined}
               className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm ${x === view ? "border-transparent bg-foreground font-semibold text-background" : "border-line text-muted hover:text-foreground"}`}
             >
@@ -73,16 +75,22 @@ export function CardsView({
       {view === "stacks" && keys.length > 0 && (
         <DeckStacks v={v} piles={[...keys.map(([k, rows]) => ({ key: k, title: label(k), rows })), ...(maybe.length ? [{ key: "maybe", title: "Maybeboard", rows: maybe }] : [])]} />
       )}
-      {view === "list" && keys.map(([k, rows]) => (
-        <RowGroup key={k} title={label(k)} count={rows.reduce((n, c) => n + c.quantity, 0)}>
-          <DeckRows deckId={v.deck.id} rows={rows} art columns />
-        </RowGroup>
-      ))}
-      {view === "list" && maybe.length > 0 && (
-        <RowGroup title="Maybeboard" count={maybe.length} help="Not in the 100. Move a card into the deck from its ⋯ menu.">
-          <DeckRows deckId={v.deck.id} rows={maybe} art columns />
-        </RowGroup>
+      {/* On a wide laptop the card under the pointer stays in view, large, beside the rows. */}
+      {view === "list" && keys.length + maybe.length > 0 && (
+        <CardPane gap="space-y-5">
+          {keys.map(([k, rows]) => (
+            <RowGroup key={k} title={label(k)} count={rows.reduce((n, c) => n + c.quantity, 0)}>
+              <DeckRows deckId={v.deck.id} rows={rows} art columns />
+            </RowGroup>
+          ))}
+          {maybe.length > 0 && (
+            <RowGroup title="Maybeboard" count={maybe.length} help="Not in the 100. Move a card into the deck from its ⋯ menu.">
+              <DeckRows deckId={v.deck.id} rows={maybe} art columns />
+            </RowGroup>
+          )}
+        </CardPane>
       )}
+      <RememberView screen="deck" view={view} />
       <DeckToast />
     </div>
   );

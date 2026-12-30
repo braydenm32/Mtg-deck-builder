@@ -148,9 +148,9 @@ export function CollectionSearch({
   const viewHref = (() => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v && k !== "view") q.set(k, v);
-    if (f.view !== "grid") q.set("view", "grid");
-    const s = q.toString();
-    return s ? `/collection?${s}` : "/collection";
+    // Always named, so the page can remember the choice either way (RememberView).
+    q.set("view", f.view === "grid" ? "list" : "grid");
+    return `/collection?${q.toString()}`;
   })();
   const chips: { label: string; href: string }[] = [];
   if (f.ci) chips.push({ label: f.ci === "C" ? "Colourless" : `${MODE_LABEL[f.ciMode ?? "within"]} ${f.ci}`, href: without("ci", "ciMode") });

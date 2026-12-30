@@ -10,7 +10,8 @@ import { summarizePage } from "@/lib/deck/typical";
  * EDHREC's public JSON pages (json.edhrec.com). There is no official API and EDHREC's terms
  * restrict automated access; Brayden confirmed on 2026-11-16 that permission is fine for this
  * personal app. We still keep use polite and easy to switch off:
- * - only fetched when you open or build a deck, never crawled
+ * - only fetched when you open or build a deck, never crawled (and, once a day at most, the two
+ *   "past week" lists Today shows: src/lib/today/home.ts)
  * - cached in SQLite for 7 days (404s too); an older copy is shown while a new one is fetched
  *   in the background
  * - at most one request per second, and none waits more than 8 seconds
@@ -105,11 +106,12 @@ async function save(db: Db, key: string, json: string, status: number) {
 /**
  * Fetch a page now when it isn't cached or is a week old; true when a new copy was saved. Doesn't read
  * the cached page itself (it's large): a network error saves nothing, and the old copy stays.
+ * `maxAgeMs`: for the two "past week" lists on Today, which go out of date sooner than a commander's page.
  */
-export async function fetchIfStale(db: Db, path: string, opts: { fetchImpl?: typeof politeFetch } = {}): Promise<boolean> {
+export async function fetchIfStale(db: Db, path: string, opts: { fetchImpl?: typeof politeFetch; maxAgeMs?: number } = {}): Promise<boolean> {
   if (!edhrecEnabled()) return false;
   const [cached] = await db.select({ fetchedAt: edhrecCache.fetchedAt }).from(edhrecCache).where(eq(edhrecCache.key, path));
-  if (cached && Date.now() - Date.parse(cached.fetchedAt) < TTL_MS) return false;
+  if (cached && Date.now() - Date.parse(cached.fetchedAt) < (opts.maxAgeMs ?? TTL_MS)) return false;
   return (await fetchPage(db, path, opts, undefined)) !== undefined;
 }
 

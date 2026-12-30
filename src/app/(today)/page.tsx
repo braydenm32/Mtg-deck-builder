@@ -14,19 +14,25 @@ import { cardsNeedingAHome, type NeedsAHome } from "@/lib/collection/needs-home"
 import { wholeCollectionTotals } from "@/lib/collection/summary";
 import { todayStats } from "@/lib/collection/stats";
 import { sharedCards } from "@/lib/deck/allocate";
-import { playLines, type PlayLine } from "@/lib/deck/games";
+import { refreshInBackground } from "@/lib/background";
+import { listGames, playLines, type PlayLine } from "@/lib/deck/games";
+import { keptReady, refreshReady } from "@/lib/deck/ready";
 import { listDecks, STATUS_LABEL } from "@/lib/deck/store";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { getPriceView } from "@/lib/settings";
+import { getPriceView, getSettings } from "@/lib/settings";
+import { BOX_PICKS, comingUp, homeShows, lately, pickOfDay, readWeek, refreshWeek, resumeDeck, resumeStep, today, weekDue, type HomeSection } from "@/lib/today/home";
 import { alertLine, listAlerts } from "@/lib/prices/alerts";
 import { priceState, pricesDue, readMovers, refreshPrices } from "@/lib/prices/daily";
 import { changeLabel, FORMAT, NEW_CARDS, NEW_SET, newsToShow, readTodayNews, refreshNewCards, type DeckPicks, type FormatNews } from "@/lib/today/news";
 import { DismissNews } from "./DismissNews";
+import { ComingUpSection, FromYourBoxes, LatelySection, Resume, ThisWeek } from "./Home";
 
 export const dynamic = "force-dynamic";
 
 /*
- * Today: "what needs me?" in one glance, then onward (docs/design/1-usage-audit.md §4).
+ * Today: "what needs me?" in one glance, then onward (docs/design/1-usage-audit.md §4), and under
+ * that a home screen: your last deck, a commander from your boxes, the week in Commander, the next
+ * set and what's happened lately (src/lib/today/home.ts). "Needs you" stays the only list of jobs.
  * Every number comes from a library function; this page only decides what to show and in what order.
  */
 
@@ -64,7 +70,11 @@ export default async function Today() {
   const db = await getDb();
   // Everything the page shows, asked for together (the settings and bookkeeping in one read of
   // `meta`, see readMeta): it used to be one round of reads to decide what to show, then the rest.
-  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news, played] = await Promise.all([
+  // Which of the home sections are on (Settings): read with the rest of `meta`, and the two sections
+  // that need reads of their own start as soon as it's known, alongside everything else.
+  const settings = getSettings(db);
+  const whenOn = <T,>(key: HomeSection, read: () => Promise<T>) => settings.then((st) => (homeShows(st.today, key) ? read() : undefined));
+  const [stats, cardState, prices, decks, shared, homeless, collection, batches, pv, movers, alerts, backup, news, played, { today: choice }, ready, week, recent, lastGames] = await Promise.all([
     todayStats(db),
     cardDataState(db),
     priceState(db),
@@ -81,6 +91,12 @@ export default async function Today() {
     readTodayNews(db),
     // Each played deck's record, for its tile: one small grouped read.
     playLines(db),
+    settings,
+    // Kept rows, read with the rest of `meta`: the commanders ready to build, and EDHREC's week.
+    keptReady(db),
+    readWeek(db),
+    whenOn("lately", () => lately(db)),
+    whenOn("lately", () => listGames(db, { limit: 1 })),
   ]);
   const noCardData = stats.cards === 0;
   // Card data older than a week refreshes itself in the background (new sets, prices). The very
@@ -96,6 +112,13 @@ export default async function Today() {
 
   if (!stats.hasCopies) return <FirstRun noCardData={noCardData} cardState={cardState} deckCount={decks.length} />;
   const now = Date.now();
+  const on = (key: HomeSection) => homeShows(choice, key);
+  const day = today(new Date(now));
+  // The next set, from the news the nightly card check keeps: under "Coming up" rather than "Needs you".
+  const nextSet = on("comingUp") ? comingUp(news.newSet, day) : undefined;
+  // The kept rows are brought up to date after the page has gone: it never waits on them, or on EDHREC.
+  if (on("boxes") && ready.due) refreshReady(db);
+  if (on("week") && weekDue(week, news.collectionVersion, now)) refreshInBackground("today:week", () => refreshWeek(db, news.collectionVersion));
 
   /* ---------- Needs you, in the order you'd do them: cards in, then plan, then build ---------- */
 
@@ -198,7 +221,8 @@ export default async function Today() {
       </NewsRow>,
     );
   }
-  if (shown.newSet?.set) {
+  // A new set's cards sit under "Coming up" when that section shows it; with the section off, here as before.
+  if (shown.newSet?.set && !nextSet) {
     const n = shown.newSet;
     const set = n.set!;
     const out = set.releasedAt && set.releasedAt > new Date(now).toISOString().slice(0, 10) ? ` · out ${formatDate(set.releasedAt)}` : "";
@@ -259,7 +283,14 @@ export default async function Today() {
   // Same function and wording as the Collection page, so the two lines always agree.
   const price = money(collection.value, pv);
   const value = price && collection.estimated + collection.unpriced > 0 && !price.startsWith("≈") ? `≈ ${price}` : price;
-  const shownDecks = active.slice(0, DECKS_SHOWN);
+  /* ---------- the home sections: things to look at, none of them a job ---------- */
+  const resume = on("resume") ? resumeDeck(active, played) : undefined;
+  // A commander you own that leads none of your decks, ideas included: a different one each day.
+  const leading = new Set(active.flatMap((d) => d.commanders.map((c) => c.oracleId)));
+  const boxPick = on("boxes") ? pickOfDay(ready.list.filter((c) => !leading.has(c.oracleId)).slice(0, BOX_PICKS), day) : undefined;
+  const thisWeek = on("week") && week && week.commanders.length + week.cards.length > 0 ? week : undefined;
+  // The deck above has its own panel, so the tiles show the next ones.
+  const shownDecks = active.filter((d) => d.id !== resume?.id).slice(0, DECKS_SHOWN);
   // The week's biggest mover, when it's worth a mention and the check is recent.
   const top = movers && now - Date.parse(movers.at) < 3 * DAY ? [...movers.up, ...movers.down].sort((a, b) => Math.abs(b.change) - Math.abs(a.change))[0] : undefined;
   const topLine = top && Math.abs(top.change) >= MOVER_LINE_USD ? money(Math.abs(top.change), pv) : null;
@@ -267,8 +298,10 @@ export default async function Today() {
   return (
     <>
       <DeckToast />
-      <div className="space-y-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-8 lg:space-y-0">
-        <section aria-labelledby="needs-you" className="space-y-3">
+      {/* A phone reads straight down: jobs, then your own things, then the wider game. A laptop puts
+          the wider game under the jobs, and your own things beside both. */}
+      <div className="space-y-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-8 lg:space-y-0">
+        <section aria-labelledby="needs-you" className="space-y-3 lg:col-start-1 lg:row-start-1">
           <h2 id="needs-you" className="flex min-h-11 items-center text-lg font-semibold">
             Needs you
           </h2>
@@ -284,62 +317,79 @@ export default async function Today() {
           )}
         </section>
 
-        <div className="space-y-4">
-          <section aria-labelledby="your-decks" className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="your-decks" className="text-lg font-semibold">
-                Your decks
-              </h2>
-              <Link
-                href="/decks/new"
-                className="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg hover:opacity-90"
-              >
-                New deck
-              </Link>
-            </div>
-            {shownDecks.length === 0 ? (
-              <p className="rounded-xl border border-line bg-panel p-4 text-sm text-muted">
-                No decks yet. Pick a commander you own and a theme, and the builder fills the 99 from your cards first.
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {shownDecks.map((d) => (
-                  <li key={d.id}>
-                    <DeckTile deck={d} played={played.get(d.id)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {decks.length > shownDecks.length && (
-              <Link href="/decks" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-foreground">
-                All {fmt(decks.length)} decks
-                <ChevronIcon />
-              </Link>
-            )}
-          </section>
+        <div className="space-y-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {resume && <Resume deck={resume} step={resumeStep(resume, played.get(resume.id), formatDate)} />}
 
-          <Link
-            href="/collection"
-            className="flex min-h-11 items-center gap-1 text-sm text-muted tabular-nums hover:text-foreground"
-            aria-label={`Collection: ${fmt(collection.copies)} ${plural(collection.copies, "card", "cards")}, ${fmt(collection.unique)} unique${value ? `, worth ${value}` : ""}`}
-          >
-            <span>
-              {fmt(collection.copies)} {plural(collection.copies, "card", "cards")}
-              {collection.proxies ? ` · ${fmt(collection.proxies)} ${plural(collection.proxies, "proxy", "proxies")}` : ""} · {fmt(collection.unique)} unique
-              {value ? ` · ${value}` : ""}
-            </span>
-            <ChevronIcon />
-          </Link>
-          {top && topLine && (
-            <Link href="/collection/value" className="-mt-3 flex min-h-11 items-center gap-1 text-sm text-muted tabular-nums hover:text-foreground">
-              <span className="truncate">
-                {top.copies > 1 ? `${top.copies}× ` : ""}
-                {top.name} {top.change > 0 ? "up" : "down"} {topLine} this week
+          <div className="space-y-4">
+            <section aria-labelledby="your-decks" className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="your-decks" className="text-lg font-semibold">
+                  Your decks
+                </h2>
+                <Link
+                  href="/decks/new"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-accent-fg hover:opacity-90"
+                >
+                  New deck
+                </Link>
+              </div>
+              {active.length === 0 ? (
+                <p className="rounded-xl border border-line bg-panel p-4 text-sm text-muted">
+                  No decks yet. Pick a commander you own and a theme, and the builder fills the 99 from your cards first.
+                </p>
+              ) : (
+                shownDecks.length > 0 && (
+                  <ul className="space-y-2">
+                    {shownDecks.map((d) => (
+                      <li key={d.id}>
+                        <DeckTile deck={d} played={played.get(d.id)} />
+                      </li>
+                    ))}
+                  </ul>
+                )
+              )}
+              {/* When there are decks this page doesn't show (the one above has its own panel). */}
+              {decks.length > shownDecks.length + (resume ? 1 : 0) && (
+                <Link href="/decks" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-foreground">
+                  All {fmt(decks.length)} decks
+                  <ChevronIcon />
+                </Link>
+              )}
+            </section>
+
+            <Link
+              href="/collection"
+              className="flex min-h-11 items-center gap-1 text-sm text-muted tabular-nums hover:text-foreground"
+              aria-label={`Collection: ${fmt(collection.copies)} ${plural(collection.copies, "card", "cards")}, ${fmt(collection.unique)} unique${value ? `, worth ${value}` : ""}`}
+            >
+              <span>
+                {fmt(collection.copies)} {plural(collection.copies, "card", "cards")}
+                {collection.proxies ? ` · ${fmt(collection.proxies)} ${plural(collection.proxies, "proxy", "proxies")}` : ""} · {fmt(collection.unique)} unique
+                {value ? ` · ${value}` : ""}
               </span>
               <ChevronIcon />
             </Link>
-          )}
+            {top && topLine && (
+              <Link href="/collection/value" className="-mt-3 flex min-h-11 items-center gap-1 text-sm text-muted tabular-nums hover:text-foreground">
+                <span className="truncate">
+                  {top.copies > 1 ? `${top.copies}× ` : ""}
+                  {top.name} {top.change > 0 ? "up" : "down"} {topLine} this week
+                </span>
+                <ChevronIcon />
+              </Link>
+            )}
+          </div>
+
+          {boxPick && <FromYourBoxes commander={boxPick} />}
+          {recent && <LatelySection lately={recent} lastGame={lastGames?.[0]} pv={pv} />}
         </div>
+
+        {(thisWeek || nextSet) && (
+          <div className="space-y-8 lg:col-start-1 lg:row-start-2">
+            {thisWeek && <ThisWeek week={thisWeek} />}
+            {nextSet && <ComingUpSection set={nextSet}>{news.newSet?.decks.length ? <PickList decks={news.newSet.decks} cardLinks /> : null}</ComingUpSection>}
+          </div>
+        )}
       </div>
     </>
   );

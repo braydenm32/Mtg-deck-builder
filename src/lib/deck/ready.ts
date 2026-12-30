@@ -45,8 +45,8 @@ export type ReadyList = {
   waiting: number;
 };
 
-/** `missing`: the next few pages to ask EDHREC for, most played commanders first. */
-type Kept = { version: string; format: number; missing: string[] } & ReadyList;
+/** `missing`: the next few pages to ask EDHREC for, most played commanders first. `at`: when it was worked out. */
+type Kept = { version: string; format: number; missing: string[]; at?: string } & ReadyList;
 
 /** Of a top list, how many cards you own and how many have a free copy. Pure. */
 export function readiness(top: readonly string[], have: (name: string) => { owned: number; free: number } | undefined) {
@@ -83,15 +83,54 @@ export async function readyToBuild(db: Db): Promise<ReadyList> {
     }
   }
   const { missing, ...result } = await workOut(db);
-  const value = JSON.stringify({ version, format: FORMAT, missing, ...result } satisfies Kept);
+  const value = JSON.stringify({ version, format: FORMAT, missing, at: new Date().toISOString(), ...result } satisfies Kept);
   await db.insert(meta).values({ key: KEY, value }).onConflictDoUpdate({ target: meta.key, set: { value } });
   warmMissing(db, missing);
   return result;
 }
 
-/** Forget the kept ranking (a newly fetched page can change it). */
+/** Today's daily pick is worked out again at most this often, however often your cards and decks change. */
+const TODAY_FRESH_MS = 24 * 3600 * 1000;
+
+/**
+ * The kept ranking as it stands, for Today's "From your boxes": nothing is worked out here, so the
+ * page never waits on it (and its three `meta` reads go with the page's others). `due`: there's none
+ * yet, or it's a day old and your cards or decks have changed since; the page then has it worked out
+ * after the response (refreshReady), and the next visit has it. The caller leaves out commanders
+ * that lead a deck by now.
+ */
+export async function keptReady(db: Db, now = Date.now()): Promise<{ list: ReadyCommander[]; due: boolean }> {
+  const [collection = NO_VERSION, data = NO_VERSION, kept] = await Promise.all([readMeta(db, COLLECTION_VERSION), readMeta(db, DATA_VERSION), readMeta(db, KEY)]);
+  let k: Kept | undefined;
+  try {
+    k = kept ? (JSON.parse(kept) as Kept) : undefined;
+  } catch {
+    k = undefined;
+  }
+  if (k?.format !== FORMAT) k = undefined;
+  const changed = k?.version !== `${collection}|${data}`;
+  const old = !k?.at || now - Date.parse(k.at) >= TODAY_FRESH_MS;
+  return { list: k?.list ?? [], due: !k || (changed && old) };
+}
+
+/** Work the ranking out after the response has gone (one run at a time). */
+export function refreshReady(db: Db): boolean {
+  return refreshInBackground("ready:list", () => readyToBuild(db));
+}
+
+/**
+ * A newly fetched page can change the ranking: mark the kept copy as out of date, so the next visit
+ * to Find a commander works it out again. The list itself stays, for Today's daily pick to read.
+ */
 async function forget(db: Db) {
-  await db.delete(meta).where(sql`${meta.key} = ${KEY}`);
+  const [row] = await db.select({ value: meta.value }).from(meta).where(sql`${meta.key} = ${KEY}`);
+  if (!row) return;
+  try {
+    const value = JSON.stringify({ ...(JSON.parse(row.value) as Kept), version: "" } satisfies Kept);
+    await db.update(meta).set({ value }).where(sql`${meta.key} = ${KEY}`);
+  } catch {
+    await db.delete(meta).where(sql`${meta.key} = ${KEY}`);
+  }
 }
 
 /** Owned commanders (legal, not tokens), most played first, with each one's EDHREC page key. */

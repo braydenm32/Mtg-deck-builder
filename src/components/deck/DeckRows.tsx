@@ -91,8 +91,11 @@ export function DeckRows({
 }) {
   const deckTags = [...new Set(rows.flatMap((r) => r.tags ?? []))].sort((a, b) => a.localeCompare(b));
   return (
+    // Two columns once the list itself is wide enough (it was "from 1100px of screen": the same width
+    // with the sidebar), so it stays in one beside the laptop's card pane until there's room for two.
+    <div className={columns ? "@container" : undefined}>
     <ul
-      className={`grid gap-px overflow-hidden rounded-xl border border-line bg-line ${columns ? "min-[1100px]:grid-cols-2 min-[1100px]:[&>li:last-child:nth-child(odd)]:col-span-2" : ""}`}
+      className={`grid gap-px overflow-hidden rounded-xl border border-line bg-line ${columns ? "@min-[788px]:grid-cols-2 @min-[788px]:[&>li:last-child:nth-child(odd)]:col-span-2" : ""}`}
     >
       {rows.map((c) => {
         const price = prices && c.priceUsd != null ? money(c.priceUsd, prices) : null;
@@ -215,6 +218,7 @@ export function DeckRows({
         );
       })}
     </ul>
+    </div>
   );
 }
 

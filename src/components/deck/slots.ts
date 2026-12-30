@@ -157,6 +157,11 @@ export function artCrop(url: string | null | undefined): string | null {
   return /^https:\/\/cards\.scryfall\.io\/(?:small|normal|large)\/.+\.jpg/.test(url) ? url.replace(/\/(?:small|normal|large)\//, "/art_crop/") : url;
 }
 
+/** A row's thumbnail address, as the larger picture of the same printing (the laptop's card pane). */
+export function largePicture(src: string): string {
+  return /^https:\/\/cards\.scryfall\.io\/small\//.test(src) ? src.replace("/small/", "/normal/") : src;
+}
+
 /** The deck's colour identity, or its commanders' when the deck row has none saved (older example data). */
 export function deckIdentity(deckIdentity: string, commanders: readonly { colorIdentity: string }[]): string {
   if (deckIdentity) return deckIdentity;

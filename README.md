@@ -43,6 +43,8 @@ If you're behind an HTTP proxy, run Node with `NODE_USE_ENV_PROXY=1` so `fetch` 
 
 ## Using the app
 
+- **Today** (`/`): "Needs you" first, the only list of jobs. Under it, a home screen: the deck you touched last with its next step, a commander from your boxes you haven't built (a different one each day), EDHREC's most built commanders and rising cards of the past week (marked where you own them), the next set with the days to go and its cards your decks would want, and lately: cards added this week, your last game and a small chart of your collection's value. Each of the five can be switched off in Settings.
+- **Pictures**: Collection (rows or a grid of card pictures), a deck's Cards (rows or stacks) and My decks (art tiles or rows) open the way you last left them on that device. On a wide laptop, a large picture of the card under the pointer stays in view beside the rows.
 - **Import** (`/import`): choose a CSV export or paste a card list. You see a preview (detected app, sample rows, copies) before anything is written. "Replace my earlier import" swaps out cards from the same app's previous import and keeps scanned and manually added cards. Unmatched rows are listed afterwards with links to add them by hand.
 - **Collection** (`/collection`): search by name, type or rules text; filter by colour identity ("fits in these colours" is what a commander can use), type, rarity and set; sort by name, mana value, value, EDHREC popularity, copies or date added. Filters live in the URL.
 - **Card page**: every stack you own (printing, finish, condition, language, location), with +/− and remove (undoable).
