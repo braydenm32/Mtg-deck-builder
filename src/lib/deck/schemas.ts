@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CUT_LIMIT } from "./status";
+import { CUT_LIMIT, KIT_MAX } from "./status";
 
 const status = z.enum(["idea", "building", "built", "retired"]);
 
@@ -32,6 +32,10 @@ export const buildSettingsSchema = z.object({
   cut: z.array(z.string().min(1).max(64)).max(CUT_LIMIT).optional(),
 });
 
+/** What the deck is carried in; a blank takes that entry off. */
+const kitText = z.string().trim().max(KIT_MAX);
+export const kitSchema = z.object({ sleeves: kitText.optional(), box: kitText.optional(), playmat: kitText.optional() });
+
 export const createDeckSchema = z.object({
   commanderOracleId: z.string().min(1),
   partnerOracleId: z.string().min(1).nullable().optional(),
@@ -51,6 +55,8 @@ export const updateDeckSchema = z.object({
   /** My decks' folder for the deck; "" or null takes it out of its folder. */
   folder: z.string().trim().max(40).nullable().optional(),
   pinned: z.boolean().optional(),
+  /** The deck's sleeves, deck box and playmat (all three are replaced together). */
+  kit: kitSchema.optional(),
 });
 
 export const addDeckCardSchema = z.object({

@@ -124,9 +124,9 @@ describe("top bar", () => {
   it("shows the area's tabs, with the current one active", () => {
     const m = topBar("/decks/shared");
     expect(m.title).toBe("Shared cards");
-    expect(m.tabs.map((t) => t.label)).toEqual(["My decks", "Shared cards", "Find a commander"]);
+    expect(m.tabs.map((t) => t.label)).toEqual(["My decks", "Play", "Shared cards", "Find a commander"]);
     expect(m.tabs.find((t) => t.active)?.label).toBe("Shared cards");
-    expect(m.more.map((t) => t.label)).toEqual(["Start from a look", "Import a decklist", "Game log", "Game night", "Compare two decks", "Card packages", "Vibes", "Your own cards", "Import a precon"]);
+    expect(m.more.map((t) => t.label)).toEqual(["Start from a look", "Import a decklist", "Compare two decks", "Card packages", "Vibes", "Your own cards", "Import a precon"]);
     expect(m.back).toBeNull();
   });
 
@@ -145,6 +145,26 @@ describe("top bar", () => {
     const imp = topBar("/import/9");
     expect(imp.back).toEqual({ label: "Import a file", href: "/import", route: "/import" });
     expect(imp.tabs.find((t) => t.active)?.label).toBe("Import a file");
+  });
+
+  it("keeps the game log and game night under Play, with Back", () => {
+    for (const path of ["/decks/games", "/decks/game-night"]) {
+      const m = topBar(path);
+      expect(m.back, path).toEqual({ label: "Play", href: "/decks/play", route: "/decks/play" });
+      expect(m.tabs.find((t) => t.active)?.label, path).toBe("Play");
+    }
+  });
+
+  it("says what's inside every More entry", () => {
+    const more = PAGES.filter((p) => p.place === "more");
+    expect(more.length).toBeGreaterThan(10);
+    for (const p of more) {
+      expect(p.hint, `${p.route} needs a hint in src/lib/nav.ts`).toBeTruthy();
+      expect(p.hint!.length, p.route).toBeLessThanOrEqual(60);
+      expect(p.hint, p.route).not.toMatch(/[.!]$/);
+    }
+    expect(topBar("/collection").more.every((t) => !!t.hint)).toBe(true);
+    expect(topBar("/decks/5").more.find((t) => t.route === "/decks/[id]/games")?.hint).toBe("Log a game and see this deck's record");
   });
 
   it("has no tab bar on Today, and the Settings gear", () => {
@@ -171,9 +191,16 @@ describe("Back", () => {
 describe("⌘K", () => {
   const entries = paletteEntries();
 
-  it("can reach every page that isn't a child page or inside one deck", () => {
+  it("can reach every page that needs nothing filled in and isn't inside one deck", () => {
     const reachable = new Set(entries.map((e) => e.href));
-    for (const p of PAGES.filter((x) => x.place !== "child" && x.scope !== "deck")) expect(reachable, p.route).toContain(p.route);
+    for (const p of PAGES.filter((x) => !x.route.includes("[") && x.scope !== "deck")) expect(reachable, p.route).toContain(p.route);
+    // The pages that moved under Play are still a search away.
+    expect(entries.filter((e) => paletteScore(e, "game log") > 0).map((e) => e.href)).toContain("/decks/games");
+    expect(entries.filter((e) => paletteScore(e, "game night") > 0).map((e) => e.href)).toContain("/decks/game-night");
+  });
+
+  it("doesn't list New deck twice (the action already goes there)", () => {
+    expect(entries.filter((e) => e.href === "/decks/new")).toHaveLength(1);
   });
 
   it("still finds everything the old header linked to", () => {

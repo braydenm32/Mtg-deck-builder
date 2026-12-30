@@ -15,7 +15,7 @@ Threads merge their own pull requests once CI is green, so CI is the only check.
 
 ## Structure
 
-- Every `page.tsx` needs one entry in `PAGES` in `src/lib/nav.ts` (`tests/nav.test.ts` fails otherwise). A page with a `[param]` also needs a line in `PARAMS` in `scripts/smoke-pages.mts`, and a new GET route a line in `API_GETS` (or `API_SKIPPED` with a reason) there; the smoke test says so when one is missing.
+- Every `page.tsx` needs one entry in `PAGES` in `src/lib/nav.ts` (`tests/nav.test.ts` fails otherwise). A page in a More sheet (`place: "more"`) also needs a `hint`: the line under its name that says what's inside. When there's something live to say instead ("5 wins of 12"), add it to `src/lib/menu-details.ts`, which must stay a batch of small counts. A page with a `[param]` also needs a line in `PARAMS` in `scripts/smoke-pages.mts`, and a new GET route a line in `API_GETS` (or `API_SKIPPED` with a reason) there; the smoke test says so when one is missing.
 - Paths that must work without signing in go in `isPublic` in `src/middleware.ts`. Almost nothing should.
 - `route.ts` files export only handlers and route config. Validate input with zod `safeParse` on `await req.json().catch(() => null)` and answer errors as `{ error }`.
 - Errors and status codes: throw `NotFoundError` or `BadRequestError` from `src/lib/errors.ts` and answer with `errorResponse`. The device's outbox drops an edit the server answers 400 or 404 but keeps and retries one that got a 500 (`outcomeOf` in `src/lib/offline/deck-edits.ts`), so a route that turns every failure into 404 loses edits made offline. Both outboxes give up on an edit after `MAX_SERVER_TRIES` server errors and list it as not saved.

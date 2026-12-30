@@ -37,6 +37,24 @@ export function TopBar({
   // Close the More sheet when the page changes.
   useEffect(() => setMoreOpen(false), [path]);
 
+  // Each More entry says what's inside it: its fixed line (src/lib/nav.ts), or a live one ("5 wins
+  // of 12") asked for when the sheet opens. With no answer (offline), the fixed lines stay.
+  const [details, setDetails] = useState<{ path: string; lines: Record<string, string> }>();
+  useEffect(() => {
+    if (!moreOpen) return;
+    let stale = false;
+    fetch(`/api/menu?path=${encodeURIComponent(path)}`)
+      .then((r) => (r.ok ? r.json() : undefined))
+      .then((j: { details?: Record<string, string> } | undefined) => {
+        if (!stale && j?.details) setDetails({ path, lines: j.details });
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [moreOpen, path]);
+  const lines = details?.path === path ? details.lines : {};
+
   // Back returns to the parent as you left it, search and filters included; or, on a page you
   // reached from elsewhere (a card from a deck's list), to that page (backLink in src/lib/nav.ts).
   const [remembered, setRemembered] = useState<string | null>(null);
@@ -127,7 +145,10 @@ export function TopBar({
                   aria-current={t.active ? "page" : undefined}
                   autoFocus={t === m.more[0]}
                 >
-                  {t.label}
+                  <span className="min-w-0 flex-1 py-2">
+                    <span className="block">{t.label}</span>
+                    {(lines[t.route] ?? t.hint) && <span className="block truncate text-[13px] text-muted">{lines[t.route] ?? t.hint}</span>}
+                  </span>
                 </Link>
               ))}
               <button type="button" className="sheet-close" onClick={() => setMoreOpen(false)}>

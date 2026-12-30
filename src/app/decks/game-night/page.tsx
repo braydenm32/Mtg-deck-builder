@@ -4,6 +4,7 @@ import { ne } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { decks } from "@/db/schema";
 import { combine, markersFor, pickedDecks, stillToGet, type Packed } from "@/lib/deck/pack-list";
+import { kitLine } from "@/lib/deck/status";
 import { getDecks } from "@/lib/deck/store";
 import { deckTokens } from "@/lib/deck/tokens";
 
@@ -84,6 +85,8 @@ export default async function GameNight({ searchParams }: { searchParams: Promis
               {chosen.map((v) => {
                 const left = stillToGet(v);
                 const parts = [left.boxes ? `${left.boxes} in your boxes` : "", left.otherDecks ? `${left.otherDecks} in other decks` : "", left.toGet ? `${left.toGet} to buy or proxy` : ""].filter(Boolean);
+                // What it's sleeved and carried in, when the deck says (its settings, on the Overview).
+                const kit = kitLine(v.deck.settings);
                 return (
                   <li key={v.deck.id} className="flex min-h-16 items-center gap-3 p-3">
                     <span className="relative aspect-[488/680] w-9 shrink-0 overflow-hidden rounded-[4.5%] bg-skeleton">
@@ -92,6 +95,7 @@ export default async function GameNight({ searchParams }: { searchParams: Promis
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{v.deck.name}</span>
                       <span className="block truncate text-sm text-muted">{parts.length ? `Not in the deck yet: ${parts.join(", ")}` : "Every card is in the deck"}</span>
+                      {kit && <span className="block text-sm text-muted">{kit}</span>}
                     </span>
                     <Link href={parts.length ? `/decks/${v.deck.id}/missing` : `/decks/${v.deck.id}`} className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-line px-3.5 text-sm font-medium hover:bg-background">
                       {parts.length ? "Missing" : "Rule 0"}

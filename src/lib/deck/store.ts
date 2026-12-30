@@ -22,7 +22,7 @@ import { themeLabel, themeParts, themeScore } from "./themes";
 import { lookFitter, type LookFitter } from "@/lib/aesthetic/data";
 import { FITS, hasAesthetic } from "@/lib/aesthetic/settings";
 
-import { CLAIMING, cutOf, targetBracketOf, withCut, withoutCut, type BuildSettings, type DeckStatus } from "./status";
+import { CLAIMING, cutOf, kitOf, targetBracketOf, withCut, withoutCut, withoutKit, type BuildSettings, type DeckKit, type DeckStatus } from "./status";
 
 export type Deck = typeof decks.$inferSelect;
 export type DeckCard = typeof deckCards.$inferSelect;
@@ -608,19 +608,26 @@ export async function setDeckStatus(db: Db, deckId: number, status: DeckStatus) 
 export async function updateDeck(
   db: Db,
   deckId: number,
-  patch: Partial<Pick<Deck, "name" | "notes" | "theme" | "folder" | "pinned">> & { status?: DeckStatus; settings?: BuildSettings },
+  patch: Partial<Pick<Deck, "name" | "notes" | "theme" | "folder" | "pinned">> & { status?: DeckStatus; settings?: BuildSettings; kit?: DeckKit },
 ) {
-  const { status, settings, folder, pinned, ...rest } = patch;
-  // Filing and pinning are about My decks, not the deck: they don't count as a change to it.
+  const { status, settings, folder, pinned, kit, ...rest } = patch;
+  // Filing and pinning are about My decks, not the deck: they don't count as a change to it. Nor
+  // does what it's sleeved in.
   const place: Partial<typeof decks.$inferInsert> = {};
   if (folder !== undefined) place.folder = folder?.trim() || null;
   if (pinned !== undefined) place.pinned = pinned;
+  const saved = settings || kit ? ((await db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, deckId)))[0]?.settings as BuildSettings | undefined) ?? {} : {};
+  if (kit) {
+    // The kit lives with the settings; saved alone here so it doesn't move the deck's "Updated" date.
+    const next: BuildSettings = { ...saved };
+    const clean = kitOf({ kit });
+    if (clean) next.kit = clean;
+    else delete next.kit;
+    place.settings = next;
+  }
   if (Object.keys(place).length) await db.update(decks).set(place).where(eq(decks.id, deckId));
   const set: Partial<typeof decks.$inferInsert> = { ...rest };
-  if (settings) {
-    const [d] = await db.select({ settings: decks.settings }).from(decks).where(eq(decks.id, deckId));
-    set.settings = { ...((d?.settings as BuildSettings) ?? {}), ...settings };
-  }
+  if (settings) set.settings = { ...((place.settings as BuildSettings | undefined) ?? saved), ...settings };
   if (Object.keys(set).length) await db.update(decks).set({ ...set, updatedAt: now() }).where(eq(decks.id, deckId));
   if (status) await setDeckStatus(db, deckId, status);
   // A new look changes which of your copies the deck should hold (your full-art one, say).
@@ -659,7 +666,8 @@ export async function copyDeck(db: Db, deckId: number, name?: string): Promise<D
         colorIdentity: deck.colorIdentity,
         notes: deck.notes,
         status: "idea",
-        settings: deck.settings,
+        // The copy isn't sleeved in anything yet.
+        settings: withoutKit(deck.settings),
         createdAt: now(),
         updatedAt: now(),
       })

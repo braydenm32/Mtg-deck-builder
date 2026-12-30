@@ -11,7 +11,7 @@ import { ROLE_LABELS } from "@/lib/deck/roles";
 import { rule0Summary } from "@/lib/deck/rule0";
 import type { SaltyCard } from "@/lib/edhrec/salt";
 import type { DeckAnalysis } from "@/lib/deck/analysis";
-import { cutOf, STATUS_LABEL, targetBracketOf, type BuildSettings } from "@/lib/deck/status";
+import { cutOf, kitLine, kitOf, STATUS_LABEL, targetBracketOf, type BuildSettings } from "@/lib/deck/status";
 import { themeLabel } from "@/lib/deck/themes";
 import { aestheticLabel, hasAesthetic, STRENGTHS, strengthOf } from "@/lib/aesthetic/settings";
 import { formatDate } from "@/lib/format";
@@ -153,7 +153,18 @@ function Summary({ v, pv, step, settings }: { v: LoadedDeck; pv: PriceView; step
           <StepAction step={step} v={v} settings={settings} />
         </div>
         <BuildNote note={settings.lastBuild} commander={v.commanders[0]?.name ?? ""} />
-        <p className="text-xs text-muted">Updated {formatDate(v.deck.updatedAt)}</p>
+        <p className="text-xs text-muted">
+          Updated {formatDate(v.deck.updatedAt)}
+          {/* What it's sleeved and carried in, once noted (in the deck's settings, further down). */}
+          {kitLine(settings) && (
+            <>
+              {" · "}
+              <a href="#deck-kit" className="hover:text-foreground">
+                {kitLine(settings)}
+              </a>
+            </>
+          )}
+        </p>
       </div>
     </section>
   );
@@ -552,6 +563,7 @@ export function OverviewView({
         pull={v.claiming ? pullRows(v) : []}
         targets={settings.targets}
         landGuess={a.stats.landAdvice.recommended}
+        kit={kitOf(settings)}
         look={
           hasAesthetic(settings.aesthetic)
             ? { label: aestheticLabel(settings.aesthetic), strength: STRENGTHS.find((s) => s.id === strengthOf(settings.aesthetic))!.label }

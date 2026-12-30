@@ -6,8 +6,10 @@ import { Badge, ColorPips, money, Progress } from "@/components/ui";
 import { Chip, fmt, joinAnd, plural, PRIMARY, SECONDARY, someNames } from "@/components/decks/bits";
 import { sharedCards } from "@/lib/deck/allocate";
 import { arrangeDecks, folderCounts } from "@/lib/deck/folders";
+import { playLines, playWords, type PlayLine } from "@/lib/deck/games";
 import { listDecks, STATUS_LABEL, type DeckStatus } from "@/lib/deck/store";
 import { themeLabel } from "@/lib/deck/themes";
+import { formatDate } from "@/lib/format";
 import { getPriceView } from "@/lib/settings";
 import type { PriceView } from "@/lib/money";
 
@@ -32,7 +34,7 @@ type DeckSummary = Awaited<ReturnType<typeof listDecks>>[number];
 
 export default async function DecksPage({ searchParams }: { searchParams: Promise<{ folder?: string }> }) {
   const db = await getDb();
-  const [all, shared, pv, sp] = await Promise.all([listDecks(db), sharedCards(db), getPriceView(), searchParams]);
+  const [all, shared, pv, sp, played] = await Promise.all([listDecks(db), sharedCards(db), getPriceView(), searchParams, playLines(db)]);
   // A folder (?folder=) shows only its decks; pinned decks lead either way.
   const folders = folderCounts(all);
   const folder = folders.some((f) => f.name === sp.folder) ? sp.folder : undefined;
@@ -96,7 +98,7 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
           )}
 
           {/* Building, then ideas, then built: each tile carries its status chip, so no group headings. */}
-          {active.length > 0 && <DeckGrid decks={active} pv={pv} label="Your decks" />}
+          {active.length > 0 && <DeckGrid decks={active} pv={pv} played={played} label="Your decks" />}
 
           {/* Retired decks stay, quietly, below the rest. */}
           {retired.length > 0 && (
@@ -104,7 +106,7 @@ export default async function DecksPage({ searchParams }: { searchParams: Promis
               <h2 id="retired" className="text-base font-semibold text-muted">
                 Retired
               </h2>
-              <DeckGrid decks={retired} pv={pv} label="Retired decks" />
+              <DeckGrid decks={retired} pv={pv} played={played} label="Retired decks" />
             </section>
           )}
         </>
@@ -136,20 +138,20 @@ function FolderChips({ folders, current, total }: { folders: { name: string; cou
   );
 }
 
-function DeckGrid({ decks, pv, label }: { decks: DeckSummary[]; pv: PriceView; label: string }) {
+function DeckGrid({ decks, pv, played, label }: { decks: DeckSummary[]; pv: PriceView; played: Map<number, PlayLine>; label: string }) {
   return (
     <ul aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {decks.map((d) => (
         <li key={d.id} className="min-w-0">
-          <DeckTile deck={d} pv={pv} />
+          <DeckTile deck={d} pv={pv} played={played.get(d.id)} />
         </li>
       ))}
     </ul>
   );
 }
 
-/** A deck at a glance: commander art, status, how far along it is, and what's left to get. */
-function DeckTile({ deck: d, pv }: { deck: DeckSummary; pv: PriceView }) {
+/** A deck at a glance: commander art, status, how far along it is, what's left to get, and its record once it has games. */
+function DeckTile({ deck: d, pv, played }: { deck: DeckSummary; pv: PriceView; played?: PlayLine }) {
   const cmd = d.commanders[0];
   const retired = d.status === "retired";
   const empty = d.progress.total <= d.commanders.length;
@@ -193,6 +195,7 @@ function DeckTile({ deck: d, pv }: { deck: DeckSummary; pv: PriceView }) {
             </span>
           </>
         )}
+        {played && <span className="block truncate text-xs text-muted tabular-nums">{playWords(played, formatDate)}</span>}
       </span>
     </Link>
   );
